@@ -7,7 +7,7 @@ const path = require('node:path');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rihlati-test-'));
 process.env.DATA_DIR = dir;
 process.env.APP_SECRET = 'test-secret-'.padEnd(40, 'x');
-process.env.ADMIN_PHONE = '0911111111';
+process.env.ADMIN_PHONE = 'Boss@Example.com';
 process.env.ADMIN_PASSWORD = 'admin-pass-123';
 process.env.HOLD_MINUTES = '15';
 

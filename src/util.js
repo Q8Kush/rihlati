@@ -70,6 +70,16 @@ function phone(v, field = 'رقم الهاتف') {
   return s;
 }
 
+// معرّف الدخول: رقم هاتف، أو بريد إلكتروني (لحساب الإدارة)
+function loginId(v) {
+  if (typeof v === 'string' && v.includes('@')) {
+    const e = v.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || e.length > 120) throw bad('البريد الإلكتروني غير صحيح');
+    return e;
+  }
+  return phone(v);
+}
+
 // ---------- مُعرّفات عشوائية ----------
 const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function randomRef(len = 10) {
@@ -82,5 +92,5 @@ function randomRef(len = 10) {
 module.exports = {
   HttpError, bad, notFound, forbidden, conflict,
   sudanNow, addDays, isValidDate, isValidDateTime,
-  str, int, phone, normalizeDigits, randomRef,
+  str, int, phone, loginId, normalizeDigits, randomRef,
 };

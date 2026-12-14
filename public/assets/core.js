@@ -121,13 +121,13 @@ export function confirmSheet(message, okLabel = 'تأكيد', danger = false) {
 }
 
 // شاشة دخول موحدة للموظفين
-export function renderLogin(root, { role, title, onSuccess, logo }) {
+export function renderLogin(root, { role, title, onSuccess, logo, allowEmail = false }) {
   root.innerHTML = `
     <form class="login" novalidate>
       <div class="brand">${logo || LOGO()}<span>رحلتي</span></div>
       <h1>${esc(title)}</h1>
       <div class="card">
-        <label class="field">رقم الهاتف<input class="input ltr" name="phone" type="tel" inputmode="tel" autocomplete="username" required></label>
+        <label class="field">${allowEmail ? 'البريد الإلكتروني أو رقم الهاتف' : 'رقم الهاتف'}<input class="input ltr" name="phone" type="${allowEmail ? 'text' : 'tel'}" inputmode="${allowEmail ? 'email' : 'tel'}" autocapitalize="off" autocomplete="username" required></label>
         <label class="field">كلمة المرور<input class="input" name="password" type="password" autocomplete="current-password" required></label>
         <div class="alert err" hidden></div>
         <button class="btn block big" type="submit">دخول</button>

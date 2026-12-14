@@ -276,7 +276,7 @@ function route() {
   user = await currentUser();
   if (!user || user.role !== 'admin') {
     app.className = 'app';
-    renderLogin(app, { role: 'admin', title: 'دخول الإدارة', logo: LOGO('#BE123C', '#FFFFFF', '#F5B700'), onSuccess: () => location.reload() });
+    renderLogin(app, { role: 'admin', title: 'دخول الإدارة', allowEmail: true, logo: LOGO('#BE123C', '#FFFFFF', '#F5B700'), onSuccess: () => location.reload() });
     return;
   }
   window.addEventListener('hashchange', route);

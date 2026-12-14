@@ -17,9 +17,9 @@ test.before(async () => {
 test.after(async () => { await app.close(); });
 
 test('الإدارة: الدخول وضبط بيانات الدفع وإنشاء شركتين', async () => {
-  const u = await admin.login('0911111111', 'admin-pass-123');
+  const u = await admin.login(' boss@example.COM ', 'admin-pass-123');
   assert.equal(u.role, 'admin');
-  const bad = await client(app.base).post('/api/auth/login', { phone: '0911111111', password: 'wrong-password' });
+  const bad = await client(app.base).post('/api/auth/login', { phone: 'boss@example.com', password: 'wrong-password' });
   assert.equal(bad.status, 401);
   const s = await admin.put('/api/admin/settings', { bank: 'بنك الخرطوم', account: '1234567', holder: 'رحلتي', note: '' });
   assert.equal(s.status, 200);

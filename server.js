@@ -7,7 +7,7 @@ const db = require('./src/db');
 const auth = require('./src/auth');
 const booking = require('./src/booking');
 const { Router, handleApi } = require('./src/http');
-const { phone } = require('./src/util');
+const { loginId } = require('./src/util');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PAGES = { '/': 'index.html', '/company': 'company.html', '/admin': 'admin.html', '/inspector': 'inspector.html' };
@@ -82,7 +82,7 @@ function bootstrapAdmin() {
     return;
   }
   d.prepare("INSERT INTO users (role, name, phone, password_hash, created_at) VALUES ('admin', 'الإدارة', ?, ?, ?)")
-    .run(phone(config.adminPhone), auth.hashPassword(config.adminPassword), Date.now());
+    .run(loginId(config.adminPhone), auth.hashPassword(config.adminPassword), Date.now());
   console.log('تم إنشاء حساب الإدارة.');
 }
 

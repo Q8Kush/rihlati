@@ -3,7 +3,7 @@ const db = require('../db');
 const auth = require('../auth');
 const booking = require('../booking');
 const config = require('../config');
-const { bad, str, int, phone, isValidDate, sudanNow, addDays, HttpError } = require('../util');
+const { bad, str, int, phone, loginId, isValidDate, sudanNow, addDays, HttpError } = require('../util');
 
 module.exports = function register(r) {
   r.get('/api/health', () => ({ ok: true, time: sudanNow().dateTime }));
@@ -56,7 +56,7 @@ module.exports = function register(r) {
 
   // ---------- الدخول للموظفين ----------
   r.post('/api/auth/login', (ctx) => {
-    const p = phone(ctx.body.phone);
+    const p = loginId(ctx.body.phone);
     auth.rateLimit('login-ip:' + ctx.ip, 30, 15 * 60000);
     auth.rateLimit('login-phone:' + p, 8, 15 * 60000);
     const user = auth.login(p, String(ctx.body.password || ''));
