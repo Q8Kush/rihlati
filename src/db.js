@@ -104,6 +104,8 @@ CREATE TABLE IF NOT EXISTS tickets (
   seat_no INTEGER NOT NULL CHECK (seat_no >= 1),
   passenger_name TEXT NOT NULL,
   passenger_phone TEXT NOT NULL,
+  id_type TEXT NOT NULL DEFAULT '',
+  id_number TEXT NOT NULL DEFAULT '',
   price INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','void')),
   travel_date TEXT NOT NULL,
@@ -147,10 +149,18 @@ const DEFAULT_CITIES = [
 
 let db;
 
+// ترقية قاعدة بيانات موجودة بدون فقدان أي بيانات
+function migrate(d) {
+  const cols = new Set(d.prepare('PRAGMA table_info(tickets)').all().map((c) => c.name));
+  if (!cols.has('id_type')) d.exec("ALTER TABLE tickets ADD COLUMN id_type TEXT NOT NULL DEFAULT ''");
+  if (!cols.has('id_number')) d.exec("ALTER TABLE tickets ADD COLUMN id_number TEXT NOT NULL DEFAULT ''");
+}
+
 function open(file = config.dbFile) {
   db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
+  migrate(db);
   const count = db.prepare('SELECT COUNT(*) AS n FROM cities').get().n;
   if (count === 0) {
     const ins = db.prepare('INSERT INTO cities (name) VALUES (?)');

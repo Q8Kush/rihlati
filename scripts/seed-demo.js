@@ -65,7 +65,7 @@ const seats = [1, 2, 5, 6, 9, 10, 13, 17, 18, 21, 22, 25, 29, 30, 33, 34, 37, 38
 seats.forEach((s, i) => {
   const name = names[i % names.length];
   const phone = `+2499120000${String(i).padStart(2, '0')}`;
-  const o = booking.createOrder({ tripId: trip.id, passengers: [{ seatNo: s, name, phone }], contactName: name, contactPhone: phone, forOther: false });
+  const o = booking.createOrder({ tripId: trip.id, passengers: [{ seatNo: s, name, phone, idType: 'national_no', idNumber: String(1100000000 + i) }], contactName: name, contactPhone: phone, forOther: false });
   booking.attachReceipt(o.ref, png, 'image/png');
   if (i < seats.length - 2) {
     const id = d.prepare('SELECT id FROM orders WHERE ref = ?').get(o.ref).id;

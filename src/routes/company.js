@@ -2,7 +2,7 @@
 const db = require('../db');
 const auth = require('../auth');
 const booking = require('../booking');
-const { bad, notFound, conflict, str, int, phone, isValidDate, isValidDateTime, sudanNow, addDays } = require('../util');
+const { ID_TYPES, bad, notFound, conflict, str, int, phone, isValidDate, isValidDateTime, sudanNow, addDays } = require('../util');
 
 const CO = { role: 'company' };
 
@@ -127,12 +127,12 @@ module.exports = function register(r) {
 
   r.get('/api/company/trips/:id/passengers', CO, ({ user, params }) => {
     const t = ownTrip(user, int(params.id, 'الرحلة', { min: 1 }));
-    const rows = db.get().prepare(`SELECT tk.seat_no, tk.passenger_name, tk.passenger_phone, tk.boarded_at, o.status
+    const rows = db.get().prepare(`SELECT tk.seat_no, tk.passenger_name, tk.passenger_phone, tk.id_type, tk.id_number, tk.boarded_at, o.status
       FROM tickets tk JOIN orders o ON o.id = tk.order_id
       WHERE tk.trip_id = ? AND tk.status = 'active' ORDER BY tk.seat_no`).all(t.id);
     return {
       passengers: rows.map((p) => ({
-        seatNo: p.seat_no, name: p.passenger_name, phone: p.passenger_phone,
+        seatNo: p.seat_no, name: p.passenger_name, phone: p.passenger_phone, idType: ID_TYPES[p.id_type] || '', idNumber: p.id_number,
         status: p.status, statusText: booking.STATUS_AR[p.status], boarded: Boolean(p.boarded_at),
       })),
     };

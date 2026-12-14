@@ -285,6 +285,13 @@ function viewBook() {
             ${!d.other && i === 0 ? '<label class="switch"><span class="small"><b>أنا الراكب</b></span><input type="checkbox" data-self checked></label>' : ''}
             <label class="field">الاسم كما في البطاقة<input class="input" name="name${i}" required></label>
             <label class="field">رقم واتساب الراكب<input class="input ltr" name="phone${i}" type="tel" inputmode="tel" required></label>
+            <div class="grid2">
+              <label class="field">إثبات الشخصية<select class="input" name="idType${i}" required>
+                <option value="">اختار</option><option value="national_no">رقم وطني</option><option value="national_card">بطاقة قومية</option><option value="passport">جواز سفر</option>
+              </select></label>
+              <label class="field">رقم الإثبات<input class="input ltr" name="idNumber${i}" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="24" required></label>
+            </div>
+            <span class="muted small">يطابقه الكمساري مع الإثبات عند الصعود</span>
           </div>`).join('')}
         <div class="alert err" hidden></div>
         <div class="card flat"><div class="row between"><span>${d.seats.length} × ${money(t.price)}</span><b class="price">${money(t.price * d.seats.length)}</b></div>
@@ -321,7 +328,10 @@ function viewBook() {
         contactName: form.contactName.value,
         contactPhone: form.contactPhone.value,
         forOther: d.other,
-        passengers: d.seats.map((s, i) => ({ seatNo: s, name: form[`name${i}`].value, phone: form[`phone${i}`].value })),
+        passengers: d.seats.map((s, i) => ({
+          seatNo: s, name: form[`name${i}`].value, phone: form[`phone${i}`].value,
+          idType: form[`idType${i}`].value, idNumber: form[`idNumber${i}`].value,
+        })),
       };
       const res = await api('POST', '/api/orders', body);
       store.set('rh_me', { name: form.contactName.value.trim(), phone: form.contactPhone.value.trim() });
@@ -377,7 +387,7 @@ async function viewOrder(ref, phone) {
 function summaryRows(order) {
   return `<div class="row between"><span class="muted">الشركة</span><b>${esc(order.trip.company)}</b></div>
     <div class="row between"><span class="muted">القيام</span><b>${esc(timeLabel(order.trip.departAt))} · ${esc(order.trip.station || '')}</b></div>
-    ${order.tickets.map((k) => `<div class="row between"><span class="muted">مقعد ${k.seatNo}</span><b>${esc(k.name)}</b></div>`).join('')}
+    ${order.tickets.map((k) => `<div class="row between"><span class="muted">مقعد ${k.seatNo}</span><span style="text-align:left"><b>${esc(k.name)}</b>${k.idText ? `<br><span class="muted small">${esc(k.idText)}</span>` : ''}</span></div>`).join('')}
     <div class="row between"><span class="muted">المجموع</span><b class="price">${money(order.total)}</b></div>
     <div class="row between"><span class="muted">رقم الحجز</span><b dir="ltr">${esc(order.ref)}</b></div>`;
 }
@@ -489,7 +499,7 @@ function renderTickets(order, phone) {
             <div><span>القيام</span><b>${esc(timeLabel(t.departAt))}</b></div>
             <div><span>المقعد</span><b style="color:var(--nile);font-size:16px">${k.seatNo}</b></div>
           </div>
-          <span class="muted small">${esc(t.company)} · ${esc(vehicleName(t.kind, t.vehicle))}${t.station ? ' · ' + esc(t.station) : ''} · ${esc(k.name)}</span>
+          <span class="muted small">${esc(t.company)} · ${esc(vehicleName(t.kind, t.vehicle))}${t.station ? ' · ' + esc(t.station) : ''} · ${esc(k.name)}${k.idText ? ' · ' + esc(k.idText) : ''}</span>
           <div class="cut"></div>
           <div class="qr">${k.qrSvg || ''}</div>
           <div class="kcode"><small>رمز الكمساري</small><b>${esc(k.code)}</b></div>

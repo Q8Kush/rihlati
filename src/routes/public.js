@@ -3,7 +3,7 @@ const db = require('../db');
 const auth = require('../auth');
 const booking = require('../booking');
 const config = require('../config');
-const { bad, str, int, phone, loginId, isValidDate, sudanNow, addDays, HttpError } = require('../util');
+const { bad, str, int, phone, loginId, idDoc, isValidDate, sudanNow, addDays, HttpError } = require('../util');
 
 module.exports = function register(r) {
   r.get('/api/health', () => ({ ok: true, time: sudanNow().dateTime }));
@@ -37,6 +37,7 @@ module.exports = function register(r) {
       seatNo: int(p && p.seatNo, `مقعد الراكب ${i + 1}`, { min: 1, max: 600 }),
       name: str(p && p.name, `اسم الراكب ${i + 1}`, { min: 2, max: 80 }),
       phone: phone(p && p.phone, `رقم الراكب ${i + 1}`),
+      ...idDoc(p && p.idType, p && p.idNumber, `للراكب ${i + 1}`),
     }));
     return booking.createOrder({ tripId, passengers, contactName, contactPhone, forOther: Boolean(body.forOther) });
   });

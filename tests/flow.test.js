@@ -99,23 +99,31 @@ test('المسافر: البحث وخريطة المقاعد', async () => {
 test('المسافر: حجز مقعدين ثم منع حجز نفس المقعد', async () => {
   const o = await passenger.post('/api/orders', {
     tripId: S.tripId, contactName: 'مجاهد', contactPhone: '+966500000000', forOther: true,
-    passengers: [{ seatNo: 14, name: 'محمد أحمد', phone: '0912000001' }, { seatNo: 15, name: 'فاطمة أحمد', phone: '٠٩١٢٠٠٠٠٠٢' }],
+    passengers: [{ seatNo: 14, name: 'محمد أحمد', phone: '0912000001', idType: 'national_no', idNumber: '11223344' }, { seatNo: 15, name: 'فاطمة أحمد', phone: '٠٩١٢٠٠٠٠٠٢', idType: 'national_no', idNumber: '11223344' }],
   });
   assert.equal(o.status, 200, JSON.stringify(o.data));
   assert.equal(o.data.total, 350000);
   S.ref = o.data.ref;
   const again = await client(app.base).post('/api/orders', {
-    tripId: S.tripId, contactName: 'شخص', contactPhone: '0912000009', passengers: [{ seatNo: 15, name: 'شخص آخر', phone: '0912000009' }],
+    tripId: S.tripId, contactName: 'شخص', contactPhone: '0912000009', passengers: [{ seatNo: 15, name: 'شخص آخر', phone: '0912000009', idType: 'national_no', idNumber: '11223344' }],
   });
   assert.equal(again.status, 409);
   assert.equal(again.data.code, 'seat_taken');
   const dupSeat = await client(app.base).post('/api/orders', {
     tripId: S.tripId, contactName: 'شخص', contactPhone: '0912000009',
-    passengers: [{ seatNo: 20, name: 'أ', phone: '0912000009' }, { seatNo: 20, name: 'ب ب', phone: '0912000009' }],
+    passengers: [{ seatNo: 20, name: 'أ', phone: '0912000009', idType: 'national_no', idNumber: '11223344' }, { seatNo: 20, name: 'ب ب', phone: '0912000009', idType: 'national_no', idNumber: '11223344' }],
   });
   assert.equal(dupSeat.status, 400);
+  const noId = await client(app.base).post('/api/orders', {
+    tripId: S.tripId, contactName: 'شخص', contactPhone: '0912000009', passengers: [{ seatNo: 20, name: 'شخص', phone: '0912000009' }],
+  });
+  assert.equal(noId.status, 400);
+  const badId = await client(app.base).post('/api/orders', {
+    tripId: S.tripId, contactName: 'شخص', contactPhone: '0912000009', passengers: [{ seatNo: 20, name: 'شخص', phone: '0912000009', idType: 'passport', idNumber: '<x>' }],
+  });
+  assert.equal(badId.status, 400);
   const outOfRange = await client(app.base).post('/api/orders', {
-    tripId: S.tripId, contactName: 'شخص', contactPhone: '0912000009', passengers: [{ seatNo: 50, name: 'شخص', phone: '0912000009' }],
+    tripId: S.tripId, contactName: 'شخص', contactPhone: '0912000009', passengers: [{ seatNo: 50, name: 'شخص', phone: '0912000009', idType: 'national_no', idNumber: '11223344' }],
   });
   assert.equal(outOfRange.status, 400);
   const t = await passenger.get(`/api/trips/${S.tripId}`);
@@ -126,13 +134,15 @@ test('المسافر: حجز مقعدين ثم منع حجز نفس المقعد
   assert.equal(view.data.order.status, 'held');
   assert.equal(view.data.order.payment.account, '1234567');
   assert.equal(view.data.order.tickets[0].code, null);
+  // المسافر يرى آخر 3 أرقام فقط من الإثبات
+  assert.equal(view.data.order.tickets[0].idText, 'رقم وطني ••••344');
   // رقم غريب لا يرى الحجز
   assert.equal((await passenger.get(`/api/orders/${S.ref}?phone=0912999999`)).status, 404);
 });
 
 test('المهلة: الحجز غير المدفوع ينتهي ويتحرر المقعد', async () => {
   const o = await client(app.base).post('/api/orders', {
-    tripId: S.tripId, contactName: 'متأخر', contactPhone: '0912000010', passengers: [{ seatNo: 30, name: 'متأخر', phone: '0912000010' }],
+    tripId: S.tripId, contactName: 'متأخر', contactPhone: '0912000010', passengers: [{ seatNo: 30, name: 'متأخر', phone: '0912000010', idType: 'national_no', idNumber: '11223344' }],
   });
   assert.equal(o.status, 200);
   db.get().prepare('UPDATE orders SET hold_expires_at = ? WHERE ref = ?').run(Date.now() - 1000, o.data.ref);
@@ -187,6 +197,8 @@ test('المشرف: تحميل القائمة والصعود ومنع الصعو
   assert.ok(trips.data.trips.some((t) => t.id === S.tripId));
   const m = await inspector.get(`/api/inspector/trips/${S.tripId}/manifest`);
   assert.equal(m.data.tickets.length, 2);
+  assert.equal(m.data.tickets[0].idType, 'رقم وطني');
+  assert.equal(m.data.tickets[0].idNumber, '11223344');
   const k = m.data.tickets.find((x) => x.code === S.codes[0]);
   assert.ok(k.qr.startsWith(`RH1.${k.id}.`));
   const b1 = await inspector.post('/api/inspector/board', { tripId: S.tripId, items: [{ ticketId: k.id, at: Date.now() - 60000 }] });
@@ -214,7 +226,7 @@ test('الإلغاء: لا يمكن إلغاء حجز صعد صاحبه', async 
 
 test('الرفض: يحرر المقاعد', async () => {
   const o = await client(app.base).post('/api/orders', {
-    tripId: S.tripId, contactName: 'سارة', contactPhone: '0912000020', passengers: [{ seatNo: 40, name: 'سارة', phone: '0912000020' }],
+    tripId: S.tripId, contactName: 'سارة', contactPhone: '0912000020', passengers: [{ seatNo: 40, name: 'سارة', phone: '0912000020', idType: 'national_no', idNumber: '11223344' }],
   });
   await client(app.base).post(`/api/orders/${o.data.ref}/receipt`, PNG, { 'content-type': 'image/png' });
   const id = (await admin.get(`/api/admin/orders?q=${o.data.ref}`)).data.orders[0].id;
@@ -248,7 +260,7 @@ test('إيقاف الشركة يقفل حساباتها ورحلاتها', async
 
 test('إلغاء الرحلة: يلغي غير المدفوع ويُخفي الرحلة من البحث', async () => {
   const o = await client(app.base).post('/api/orders', {
-    tripId: S.tripId, contactName: 'حامد', contactPhone: '0912000030', passengers: [{ seatNo: 44, name: 'حامد', phone: '0912000030' }],
+    tripId: S.tripId, contactName: 'حامد', contactPhone: '0912000030', passengers: [{ seatNo: 44, name: 'حامد', phone: '0912000030', idType: 'national_no', idNumber: '11223344' }],
   });
   assert.equal(o.status, 200);
   assert.equal((await company.post(`/api/company/trips/${S.tripId}/cancel`)).status, 200);

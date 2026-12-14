@@ -1,6 +1,6 @@
 'use strict';
 const db = require('../db');
-const { bad, notFound, int, sudanNow, addDays } = require('../util');
+const { bad, notFound, int, sudanNow, addDays, ID_TYPES } = require('../util');
 
 const INS = { role: 'inspector' };
 
@@ -31,13 +31,13 @@ module.exports = function register(r) {
       FROM trips t JOIN vehicles v ON v.id = t.vehicle_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
       WHERE t.id = ? AND t.company_id = ?`).get(id, user.company_id);
     if (!t) throw notFound('الرحلة غير موجودة');
-    const tickets = db.get().prepare(`SELECT tk.id, tk.seat_no, tk.passenger_name, tk.code, tk.qr_token, tk.boarded_at
+    const tickets = db.get().prepare(`SELECT tk.id, tk.seat_no, tk.passenger_name, tk.id_type, tk.id_number, tk.code, tk.qr_token, tk.boarded_at
       FROM tickets tk JOIN orders o ON o.id = tk.order_id
       WHERE tk.trip_id = ? AND tk.status = 'active' AND o.status = 'confirmed' ORDER BY tk.seat_no`).all(t.id);
     return {
       trip: { id: t.id, from: t.from_city, to: t.to_city, departAt: t.depart_at, vehicle: t.vehicle, kind: t.kind, seatCount: t.seat_count, status: t.status },
       downloadedAt: Date.now(),
-      tickets: tickets.map((k) => ({ id: k.id, seat: k.seat_no, name: k.passenger_name, code: k.code, qr: k.qr_token, boardedAt: k.boarded_at })),
+      tickets: tickets.map((k) => ({ id: k.id, seat: k.seat_no, name: k.passenger_name, idType: ID_TYPES[k.id_type] || '', idNumber: k.id_number, code: k.code, qr: k.qr_token, boardedAt: k.boarded_at })),
     };
   });
 

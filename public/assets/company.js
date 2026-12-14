@@ -83,8 +83,8 @@ async function viewTrips(q) {
 async function showPassengers(id) {
   const { passengers } = await api('GET', `/api/company/trips/${id}/passengers`);
   sheet(`<div class="row between"><h2>ركاب الرحلة (${passengers.length})</h2><button class="icon-btn light" data-close aria-label="إغلاق">${ICONS.close}</button></div>
-    ${passengers.length ? `<div class="table-wrap"><table><thead><tr><th>مقعد</th><th>الاسم</th><th>الهاتف</th><th>الحالة</th></tr></thead><tbody>
-    ${passengers.map((p) => `<tr><td><b>${p.seatNo}</b></td><td>${esc(p.name)}</td><td dir="ltr">${esc(p.phone)}</td>
+    ${passengers.length ? `<div class="table-wrap"><table><thead><tr><th>مقعد</th><th>الاسم</th><th>الهاتف</th><th>الإثبات</th><th>الحالة</th></tr></thead><tbody>
+    ${passengers.map((p) => `<tr><td><b>${p.seatNo}</b></td><td>${esc(p.name)}</td><td dir="ltr">${esc(p.phone)}</td><td>${esc(p.idType)}<br><span dir="ltr">${esc(p.idNumber)}</span></td>
       <td>${p.boarded ? '<span class="badge ok">صعد</span>' : `<span class="badge ${p.status === 'confirmed' ? '' : 'sun'}">${esc(p.statusText)}</span>`}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="empty">ما في حجوزات بعد</div>'}`);
 }

@@ -5,7 +5,7 @@ const db = require('./db');
 const config = require('./config');
 const codes = require('./codes');
 const qr = require('./qr');
-const { bad, notFound, conflict, sudanNow, randomRef } = require('./util');
+const { bad, notFound, conflict, sudanNow, randomRef, ID_TYPES } = require('./util');
 
 // تحرير المقاعد التي انتهت مهلة دفعها
 function expireHolds(now = Date.now()) {
@@ -119,9 +119,9 @@ function createOrder({ tripId, passengers, contactName, contactPhone, forOther }
     const o = d.prepare(`INSERT INTO orders (ref, trip_id, contact_name, contact_phone, for_other, total, status, hold_expires_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, 'held', ?, ?)`)
       .run(ref, trip.id, contactName, contactPhone, forOther ? 1 : 0, price * passengers.length, holdUntil, now);
-    const ins = d.prepare(`INSERT INTO tickets (order_id, trip_id, seat_no, passenger_name, passenger_phone, price, travel_date)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`);
-    for (const p of passengers) ins.run(o.lastInsertRowid, trip.id, p.seatNo, p.name, p.phone, price, trip.depart_date);
+    const ins = d.prepare(`INSERT INTO tickets (order_id, trip_id, seat_no, passenger_name, passenger_phone, id_type, id_number, price, travel_date)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const p of passengers) ins.run(o.lastInsertRowid, trip.id, p.seatNo, p.name, p.phone, p.idType, p.idNumber, price, trip.depart_date);
     return { ref, holdExpiresAt: holdUntil, total: price * passengers.length, price };
   });
 }
@@ -233,6 +233,7 @@ function orderForPassenger(ref, phone) {
       seatNo: t.seat_no,
       name: t.passenger_name,
       phone: t.passenger_phone,
+      idText: t.id_type ? `${ID_TYPES[t.id_type]} ••••${t.id_number.slice(-3)}` : '',
       price: t.price,
       code: confirmed ? t.code : null,
       qrSvg: confirmed && t.qr_token ? qr.toSvg(t.qr_token) : null,

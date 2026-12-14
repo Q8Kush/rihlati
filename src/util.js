@@ -70,6 +70,15 @@ function phone(v, field = 'رقم الهاتف') {
   return s;
 }
 
+// إثبات الشخصية: جواز سفر، رقم وطني، أو بطاقة قومية
+const ID_TYPES = { passport: 'جواز سفر', national_no: 'رقم وطني', national_card: 'بطاقة قومية' };
+function idDoc(type, number, label) {
+  if (!Object.prototype.hasOwnProperty.call(ID_TYPES, type)) throw bad(`اختار نوع إثبات الشخصية ${label}`);
+  const n = normalizeDigits(String(number || '')).replace(/[\s\-/]/g, '').toUpperCase();
+  if (!/^[A-Z0-9]{5,20}$/.test(n)) throw bad(`رقم ${ID_TYPES[type]} ${label} غير صحيح`);
+  return { idType: type, idNumber: n };
+}
+
 // معرّف الدخول: رقم هاتف، أو بريد إلكتروني (لحساب الإدارة)
 function loginId(v) {
   if (typeof v === 'string' && v.includes('@')) {
@@ -92,5 +101,5 @@ function randomRef(len = 10) {
 module.exports = {
   HttpError, bad, notFound, forbidden, conflict,
   sudanNow, addDays, isValidDate, isValidDateTime,
-  str, int, phone, loginId, normalizeDigits, randomRef,
+  str, int, phone, loginId, idDoc, ID_TYPES, normalizeDigits, randomRef,
 };
