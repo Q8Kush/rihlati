@@ -81,6 +81,13 @@ function idDoc(type, number, label) {
   return { idType: type, idNumber: n };
 }
 
+// رقم عملية التحويل البنكي
+function paymentRef(v) {
+  const s = normalizeDigits(String(v || '')).replace(/\s+/g, '').toUpperCase();
+  if (!/^[A-Z0-9\-_/.#]{4,40}$/.test(s)) throw bad('اكتب رقم العملية كما يظهر في إشعار التحويل', 'bad_payment_ref');
+  return s;
+}
+
 // معرّف الدخول: رقم هاتف، أو بريد إلكتروني (لحساب الإدارة)
 function loginId(v) {
   if (typeof v === 'string' && v.includes('@')) {
@@ -103,5 +110,5 @@ function randomRef(len = 10) {
 module.exports = {
   HttpError, bad, notFound, forbidden, conflict,
   sudanNow, addDays, isValidDate, isValidDateTime,
-  str, int, phone, loginId, idDoc, ID_TYPES, ID_LABELS, normalizeDigits, randomRef,
+  str, int, phone, loginId, idDoc, paymentRef, ID_TYPES, ID_LABELS, normalizeDigits, randomRef,
 };

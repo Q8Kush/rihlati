@@ -24,10 +24,6 @@ if (!d.prepare("SELECT 1 FROM users WHERE role = 'admin'").get()) {
   d.prepare("INSERT INTO users (role, name, phone, password_hash, created_at) VALUES ('admin', 'الإدارة', '+249900000000', ?, ?)")
     .run(auth.hashPassword('admin-demo-123'), now);
 }
-db.setSetting('pay_bank', 'بنك الخرطوم (بنكك)');
-db.setSetting('pay_account', '[رقم الحساب]');
-db.setSetting('pay_holder', '[اسم صاحب الحساب]');
-db.setSetting('pay_note', 'اكتب رقم الحجز في خانة التعليق');
 
 const city = (name) => d.prepare('SELECT id FROM cities WHERE name = ?').get(name).id;
 const companies = [
@@ -37,7 +33,8 @@ const companies = [
 const routes = [['الخرطوم', 'بورتسودان', '06:00', 175000], ['الخرطوم', 'عطبرة', '07:30', 90000], ['الخرطوم', 'ود مدني', '09:00', 40000], ['عطبرة', 'بورتسودان', '14:00', 110000]];
 
 companies.forEach((c, ci) => {
-  const cid = d.prepare('INSERT INTO companies (name, phone, commission_pct, created_at) VALUES (?, ?, 5, ?)').run(c.name, c.owner[1], now).lastInsertRowid;
+  const cid = d.prepare(`INSERT INTO companies (name, phone, commission_pct, pay_bank, pay_account, pay_holder, pay_note, created_at)
+    VALUES (?, ?, 5, 'بنك الخرطوم (بنكك)', ?, ?, 'اكتب رقم الحجز في خانة التعليق', ?)`).run(c.name, c.owner[1], `[حساب ${c.name}]`, c.name, now).lastInsertRowid;
   d.prepare("INSERT INTO users (role, name, phone, password_hash, company_id, created_at) VALUES ('company', ?, ?, ?, ?, ?)")
     .run(c.owner[0], c.owner[1], auth.hashPassword('company-demo-123'), cid, now);
   d.prepare("INSERT INTO users (role, name, phone, password_hash, company_id, created_at) VALUES ('inspector', ?, ?, ?, ?, ?)")
@@ -66,7 +63,7 @@ seats.forEach((s, i) => {
   const name = names[i % names.length];
   const phone = `+2499120000${String(i).padStart(2, '0')}`;
   const o = booking.createOrder({ tripId: trip.id, passengers: [{ seatNo: s, name, phone, idType: 'national_no', idNumber: String(1100000000 + i) }], contactName: name, contactPhone: phone, forOther: false });
-  booking.attachReceipt(o.ref, png, 'image/png');
+  booking.attachReceipt(o.ref, png, 'image/png', `TX${100000 + i}`);
   if (i < seats.length - 2) {
     const id = d.prepare('SELECT id FROM orders WHERE ref = ?').get(o.ref).id;
     booking.confirmOrder(id, admin);

@@ -1,6 +1,4 @@
 'use strict';
-const fs = require('node:fs');
-const path = require('node:path');
 const db = require('../db');
 const auth = require('../auth');
 const booking = require('../booking');
@@ -8,7 +6,6 @@ const config = require('../config');
 const { bad, notFound, conflict, str, int, phone, isValidDate, sudanNow } = require('../util');
 
 const ADMIN = { role: 'admin' };
-const ORDER_STATUSES = ['held', 'pending_review', 'confirmed', 'rejected', 'expired', 'cancelled'];
 
 // حساب مستحقات كل شركة ليوم سفر محدد
 function settlementRows(day) {
@@ -49,59 +46,13 @@ module.exports = function register(r) {
       companies: d.prepare('SELECT COUNT(*) AS n FROM companies WHERE active = 1').get().n,
       cancelledTripsWithBookings: d.prepare(`SELECT COUNT(DISTINCT t.id) AS n FROM trips t JOIN orders o ON o.trip_id = t.id
         WHERE t.status = 'cancelled' AND o.status IN ('pending_review','confirmed')`).get().n,
-      paymentConfigured: Boolean(db.getSetting('pay_account')),
+      companiesWithoutPayment: d.prepare("SELECT COUNT(*) AS n FROM companies WHERE active = 1 AND pay_account = ''").get().n,
     };
   });
 
-  r.get('/api/admin/orders', ADMIN, ({ query }) => {
-    booking.expireHolds();
-    const where = [];
-    const args = [];
-    if (query.status) {
-      if (!ORDER_STATUSES.includes(query.status)) throw bad('حالة غير معروفة');
-      where.push('o.status = ?'); args.push(query.status);
-    }
-    if (query.q) {
-      const q = String(query.q).trim().toUpperCase().slice(0, 40);
-      const rawDigits = q.replace(/[^0-9]/g, '');
-      const digits = rawDigits.replace(/^0+/, '');
-      if (digits.length >= 4 && rawDigits.length === q.replace(/[\s+]/g, '').length) {
-        where.push('(o.contact_phone LIKE ? OR EXISTS (SELECT 1 FROM tickets x WHERE x.order_id = o.id AND x.passenger_phone LIKE ?))');
-        args.push('%' + digits + '%', '%' + digits + '%');
-      } else {
-        where.push('(o.ref = ? OR EXISTS (SELECT 1 FROM tickets x WHERE x.order_id = o.id AND x.code = ?))');
-        args.push(q, q);
-      }
-    }
-    const rows = db.get().prepare(`
-      SELECT o.*, t.depart_at, t.status AS trip_status, c.name AS company, fc.name AS from_city, tc.name AS to_city,
-             (SELECT GROUP_CONCAT(seat_no, '، ') FROM tickets WHERE order_id = o.id) AS seats,
-             (SELECT GROUP_CONCAT(passenger_name, '، ') FROM tickets WHERE order_id = o.id) AS names
-      FROM orders o JOIN trips t ON t.id = o.trip_id JOIN companies c ON c.id = t.company_id
-      JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
-      ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-      ORDER BY CASE WHEN o.status = 'pending_review' THEN o.created_at END ASC, o.created_at DESC
-      LIMIT 200`).all(...args);
-    return {
-      orders: rows.map((o) => ({
-        id: o.id, ref: o.ref, status: o.status, statusText: booking.STATUS_AR[o.status], total: o.total,
-        contactName: o.contact_name, contactPhone: o.contact_phone, forOther: Boolean(o.for_other),
-        createdAt: o.created_at, hasReceipt: Boolean(o.receipt_file), rejectReason: o.reject_reason || '',
-        company: o.company, from: o.from_city, to: o.to_city, departAt: o.depart_at, tripCancelled: o.trip_status === 'cancelled',
-        seats: o.seats, names: o.names,
-      })),
-    };
-  });
+  r.get('/api/admin/orders', ADMIN, ({ query }) => ({ orders: booking.listOrders({ status: query.status || '', q: query.q || '' }) }));
 
-  r.get('/api/admin/orders/:id/receipt', ADMIN, ({ params }) => {
-    const o = db.get().prepare('SELECT receipt_file FROM orders WHERE id = ?').get(int(params.id, 'الحجز', { min: 1 }));
-    if (!o || !o.receipt_file) throw notFound('لا يوجد إيصال');
-    const file = path.join(config.receiptsDir, path.basename(o.receipt_file));
-    if (!fs.existsSync(file)) throw notFound('ملف الإيصال غير موجود');
-    const ext = path.extname(file).slice(1);
-    const type = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[ext] || 'application/octet-stream';
-    return { __raw: true, buffer: fs.readFileSync(file), headers: { 'Content-Type': type, 'Cache-Control': 'private, no-store' } };
-  });
+  r.get('/api/admin/orders/:id/receipt', ADMIN, ({ params }) => booking.receiptFile(int(params.id, 'الحجز', { min: 1 })));
 
   r.post('/api/admin/orders/:id/confirm', ADMIN, ({ params, user }) => booking.confirmOrder(int(params.id, 'الحجز', { min: 1 }), user.id));
   r.post('/api/admin/orders/:id/reject', ADMIN, ({ params, body, user }) =>
@@ -115,7 +66,7 @@ module.exports = function register(r) {
       SELECT c.*, (SELECT COUNT(*) FROM vehicles v WHERE v.company_id = c.id AND v.active = 1) AS vehicles,
              (SELECT name || ' · ' || phone FROM users u WHERE u.company_id = c.id AND u.role = 'company' ORDER BY id LIMIT 1) AS owner
       FROM companies c ORDER BY c.name`).all()
-      .map((c) => ({ id: c.id, name: c.name, phone: c.phone, commissionPct: c.commission_pct, active: Boolean(c.active), vehicles: c.vehicles, owner: c.owner })),
+      .map((c) => ({ id: c.id, name: c.name, phone: c.phone, commissionPct: c.commission_pct, active: Boolean(c.active), vehicles: c.vehicles, owner: c.owner, payReady: Boolean(c.pay_account) })),
   }));
 
   r.post('/api/admin/companies', ADMIN, ({ body, user }) => {
@@ -177,16 +128,6 @@ module.exports = function register(r) {
   });
 
   // ---------- الإعدادات ----------
-  r.get('/api/admin/settings', ADMIN, () => booking.paymentInfo());
-  r.put('/api/admin/settings', ADMIN, ({ body, user }) => {
-    db.setSetting('pay_bank', str(body.bank, 'اسم البنك', { min: 2, max: 60 }));
-    db.setSetting('pay_account', str(body.account, 'رقم الحساب', { min: 3, max: 40 }));
-    db.setSetting('pay_holder', str(body.holder, 'اسم صاحب الحساب', { min: 2, max: 80 }));
-    db.setSetting('pay_note', typeof body.note === 'string' ? body.note.trim().slice(0, 200) : '');
-    db.audit(user.id, 'settings.payment', '');
-    return booking.paymentInfo();
-  });
-
   r.post('/api/admin/cities', ADMIN, ({ body, user }) => {
     const name = str(body.name, 'اسم المدينة', { min: 2, max: 40 });
     if (db.get().prepare('SELECT 1 FROM cities WHERE name = ?').get(name)) throw conflict('المدينة موجودة');

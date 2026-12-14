@@ -9,10 +9,19 @@ const DEMO_COMPANY = 'شركة تجريبية (للتجربة فقط)';
 const OWNER_PHONE = '+249100000001';
 const INSPECTOR_PHONE = '+249100000002';
 
+function setDemoPayment(companyId) {
+  db.get().prepare("UPDATE companies SET pay_bank = 'بنك تجريبي', pay_account = '0000000000', pay_holder = 'شركة تجريبية', pay_note = 'حساب للتجربة فقط' WHERE id = ?")
+    .run(companyId);
+}
+
 function ensureDemo(password) {
   if (!password || password.length < 10) return false;
   const d = db.get();
-  if (d.prepare('SELECT 1 FROM companies WHERE name = ?').get(DEMO_COMPANY)) return false;
+  const existing = d.prepare('SELECT id, pay_account FROM companies WHERE name = ?').get(DEMO_COMPANY);
+  if (existing) {
+    if (!existing.pay_account) setDemoPayment(existing.id);
+    return false;
+  }
   const hash = auth.hashPassword(password);
   const now = Date.now();
   db.tx((tx) => {
@@ -33,6 +42,7 @@ function ensureDemo(password) {
       }
     });
   });
+  setDemoPayment(d.prepare('SELECT id FROM companies WHERE name = ?').get(DEMO_COMPANY).id);
   console.log('تم إنشاء الحسابات التجريبية.');
   return true;
 }

@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, mountInstall, toast, dateLabel, timeLabel, clockLabel, $, $$, renderLogin, logout, sheet, registerSW,
+  LOGO, ICONS, esc, api, vehicleName, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, dateLabel, timeLabel, clockLabel, $, $$, renderLogin, logout, sheet, registerSW,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -67,14 +67,10 @@ async function viewTrips() {
   app.innerHTML = `
     <header class="topbar"><span class="brand">${LOGO('#F5B700', '#0B1F33', '#FFFFFF')}<span style="color:var(--sun)">المشرف</span></span>
       <div class="title"><small>${esc(user.company || '')}</small><b>${esc(user.name)}</b></div>
-      <button class="icon-btn" data-logout aria-label="خروج">${ICONS.logout}</button></header>
+      ${menuButton()}</header>
     <div class="netbar"></div>
     <main><div data-install></div><h1 class="section-title" style="font-size:17px;margin:0">اختار الرحلة</h1><div data-list><div class="spinner"></div></div></main>`;
   mountInstall($('[data-install]', app), { appName: 'المشرف', className: 'btn sun block' });
-  $('[data-logout]', app).addEventListener('click', async () => {
-    if (queue.all().length) { toast('في صعود لم يُرسل بعد، اتصل بالإنترنت أولاً', 'err'); return; }
-    ls.del('rh_ins_user'); logout();
-  });
   paintNet();
   let trips;
   try {
@@ -121,7 +117,8 @@ async function viewTrip(tripId) {
     const boarded = m.tickets.filter((t) => t.boardedAt).length;
     app.innerHTML = `
       <header class="topbar"><a class="icon-btn" href="#/" aria-label="رجوع">${ICONS.back}</a>
-        <div class="title"><b>${esc(m.trip.from)} ← ${esc(m.trip.to)}</b><small>${esc(timeLabel(m.trip.departAt))} · ${esc(vehicleName(m.trip.kind, m.trip.vehicle))} · حُمّلت ${esc(clockLabel(m.downloadedAt))}</small></div></header>
+        <div class="title"><b>${esc(m.trip.from)} ← ${esc(m.trip.to)}</b><small>${esc(timeLabel(m.trip.departAt))} · ${esc(vehicleName(m.trip.kind, m.trip.vehicle))} · حُمّلت ${esc(clockLabel(m.downloadedAt))}</small></div>
+        ${menuButton()}</header>
       <div class="netbar"></div>
       <main>
         ${m.trip.status === 'cancelled' ? '<div class="alert err">هذه الرحلة ملغية</div>' : ''}
@@ -235,6 +232,15 @@ async function boot() {
   }
   user = me;
   ls.set('rh_ins_user', me);
+  const items = [{ href: '#/', label: 'رحلات اليوم', icon: ICONS.bus }];
+  if (canOfferInstall()) items.push({ label: 'تنزيل التطبيق', icon: ICONS.download, attrs: 'data-install-open="المشرف" data-drawer-close' });
+  items.push({ label: 'خروج', icon: ICONS.logout, attrs: 'data-ins-logout data-drawer-close' });
+  document.body.insertAdjacentHTML('beforeend', drawerHTML(items, `المشرف · ${me.name}`, LOGO('#F5B700', '#0B1F33', '#FFFFFF')));
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-ins-logout]')) return;
+    if (queue.all().length) { toast('في صعود لم يُرسل بعد، اتصل بالإنترنت أولاً', 'err'); return; }
+    ls.del('rh_ins_user'); logout();
+  });
   window.addEventListener('hashchange', router);
   window.addEventListener('online', sync);
   window.addEventListener('offline', paintNet);

@@ -5,7 +5,7 @@ const db = require('./db');
 const config = require('./config');
 const codes = require('./codes');
 const qr = require('./qr');
-const { bad, notFound, conflict, sudanNow, randomRef, ID_LABELS } = require('./util');
+const { bad, notFound, conflict, sudanNow, randomRef, ID_LABELS, paymentRef } = require('./util');
 
 // تحرير المقاعد التي انتهت مهلة دفعها
 function expireHolds(now = Date.now()) {
@@ -32,7 +32,7 @@ function priceFor(trip) {
 }
 
 const TRIP_SELECT = `
-  SELECT t.*, c.name AS company_name, c.active AS company_active,
+  SELECT t.*, c.name AS company_name, c.active AS company_active, c.pay_account AS company_pay_account,
          v.kind, v.label AS vehicle_label, v.seat_count,
          fc.name AS from_city, tc.name AS to_city
   FROM trips t
@@ -51,7 +51,8 @@ function takenSeats(tripId) {
 }
 
 function isBookable(trip) {
-  return trip && trip.status === 'scheduled' && trip.company_active === 1 && trip.depart_at > sudanNow().dateTime;
+  return Boolean(trip && trip.status === 'scheduled' && trip.company_active === 1 && trip.company_pay_account
+    && trip.depart_at > sudanNow().dateTime);
 }
 
 function publicTrip(trip) {
@@ -89,13 +90,11 @@ function tripWithSeats(id) {
   return { ...publicTrip(trip), taken: takenSeats(id) };
 }
 
-function paymentInfo() {
-  return {
-    bank: db.getSetting('pay_bank', ''),
-    account: db.getSetting('pay_account', ''),
-    holder: db.getSetting('pay_holder', ''),
-    note: db.getSetting('pay_note', ''),
-  };
+// حساب الشركة الذي يحوّل عليه المسافر
+function paymentInfo(companyId) {
+  const c = db.get().prepare('SELECT name, pay_bank, pay_account, pay_holder, pay_note FROM companies WHERE id = ?').get(companyId);
+  if (!c) return { bank: '', account: '', holder: '', note: '', company: '' };
+  return { company: c.name, bank: c.pay_bank, account: c.pay_account, holder: c.pay_holder, note: c.pay_note };
 }
 
 // إنشاء حجز مؤقت. passengers: [{seatNo, name, phone}]
@@ -134,26 +133,38 @@ function looksLikeImage(buf, type) {
   return false;
 }
 
-function attachReceipt(ref, buf, type) {
+function attachReceipt(ref, buf, type, rawPaymentRef) {
   expireHolds();
+  const txn = paymentRef(rawPaymentRef);
   const ext = RECEIPT_TYPES[type];
   if (!ext || !looksLikeImage(buf, type)) throw bad('ارفع صورة الإيصال بصيغة JPG أو PNG أو WEBP', 'bad_image');
   return db.tx((d) => {
-    const order = d.prepare('SELECT * FROM orders WHERE ref = ?').get(ref);
+    const order = d.prepare('SELECT o.*, t.company_id FROM orders o JOIN trips t ON t.id = o.trip_id WHERE o.ref = ?').get(ref);
     if (!order) throw notFound('الحجز غير موجود');
     if (order.status === 'expired') throw conflict('انتهت مهلة الحجز، احجز من جديد', 'expired');
     if (!['held', 'pending_review'].includes(order.status)) throw conflict('لا يمكن تعديل هذا الحجز', 'bad_state');
+    // نفس رقم العملية لا يُستخدم لحجزين عند نفس الشركة
+    const dup = d.prepare(`SELECT 1 FROM orders o JOIN trips t ON t.id = o.trip_id
+      WHERE o.payment_ref = ? AND o.id <> ? AND t.company_id = ? AND o.status IN ('pending_review','confirmed')`).get(txn, order.id, order.company_id);
+    if (dup) throw conflict('رقم العملية هذا مستخدم في حجز آخر', 'payment_ref_used');
     const file = `${order.ref}-${Date.now()}.${ext}`;
     fs.writeFileSync(path.join(config.receiptsDir, file), buf, { mode: 0o600 });
-    d.prepare("UPDATE orders SET receipt_file = ?, status = 'pending_review', hold_expires_at = NULL WHERE id = ?").run(file, order.id);
+    d.prepare("UPDATE orders SET receipt_file = ?, payment_ref = ?, status = 'pending_review', hold_expires_at = NULL WHERE id = ?")
+      .run(file, txn, order.id);
     return { status: 'pending_review' };
   });
 }
 
-function confirmOrder(orderId, adminId) {
+// للتأكد أن الحجز يخص الشركة قبل أن تراجعه
+function orderCompany(d, orderId) {
+  const r = d.prepare('SELECT t.company_id FROM orders o JOIN trips t ON t.id = o.trip_id WHERE o.id = ?').get(orderId);
+  return r ? r.company_id : null;
+}
+
+function confirmOrder(orderId, adminId, companyId = null) {
   return db.tx((d) => {
     const order = d.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
-    if (!order) throw notFound('الحجز غير موجود');
+    if (!order || (companyId && orderCompany(d, orderId) !== companyId)) throw notFound('الحجز غير موجود');
     if (order.status !== 'pending_review') throw conflict('هذا الحجز ليس في انتظار المراجعة', 'bad_state');
     const tripStatus = d.prepare('SELECT status FROM trips WHERE id = ?').get(order.trip_id).status;
     if (tripStatus !== 'scheduled') throw conflict('الرحلة ملغية، ارفض الحجز وأرجع المبلغ', 'trip_cancelled');
@@ -169,10 +180,10 @@ function confirmOrder(orderId, adminId) {
   });
 }
 
-function rejectOrder(orderId, adminId, reason) {
+function rejectOrder(orderId, adminId, reason, companyId = null) {
   return db.tx((d) => {
     const order = d.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
-    if (!order) throw notFound('الحجز غير موجود');
+    if (!order || (companyId && orderCompany(d, orderId) !== companyId)) throw notFound('الحجز غير موجود');
     if (!['pending_review', 'held'].includes(order.status)) throw conflict('لا يمكن رفض هذا الحجز', 'bad_state');
     d.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, reviewed_at = ?, reviewed_by = ? WHERE id = ?")
       .run(reason, Date.now(), adminId, order.id);
@@ -183,10 +194,10 @@ function rejectOrder(orderId, adminId, reason) {
 }
 
 // إلغاء حجز مؤكد (استرجاع المبلغ يتم يدوياً خارج النظام)
-function cancelOrder(orderId, adminId, reason) {
+function cancelOrder(orderId, adminId, reason, companyId = null) {
   return db.tx((d) => {
     const order = d.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
-    if (!order) throw notFound('الحجز غير موجود');
+    if (!order || (companyId && orderCompany(d, orderId) !== companyId)) throw notFound('الحجز غير موجود');
     if (order.status !== 'confirmed') throw conflict('الإلغاء متاح للحجوزات المؤكدة فقط', 'bad_state');
     const boarded = d.prepare('SELECT COUNT(*) AS n FROM tickets WHERE order_id = ? AND boarded_at IS NOT NULL').get(order.id).n;
     if (boarded) throw conflict('راكب من هذا الحجز صعد البص فعلاً', 'boarded');
@@ -195,6 +206,73 @@ function cancelOrder(orderId, adminId, reason) {
     db.audit(adminId, 'order.cancel', `${order.ref}: ${reason}`);
     return { ref: order.ref };
   });
+}
+
+const ORDER_STATUSES = ['held', 'pending_review', 'confirmed', 'rejected', 'expired', 'cancelled'];
+
+// كل حجز مع ركابه، لمراجعة الدفع. companyId يحصر النتائج في شركة واحدة.
+function listOrders({ companyId = null, status = '', q = '', tripId = null } = {}) {
+  expireHolds();
+  const where = [];
+  const args = [];
+  if (companyId) { where.push('t.company_id = ?'); args.push(companyId); }
+  if (tripId) { where.push('t.id = ?'); args.push(tripId); }
+  if (status) {
+    if (!ORDER_STATUSES.includes(status)) throw bad('حالة غير معروفة');
+    where.push('o.status = ?'); args.push(status);
+  }
+  if (q) {
+    const s = String(q).trim().toUpperCase().slice(0, 40);
+    const rawDigits = s.replace(/[^0-9]/g, '');
+    const digits = rawDigits.replace(/^0+/, '');
+    const phoneLike = digits.length >= 4 && rawDigits.length === s.replace(/[\s+]/g, '').length;
+    where.push(`(o.ref = ? OR o.payment_ref = ? OR EXISTS (SELECT 1 FROM tickets x WHERE x.order_id = o.id AND (x.code = ? OR x.id_number = ?))
+      ${phoneLike ? 'OR o.contact_phone LIKE ? OR EXISTS (SELECT 1 FROM tickets x WHERE x.order_id = o.id AND x.passenger_phone LIKE ?)' : ''})`);
+    args.push(s, s, s, s);
+    if (phoneLike) args.push('%' + digits + '%', '%' + digits + '%');
+  }
+  const rows = db.get().prepare(`
+    SELECT o.*, t.depart_at, t.station, t.status AS trip_status, c.name AS company, v.label AS vehicle, v.kind,
+           fc.name AS from_city, tc.name AS to_city
+    FROM orders o JOIN trips t ON t.id = o.trip_id JOIN companies c ON c.id = t.company_id
+    JOIN vehicles v ON v.id = t.vehicle_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
+    ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+    ORDER BY CASE o.status WHEN 'pending_review' THEN 0 WHEN 'held' THEN 1 ELSE 2 END,
+             CASE WHEN o.status = 'pending_review' THEN o.created_at END ASC, o.created_at DESC
+    LIMIT 200`).all(...args);
+  const tk = db.get().prepare('SELECT * FROM tickets WHERE order_id = ? ORDER BY seat_no');
+  return rows.map((o) => {
+    const tickets = tk.all(o.id);
+    const guardian = tickets.find((t) => t.id_type !== 'companion');
+    return {
+      id: o.id, ref: o.ref, status: o.status, statusText: STATUS_AR[o.status], total: o.total,
+      contactName: o.contact_name, contactPhone: o.contact_phone, forOther: Boolean(o.for_other),
+      createdAt: o.created_at, holdExpiresAt: o.hold_expires_at, hasReceipt: Boolean(o.receipt_file),
+      paymentRef: o.payment_ref || '', rejectReason: o.reject_reason || '', reviewedAt: o.reviewed_at,
+      company: o.company, from: o.from_city, to: o.to_city, departAt: o.depart_at, station: o.station,
+      vehicle: o.vehicle, kind: o.kind, tripCancelled: o.trip_status === 'cancelled',
+      seats: tickets.map((t) => t.seat_no).join('، '), names: tickets.map((t) => t.passenger_name).join('، '),
+      passengers: tickets.map((t) => ({
+        seatNo: t.seat_no, name: t.passenger_name, phone: t.passenger_phone, price: t.price,
+        companion: t.id_type === 'companion',
+        guardian: t.id_type === 'companion' && guardian ? guardian.passenger_name : '',
+        idType: t.id_type === 'companion' ? (guardian ? ID_LABELS[guardian.id_type] : '') : (ID_LABELS[t.id_type] || ''),
+        idNumber: t.id_number, code: o.status === 'confirmed' ? t.code : null, boarded: Boolean(t.boarded_at),
+        void: t.status === 'void',
+      })),
+    };
+  });
+}
+
+function receiptFile(orderId, companyId = null) {
+  const d = db.get();
+  const o = d.prepare('SELECT o.receipt_file, t.company_id FROM orders o JOIN trips t ON t.id = o.trip_id WHERE o.id = ?').get(orderId);
+  if (!o || (companyId && o.company_id !== companyId) || !o.receipt_file) throw notFound('لا يوجد إيصال');
+  const file = path.join(config.receiptsDir, path.basename(o.receipt_file));
+  if (!fs.existsSync(file)) throw notFound('ملف الإيصال غير موجود');
+  const ext = path.extname(file).slice(1);
+  const type = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[ext] || 'application/octet-stream';
+  return { __raw: true, buffer: fs.readFileSync(file), headers: { 'Content-Type': type, 'Cache-Control': 'private, no-store' } };
 }
 
 const STATUS_AR = {
@@ -228,7 +306,8 @@ function orderForPassenger(ref, phone) {
       from: trip.from_city, to: trip.to_city, departAt: trip.depart_at, station: trip.station,
       cancelled: trip.status === 'cancelled',
     },
-    payment: order.status === 'held' ? paymentInfo() : null,
+    paymentRef: order.payment_ref || '',
+    payment: order.status === 'held' ? paymentInfo(trip.company_id) : null,
     tickets: tickets.map((t) => ({
       seatNo: t.seat_no,
       name: t.passenger_name,
@@ -244,5 +323,5 @@ function orderForPassenger(ref, phone) {
 
 module.exports = {
   expireHolds, priceFor, surchargeFor, getTrip, takenSeats, isBookable, publicTrip, searchTrips, tripWithSeats,
-  paymentInfo, createOrder, attachReceipt, confirmOrder, rejectOrder, cancelOrder, orderForPassenger, STATUS_AR,
+  paymentInfo, listOrders, receiptFile, ORDER_STATUSES, createOrder, attachReceipt, confirmOrder, rejectOrder, cancelOrder, orderForPassenger, STATUS_AR,
 };

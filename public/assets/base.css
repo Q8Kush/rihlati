@@ -170,10 +170,55 @@ body[data-theme="inspector"] .login .brand { color: var(--sun); }
 .content > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .content > header h1 { margin: 0; font-size: 22px; }
 @media (max-width: 760px) {
-  .side { max-width: none; flex-basis: 100%; flex-direction: row; overflow-x: auto; padding: 8px; gap: 4px; position: sticky; top: 0; z-index: 10; }
-  .side .brand { padding: 4px 8px; font-size: 0; gap: 0; }
-  .side a { white-space: nowrap; flex: none; }
-  .side .grow { display: none; }
   .content { padding: 14px; }
   .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---------- القائمة الجانبية (درج) ---------- */
+.drawer-backdrop { position: fixed; inset: 0; background: rgba(8, 47, 73, .45); z-index: 60; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.drawer { position: fixed; top: 0; bottom: 0; right: 0; width: min(300px, 84vw); background: var(--surface); color: var(--ink); z-index: 61; transform: translateX(105%); transition: transform .22s ease; display: flex; flex-direction: column; box-shadow: -10px 0 30px rgba(0,0,0,.2); }
+body.drawer-open .drawer { transform: none; }
+body.drawer-open .drawer-backdrop { opacity: 1; pointer-events: auto; }
+body.drawer-open { overflow: hidden; }
+.drawer-head { background: var(--primary); color: var(--on-primary); padding: 18px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.drawer nav { display: flex; flex-direction: column; padding: 10px; gap: 4px; flex: 1; overflow-y: auto; }
+.drawer nav a, .drawer nav button { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 14px; border-radius: 12px; text-decoration: none; color: var(--ink); font-weight: 600; font-size: 15px; background: none; border: 0; cursor: pointer; text-align: right; width: 100%; }
+.drawer nav a[aria-current="page"] { background: var(--primary-soft); color: var(--primary); }
+body[data-theme="inspector"] .drawer nav a[aria-current="page"] { color: var(--sun); }
+.drawer nav svg { width: 22px; height: 22px; flex: none; }
+.drawer .count { margin-inline-start: auto; background: var(--sun); color: #082F49; border-radius: 999px; font-size: 12px; font-weight: 700; padding: 0 8px; }
+.drawer-foot { padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--nile-line); }
+.menu-btn svg { width: 24px; height: 24px; }
+
+/* لوحات الشركة والإدارة: جانبية ثابتة على الكمبيوتر، ودرج على الجوال */
+.mobile-bar { display: none; }
+@media (max-width: 760px) {
+  .shell .side { position: fixed; top: 0; bottom: 0; right: 0; width: min(290px, 84vw); max-width: none; flex-direction: column; overflow-y: auto; padding: 18px 12px; z-index: 61; transform: translateX(105%); transition: transform .22s ease; box-shadow: -10px 0 30px rgba(0,0,0,.25); }
+  .shell .side .brand { font-size: 17px; gap: 10px; padding: 4px 8px 16px; }
+  .shell .side a { white-space: normal; }
+  .shell .side .grow { display: block; }
+  body.drawer-open .shell .side { transform: none; }
+  .mobile-bar { display: flex; position: sticky; top: 0; z-index: 20; width: 100%; background: var(--primary); color: #fff; padding: 10px 12px; align-items: center; gap: 10px; }
+  .mobile-bar b { flex: 1; font-size: 16px; }
+}
+
+/* ---------- بطاقة الحجز ---------- */
+.order-card { background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 16px; display: flex; flex-direction: column; gap: 12px; border-inline-start: 5px solid var(--nile-line); }
+.order-card.pending { border-inline-start-color: var(--sun); }
+.order-card.ok { border-inline-start-color: #16A34A; }
+.order-card.bad { border-inline-start-color: #DC2626; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.fact { background: var(--bg); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; min-width: 0; }
+.fact span { font-size: 11px; color: var(--muted); }
+.fact b { font-size: 14px; overflow-wrap: anywhere; }
+.fact.hl { background: var(--sun-soft); outline: 1.5px solid var(--sun); }
+.fact.hl b { font-family: 'Courier New', ui-monospace, monospace; font-size: 17px; letter-spacing: 1px; direction: ltr; text-align: right; }
+.pax-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.pax-card { border: 1.5px solid var(--nile-line); border-radius: 12px; padding: 10px 12px; display: grid; grid-template-columns: 42px 1fr; gap: 4px 10px; align-items: start; }
+.pax-card .seat-no { grid-row: span 3; width: 42px; height: 42px; border-radius: 10px; background: var(--primary-soft); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.pax-card b { font-size: 14px; }
+.pax-card span { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.receipt-img { max-height: 520px; max-width: 100%; border-radius: 10px; display: block; margin: 0 auto; cursor: zoom-in; border: 1px solid var(--nile-line); }
+.status-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.status-tabs a { flex: none; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--nile-line); background: var(--surface); color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.status-tabs a[aria-current="page"] { background: var(--primary); border-color: var(--primary); color: #fff; }

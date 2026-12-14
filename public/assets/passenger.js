@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, mountInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
+  LOGO, ICONS, esc, api, vehicleName, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -35,6 +35,7 @@ const go = (h) => { location.hash = h; };
 async function route() {
   clearTimers();
   window.scrollTo(0, 0);
+  navActive = '';
   const { parts, q } = parseHash();
   try {
     if (!cities.length) cities = (await api('GET', '/api/cities')).cities;
@@ -55,13 +56,22 @@ function topbar(title, sub = '', back = '') {
   return `<header class="topbar">
     ${back ? `<a class="icon-btn" href="${back}" aria-label="رجوع">${ICONS.back}</a>` : ''}
     <div class="title"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+    ${menuButton()}
   </header>`;
 }
-function bottomNav(active) {
-  return `<nav class="bottom-nav" aria-label="القائمة">
-    <a href="#/" ${active === 'home' ? 'aria-current="page"' : ''}>${ICONS.home}الرئيسية</a>
-    <a href="#/my" ${active === 'my' ? 'aria-current="page"' : ''}>${ICONS.ticket}حجوزاتي</a>
-  </nav>`;
+// القائمة الجانبية للمسافر: واحدة خارج الصفحة، تتحدث مع كل انتقال
+let navActive = '';
+function bottomNav(active) { navActive = active; return ''; }
+function renderDrawer() {
+  document.querySelectorAll('body > .drawer, body > .drawer-backdrop').forEach((x) => x.remove());
+  const active = navActive;
+  const items = [
+    { href: '#/', label: 'الرئيسية — احجز رحلة', icon: ICONS.home, current: active === 'home' },
+    { href: '#/my', label: 'حجوزاتي وتذاكري', icon: ICONS.ticket, current: active === 'my' },
+    { href: '#/my', label: 'ابحث عن حجز برقمه', icon: ICONS.search },
+  ];
+  if (canOfferInstall()) items.push({ label: 'تنزيل التطبيق', icon: ICONS.download, attrs: 'data-install-open="رحلتي" data-drawer-close' });
+  document.body.insertAdjacentHTML('beforeend', drawerHTML(items, 'رحلتي', LOGO('#FFFFFF', '#0369A1', '#F5B700')));
 }
 const cityOptions = (sel) => cities.map((c) => `<option value="${c.id}" ${c.id === Number(sel) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
 
@@ -77,7 +87,7 @@ function viewSearch() {
     <div class="hero">
       <div class="row between" style="padding: 12px 0 6px">
         <a class="brand" href="#/">${LOGO('#FFFFFF', '#0369A1', '#F5B700')}<span>رحلتي</span></a>
-        <span data-install></span>
+        <span class="row" style="gap:8px"><span data-install></span>${menuButton()}</span>
       </div>
       <p>احجز مقعدك في البص من موبايلك</p>
       <h1>وين ماشي؟</h1>
@@ -374,7 +384,7 @@ async function viewOrder(ref, phone) {
   if (order.status === 'confirmed') return renderTickets(order, phone);
 
   const box = {
-    pending_review: `<div class="alert info">${ICONS.refresh.replace('<svg', '<svg width="20" height="20"')}<span>استلمنا الإيصال ونراجعه الآن. التذكرة تظهر هنا خلال دقائق، والصفحة تتحدّث تلقائياً.</span></div>`,
+    pending_review: `<div class="alert info">${ICONS.refresh.replace('<svg', '<svg width="20" height="20"')}<span>استلمنا الإيصال ورقم العملية، والشركة تراجعه الآن. التذكرة تظهر هنا بعد التأكيد، والصفحة تتحدّث تلقائياً.</span></div>`,
     rejected: `<div class="alert err">لم نقبل الإيصال: ${esc(order.rejectReason)}. تواصل معنا أو احجز من جديد.</div>`,
     expired: '<div class="alert warn">انتهت مهلة الدفع وتحرّر المقعد. تقدر تحجز من جديد.</div>',
     cancelled: `<div class="alert err">الحجز ملغي${order.rejectReason ? ': ' + esc(order.rejectReason) : ''}.</div>`,
@@ -401,7 +411,8 @@ function summaryRows(order) {
     <div class="row between"><span class="muted">القيام</span><b>${esc(timeLabel(order.trip.departAt))} · ${esc(order.trip.station || '')}</b></div>
     ${order.tickets.map((k) => `<div class="row between"><span class="muted">مقعد ${k.seatNo}</span><span style="text-align:left"><b>${esc(k.name)}</b>${k.idText ? `<br><span class="muted small">${esc(k.idText)}</span>` : ''}</span></div>`).join('')}
     <div class="row between"><span class="muted">المجموع</span><b class="price">${money(order.total)}</b></div>
-    <div class="row between"><span class="muted">رقم الحجز</span><b dir="ltr">${esc(order.ref)}</b></div>`;
+    <div class="row between"><span class="muted">رقم الحجز</span><b dir="ltr">${esc(order.ref)}</b></div>
+    ${order.paymentRef ? `<div class="row between"><span class="muted">رقم العملية</span><b dir="ltr">${esc(order.paymentRef)}</b></div>` : ''}`;
 }
 
 function renderPay(order, phone, sub) {
@@ -410,19 +421,21 @@ function renderPay(order, phone, sub) {
     <main>
       <div class="alert warn"><span>المقعد محجوز لك لمدة <b class="timer" data-timer>--:--</b> لحين إرسال الإيصال</span></div>
       <div class="card">
-        <div class="row between"><h2>حوّل المبلغ</h2><b class="price">${money(order.total)}</b></div>
+        <div class="row between"><h2>حوّل المبلغ لحساب الشركة</h2><b class="price">${money(order.total)}</b></div>
+        <span class="muted small">التحويل يكون مباشرة لحساب ${esc(p.company || order.trip.company)}، وهي تراجع الإيصال وتؤكد حجزك</span>
         ${p.account ? `
         <div class="copy-box">
           <div class="grow"><span class="muted small">${esc(p.bank)}</span><b>${esc(p.account)}</b><span class="muted small">${esc(p.holder)}</span></div>
           <button type="button" class="btn ghost sm" data-copy="${esc(p.account)}">نسخ الرقم</button>
         </div>
         ${p.note ? `<span class="muted small">${esc(p.note)}</span>` : ''}` : '<div class="alert err">بيانات الحساب غير متوفرة حالياً، تواصل مع رحلتي</div>'}
+        <label class="field">رقم العملية (من إشعار التحويل)<input class="input ltr" name="txn" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="مثال: 1234567890" required></label>
         <label class="upload" tabindex="0">
           <input type="file" accept="image/*" hidden>
           <span data-up-label>${ICONS.upload}<span>ارفع صورة إيصال التحويل</span></span>
         </label>
         <div class="alert err" hidden></div>
-        <button class="btn block big" data-send disabled>أرسل الإيصال</button>
+        <button class="btn block big" data-send disabled>أرسل الإيصال ورقم العملية</button>
       </div>
       <div class="card flat">${summaryRows(order)}</div>
     </main>`;
@@ -462,9 +475,11 @@ function renderPay(order, phone, sub) {
   $('[data-send]', app).addEventListener('click', async (e) => {
     const err = $('.alert.err', app);
     err.hidden = true;
+    const txn = $('[name=txn]', app).value.trim();
+    if (txn.length < 4) { err.textContent = 'اكتب رقم العملية كما يظهر في إشعار التحويل'; err.hidden = false; $('[name=txn]', app).focus(); return; }
     busy(e.currentTarget, true, 'نرسل الإيصال…');
     try {
-      await api('POST', `/api/orders/${encodeURIComponent(order.ref)}/receipt`, blob);
+      await api('POST', `/api/orders/${encodeURIComponent(order.ref)}/receipt?txn=${encodeURIComponent(txn)}`, blob);
       toast('وصل الإيصال، نراجعه الآن');
       route();
     } catch (ex) {
@@ -557,6 +572,7 @@ function viewMine() {
   });
 }
 
-window.addEventListener('hashchange', route);
-route();
+async function navigate() { await route(); renderDrawer(); }
+window.addEventListener('hashchange', navigate);
+navigate();
 registerSW();

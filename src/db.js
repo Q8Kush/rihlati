@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS companies (
   phone TEXT NOT NULL,
   commission_pct REAL NOT NULL DEFAULT 5 CHECK (commission_pct >= 0 AND commission_pct <= 50),
   active INTEGER NOT NULL DEFAULT 1,
+  pay_bank TEXT NOT NULL DEFAULT '',
+  pay_account TEXT NOT NULL DEFAULT '',
+  pay_holder TEXT NOT NULL DEFAULT '',
+  pay_note TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
 );
 
@@ -89,6 +93,7 @@ CREATE TABLE IF NOT EXISTS orders (
   status TEXT NOT NULL CHECK (status IN ('held','pending_review','confirmed','rejected','expired','cancelled')),
   hold_expires_at INTEGER,
   receipt_file TEXT,
+  payment_ref TEXT,
   reject_reason TEXT,
   created_at INTEGER NOT NULL,
   reviewed_at INTEGER,
@@ -154,6 +159,12 @@ function migrate(d) {
   const cols = new Set(d.prepare('PRAGMA table_info(tickets)').all().map((c) => c.name));
   if (!cols.has('id_type')) d.exec("ALTER TABLE tickets ADD COLUMN id_type TEXT NOT NULL DEFAULT ''");
   if (!cols.has('id_number')) d.exec("ALTER TABLE tickets ADD COLUMN id_number TEXT NOT NULL DEFAULT ''");
+  const ccols = new Set(d.prepare('PRAGMA table_info(companies)').all().map((c) => c.name));
+  for (const c of ['pay_bank', 'pay_account', 'pay_holder', 'pay_note']) {
+    if (!ccols.has(c)) d.exec(`ALTER TABLE companies ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+  }
+  const ocols = new Set(d.prepare('PRAGMA table_info(orders)').all().map((c) => c.name));
+  if (!ocols.has('payment_ref')) d.exec('ALTER TABLE orders ADD COLUMN payment_ref TEXT');
 }
 
 function open(file = config.dbFile) {

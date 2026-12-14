@@ -1,25 +1,33 @@
 import {
   LOGO, ICONS, esc, api, toast, money, dateLabel, timeLabel, addDays, sudanToday, sudanNowDT, busy, $, $$,
   renderLogin, currentUser, logout, sheet, confirmSheet, mountPasswordForm,
+  menuButton, orderCardHTML, bindOrderCards, mountPaymentForm,
 } from './core.js';
 
 const app = document.getElementById('app');
 let user;
 let cities = [];
+let pendingCount = 0;
+let payReady = true;
 
 const NAV = [
-  ['', 'الرحلات'], ['new', 'رحلة جديدة'], ['vehicles', 'البصات'], ['prices', 'الأسعار المؤقتة'], ['inspectors', 'المشرفون'], ['payments', 'المستحقات'], ['account', 'كلمة المرور'],
+  ['orders', 'الحجوزات والإيصالات'], ['', 'الرحلات'], ['new', 'رحلة جديدة'], ['vehicles', 'البصات'], ['prices', 'الأسعار المؤقتة'],
+  ['inspectors', 'المشرفون'], ['account', 'حساب الاستلام وكلمة المرور'], ['payments', 'عمولة رحلتي'],
 ];
 
 function shell(active, title, body, actions = '') {
-  app.innerHTML = `<div class="shell">
+  app.innerHTML = `<div class="mobile-bar">${menuButton()}<b>${esc(title)}</b>${pendingCount ? `<a class="badge sun" href="#/orders?status=pending_review">${pendingCount} إيصال</a>` : ''}</div>
+    <div class="drawer-backdrop" data-drawer-close></div>
+    <div class="shell">
     <nav class="side" aria-label="أقسام لوحة الشركة">
       <span class="brand">${LOGO('#FFFFFF', '#0B3B66', '#F5B700')}<span>${esc(user.company || 'رحلتي')}</span></span>
-      ${NAV.map(([k, l]) => `<a href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${l}</a>`).join('')}
+      ${NAV.map(([k, l]) => `<a href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${l}${k === 'orders' && pendingCount ? `<span class="count">${pendingCount}</span>` : ''}</a>`).join('')}
       <span class="grow"></span>
       <a href="#" data-logout>${ICONS.logout.replace('<svg', '<svg width="20" height="20"')}خروج</a>
     </nav>
-    <section class="content"><header><h1>${esc(title)}</h1><div class="row wrap">${actions}</div></header>${body}</section>
+    <section class="content"><header><h1>${esc(title)}</h1><div class="row wrap">${actions}</div></header>
+      ${!payReady && active !== 'account' ? '<div class="alert warn">الحجز مقفول على رحلاتك حتى تكتب الحساب الذي يحوّل عليه المسافرون. <a href="#/account">اكتبه الآن</a></div>' : ''}
+      ${body}</section>
   </div>`;
   $('[data-logout]', app).addEventListener('click', (e) => { e.preventDefault(); logout(); });
 }
@@ -67,7 +75,7 @@ async function viewTrips(q) {
           <td>${money(t.price)}${t.surcharge ? ` <span class="badge sun">${t.surcharge > 0 ? '+' : ''}${t.surcharge}%</span>` : ''}</td>
           <td><div class="row"><div class="bar grow"><span style="width:${Math.round((t.confirmed / t.seatCount) * 100)}%"></span></div>${t.confirmed}/${t.seatCount}</div>${t.pending ? `<span class="muted small">+${t.pending} قيد الدفع</span>` : ''}</td>
           <td>${t.boarded}</td>
-          <td><div class="row"><button class="btn soft sm" data-pax="${t.id}">الركاب</button>
+          <td><div class="row"><a class="btn soft sm" href="#/orders?trip=${t.id}">الحجوزات</a><button class="btn soft sm" data-pax="${t.id}">الركاب</button>
             ${t.status === 'scheduled' && t.departAt > sudanNowDT() ? `<button class="btn danger sm" data-cancel="${t.id}">إلغاء</button>` : ''}</div></td>
         </tr>`).join('')}</tbody></table></div>`).join('') : '<div class="card empty">ما في رحلات في هذا الأسبوع. أضف رحلة جديدة.</div>'}
   `);
@@ -87,6 +95,30 @@ async function showPassengers(id) {
     ${passengers.map((p) => `<tr><td><b>${p.seatNo}</b></td><td>${esc(p.name)}</td><td dir="ltr">${esc(p.phone)}</td><td>${esc(p.idType)}<br><span dir="ltr">${esc(p.idNumber)}</span></td>
       <td>${p.boarded ? '<span class="badge ok">صعد</span>' : `<span class="badge ${p.status === 'confirmed' ? '' : 'sun'}">${esc(p.statusText)}</span>`}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="empty">ما في حجوزات بعد</div>'}`);
+}
+
+// ---------- الحجوزات والإيصالات ----------
+const TABS = [['pending_review', 'تنتظر المراجعة'], ['confirmed', 'مؤكدة'], ['held', 'لم يدفع بعد'], ['rejected', 'مرفوضة'], ['', 'الكل']];
+async function viewOrders(q) {
+  loading('orders', 'الحجوزات والإيصالات');
+  const status = q.status === undefined && !q.trip && !q.q ? 'pending_review' : (q.status || '');
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (q.q) params.set('q', q.q);
+  if (q.trip) params.set('trip', q.trip);
+  const { orders, pending } = await api('GET', `/api/company/orders?${params}`);
+  pendingCount = pending;
+  shell('orders', 'الحجوزات والإيصالات', `
+    <nav class="status-tabs" aria-label="حالة الحجز">${TABS.map(([k, l]) => `<a href="#/orders?status=${k}" ${k === status && !q.trip ? 'aria-current="page"' : ''}>${l}${k === 'pending_review' && pending ? ` <span class="badge sun">${pending}</span>` : ''}</a>`).join('')}</nav>
+    <form class="row" data-search><input class="input grow" name="q" value="${esc(q.q || '')}" placeholder="رقم العملية، رقم الحجز، رمز الكمساري، الإثبات أو الهاتف"><button class="btn" type="submit">بحث</button></form>
+    ${q.trip ? '<div class="alert info">حجوزات رحلة واحدة. <a href="#/orders">عرض كل الحجوزات</a></div>' : ''}
+    ${orders.length ? orders.map((o) => orderCardHTML(o)).join('') : `<div class="card empty">${status === 'pending_review' ? 'ما في إيصالات تنتظر المراجعة' : 'لا توجد حجوزات'}</div>`}`);
+  $('[data-search]', app).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = e.currentTarget.q.value.trim();
+    location.hash = v ? `#/orders?q=${encodeURIComponent(v)}` : '#/orders';
+  });
+  bindOrderCards(app, '/api/company', route);
 }
 
 // ---------- رحلة جديدة ----------
@@ -248,15 +280,16 @@ async function viewInspectors() {
 async function viewPayments() {
   loading('payments', 'المستحقات');
   const { settlements } = await api('GET', '/api/company/settlements');
-  shell('payments', 'المستحقات المستلمة من رحلتي', settlements.length ? `<div class="table-wrap"><table>
-    <thead><tr><th>يوم السفر</th><th>المبيعات</th><th>عمولة رحلتي</th><th>الصافي لكم</th><th>تاريخ التحويل</th><th>ملاحظة</th></tr></thead><tbody>
+  shell('payments', 'عمولة رحلتي المدفوعة', settlements.length ? `<div class="table-wrap"><table>
+    <thead><tr><th>يوم السفر</th><th>المبيعات</th><th>عمولة رحلتي</th><th>صافي مبيعاتكم</th><th>تاريخ الدفع</th><th>ملاحظة</th></tr></thead><tbody>
     ${settlements.map((s) => `<tr><td>${esc(dateLabel(s.day))}</td><td>${money(s.gross)}</td><td>${money(s.commission)}</td><td><b>${money(s.net)}</b></td>
       <td>${esc(new Date(s.paidAt).toLocaleDateString('ar-u-nu-latn'))}</td><td>${esc(s.note)}</td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="card empty">ما في تسويات مسجلة بعد</div>');
+    </tbody></table></div>` : '<div class="card empty">ما في دفعات عمولة مسجلة بعد</div>');
 }
 
 function viewAccount() {
-  shell('account', 'كلمة المرور', '<div data-password></div>');
+  shell('account', 'حساب الاستلام وكلمة المرور', '<div data-payment></div><div data-password></div>');
+  mountPaymentForm($('[data-payment]', app));
   mountPasswordForm($('[data-password]', app));
 }
 
@@ -265,7 +298,7 @@ function route() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
-  const views = { '': () => viewTrips(q), new: viewNew, vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount };
+  const views = { '': () => viewTrips(q), orders: () => viewOrders(q), new: viewNew, vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount };
   guard(views[path] || views['']);
 }
 
@@ -276,7 +309,11 @@ function route() {
     renderLogin(app, { role: 'company', title: 'لوحة الشركة', logo: LOGO('#0B3B66', '#FFFFFF', '#F5B700'), onSuccess: () => location.reload() });
     return;
   }
-  cities = (await api('GET', '/api/cities')).cities;
+  const [c, pay, pend] = await Promise.all([api('GET', '/api/cities'), api('GET', '/api/company/payment'), api('GET', '/api/company/orders?status=pending_review')]);
+  cities = c.cities;
+  payReady = Boolean(pay.account);
+  pendingCount = pend.pending;
+  document.addEventListener('rh-payment-saved', () => { payReady = true; });
   window.addEventListener('hashchange', route);
   route();
 })();

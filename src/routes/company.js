@@ -187,6 +187,35 @@ module.exports = function register(r) {
     return { ok: true };
   });
 
+  // ---------- حساب الاستلام ----------
+  r.get('/api/company/payment', CO, ({ user }) => booking.paymentInfo(user.company_id));
+  r.put('/api/company/payment', CO, ({ user, body }) => {
+    const bank = str(body.bank, 'اسم البنك', { min: 2, max: 60 });
+    const account = str(body.account, 'رقم الحساب', { min: 3, max: 40 });
+    const holder = str(body.holder, 'اسم صاحب الحساب', { min: 2, max: 80 });
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 200) : '';
+    db.get().prepare('UPDATE companies SET pay_bank = ?, pay_account = ?, pay_holder = ?, pay_note = ? WHERE id = ?')
+      .run(bank, account, holder, note, user.company_id);
+    db.audit(user.id, 'company.payment', '');
+    return booking.paymentInfo(user.company_id);
+  });
+
+  // ---------- الحجوزات ومراجعة الإيصالات ----------
+  r.get('/api/company/orders', CO, ({ user, query }) => ({
+    orders: booking.listOrders({
+      companyId: user.company_id, status: query.status || '', q: query.q || '',
+      tripId: query.trip ? int(query.trip, 'الرحلة', { min: 1 }) : null,
+    }),
+    pending: db.get().prepare(`SELECT COUNT(*) AS n FROM orders o JOIN trips t ON t.id = o.trip_id
+      WHERE t.company_id = ? AND o.status = 'pending_review'`).get(user.company_id).n,
+  }));
+  r.get('/api/company/orders/:id/receipt', CO, ({ user, params }) => booking.receiptFile(int(params.id, 'الحجز', { min: 1 }), user.company_id));
+  r.post('/api/company/orders/:id/confirm', CO, ({ user, params }) => booking.confirmOrder(int(params.id, 'الحجز', { min: 1 }), user.id, user.company_id));
+  r.post('/api/company/orders/:id/reject', CO, ({ user, params, body }) =>
+    booking.rejectOrder(int(params.id, 'الحجز', { min: 1 }), user.id, str(body.reason, 'سبب الرفض', { min: 3, max: 200 }), user.company_id));
+  r.post('/api/company/orders/:id/cancel', CO, ({ user, params, body }) =>
+    booking.cancelOrder(int(params.id, 'الحجز', { min: 1 }), user.id, str(body.reason, 'سبب الإلغاء', { min: 3, max: 200 }), user.company_id));
+
   r.get('/api/company/settlements', CO, ({ user }) => ({
     settlements: db.get().prepare('SELECT day, gross, commission, net, paid_at AS paidAt, note FROM settlements WHERE company_id = ? ORDER BY day DESC LIMIT 60')
       .all(user.company_id),

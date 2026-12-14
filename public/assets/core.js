@@ -13,6 +13,9 @@ export const ICONS = {
   scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 12h10"/></svg>',
   upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
   download: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>',
+  menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  bus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
   arrow: '<svg viewBox="0 0 44 18" aria-hidden="true"><path d="M42 9H4M10 3L4 9l6 6" fill="none" stroke="#F5B700" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
@@ -191,6 +194,139 @@ export async function logout() {
   location.reload();
 }
 
+// ---------- القائمة الجانبية ----------
+// items: [{ href, label, icon, current, count, attrs }] — زر data-menu يفتحها
+export function drawerHTML(items, title, logo = '') {
+  return `<div class="drawer-backdrop" data-drawer-close></div>
+    <aside class="drawer" aria-label="القائمة" aria-hidden="true">
+      <div class="drawer-head"><span class="brand">${logo}<span>${esc(title)}</span></span>
+        <button type="button" class="icon-btn" data-drawer-close aria-label="إغلاق القائمة">${ICONS.close}</button></div>
+      <nav>${items.map((it) => it.href
+        ? `<a href="${it.href}" ${it.current ? 'aria-current="page"' : ''} ${it.attrs || ''}>${it.icon || ''}<span>${esc(it.label)}</span>${it.count ? `<span class="count">${it.count}</span>` : ''}</a>`
+        : `<button type="button" ${it.attrs || ''}>${it.icon || ''}<span>${esc(it.label)}</span></button>`).join('')}</nav>
+      <div class="drawer-foot muted small">رحلتي · احجز مقعدك بين المدن</div>
+    </aside>`;
+}
+export const menuButton = (cls = 'icon-btn') => `<button type="button" class="${cls} menu-btn" data-menu aria-label="فتح القائمة">${ICONS.menu}</button>`;
+function setDrawer(open) {
+  document.body.classList.toggle('drawer-open', open);
+  document.querySelectorAll('.drawer').forEach((d) => d.setAttribute('aria-hidden', String(!open)));
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-menu]')) { setDrawer(true); return; }
+  if (e.target.closest('[data-drawer-close]') || e.target.closest('.drawer nav a, .shell .side a')) setDrawer(false);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setDrawer(false); });
+window.addEventListener('hashchange', () => setDrawer(false));
+
+// ---------- بطاقة الحجز الكاملة (للشركة والإدارة) ----------
+const ORDER_TONE = { pending_review: 'pending', confirmed: 'ok', rejected: 'bad', cancelled: 'bad' };
+const ORDER_BADGE = { held: 'sun', pending_review: 'sun', confirmed: 'ok', rejected: 'err', expired: 'gray', cancelled: 'err' };
+
+export function orderCardHTML(o, { showCompany = false } = {}) {
+  const when = `${dateLabel(o.departAt.slice(0, 10))} · ${timeLabel(o.departAt)}`;
+  const created = new Date(o.createdAt + 2 * 3600000).toISOString();
+  return `<article class="order-card ${ORDER_TONE[o.status] || ''}" data-order="${o.id}">
+    <div class="row between wrap">
+      <div class="stack" style="gap:0"><b style="font-size:16px">${esc(o.from)} ← ${esc(o.to)}</b>
+        <span class="muted">${esc(when)}${showCompany ? ' · ' + esc(o.company) : ''} · ${esc(vehicleName(o.kind, o.vehicle))}</span></div>
+      <div class="row"><span class="badge ${ORDER_BADGE[o.status]}">${esc(o.statusText)}</span><span class="badge" dir="ltr">${esc(o.ref)}</span></div>
+    </div>
+    ${o.tripCancelled ? '<div class="alert err">الرحلة ملغية: لا تؤكد الحجز، وأرجع المبلغ للمسافر</div>' : ''}
+    ${o.rejectReason ? `<div class="alert err">السبب: ${esc(o.rejectReason)}</div>` : ''}
+    <div class="facts">
+      <div class="fact hl"><span>رقم العملية</span><b>${esc(o.paymentRef || '—')}</b></div>
+      <div class="fact"><span>المبلغ المطلوب</span><b>${money(o.total)}</b></div>
+      <div class="fact"><span>عدد الركاب</span><b>${o.passengers.length} · مقعد ${esc(o.seats)}</b></div>
+      <div class="fact"><span>صاحب الحجز</span><b>${esc(o.contactName)}</b><span dir="ltr" style="text-align:right">${esc(o.contactPhone)}</span></div>
+      <div class="fact"><span>وقت الحجز</span><b>${esc(dateLabel(created.slice(0, 10), false))} ${esc(timeLabel(created.slice(0, 16)))}</b></div>
+    </div>
+    <div class="pax-list">${o.passengers.map((p) => `
+      <div class="pax-card">
+        <span class="seat-no">${p.seatNo}</span>
+        <b>${esc(p.name)}${p.boarded ? ' <span class="badge ok">صعد</span>' : ''}</b>
+        <span>${p.companion ? `مرافق مع ${esc(p.guardian)} · إثبات المسؤول: ${esc(p.idType)}` : `${esc(p.idType)}: <b dir="ltr">${esc(p.idNumber)}</b>`}</span>
+        <span dir="ltr" style="text-align:right">${esc(p.phone)}${p.code ? ` · ${esc(p.code)}` : ''}</span>
+      </div>`).join('')}</div>
+    ${o.hasReceipt ? '<div data-img><button type="button" class="btn soft block" data-show>عرض صورة الإيصال</button></div>' : '<span class="muted small">لم يرفع الإيصال بعد</span>'}
+    ${o.status === 'pending_review' ? `<div class="row wrap"><button type="button" class="btn grow" data-confirm ${o.tripCancelled ? 'disabled' : ''}>${ICONS.check.replace('<svg', '<svg width="20" height="20"')}المبلغ وصل — أكّد الحجز</button>
+      <button type="button" class="btn danger" data-reject>رفض</button></div>` : ''}
+    ${o.status === 'confirmed' ? '<div class="row"><button type="button" class="btn danger sm" data-cancel>إلغاء الحجز وإرجاع المبلغ</button></div>' : ''}
+  </article>`;
+}
+
+// يربط أزرار البطاقات. base: '/api/company' أو '/api/admin'
+export function bindOrderCards(root, base, onChange) {
+  root.querySelectorAll('[data-order]').forEach((card) => {
+    const id = card.dataset.order;
+    const show = card.querySelector('[data-show]');
+    if (show) show.addEventListener('click', async () => {
+      const box = card.querySelector('[data-img]');
+      box.innerHTML = '<div class="spinner"></div>';
+      try {
+        const blob = await api('GET', `${base}/orders/${id}/receipt`, undefined, { blob: true });
+        const url = URL.createObjectURL(blob);
+        box.innerHTML = `<img class="receipt-img" alt="صورة الإيصال" src="${url}">`;
+        box.querySelector('img').addEventListener('click', () => sheet(`<div class="row between"><h2>صورة الإيصال</h2><button class="icon-btn light" data-close aria-label="إغلاق">${ICONS.close}</button></div><img src="${url}" alt="صورة الإيصال" style="width:100%;border-radius:10px">`));
+      } catch (e) { box.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
+    });
+    const confirmBtn = card.querySelector('[data-confirm]');
+    if (confirmBtn) confirmBtn.addEventListener('click', async () => {
+      busy(confirmBtn, true, 'نصدر التذاكر…');
+      try { await api('POST', `${base}/orders/${id}/confirm`); toast('تم التأكيد وصدرت التذاكر'); onChange(); }
+      catch (e) { toast(e.message, 'err'); busy(confirmBtn, false); }
+    });
+    const rejectBtn = card.querySelector('[data-reject]');
+    if (rejectBtn) rejectBtn.addEventListener('click', () => askReason('سبب رفض الإيصال (يظهر للمسافر)',
+      ['المبلغ ناقص', 'الإيصال غير واضح', 'التحويل لم يصل للحساب', 'رقم العملية غير صحيح'],
+      async (reason) => { await api('POST', `${base}/orders/${id}/reject`, { reason }); toast('تم الرفض وتحرّر المقعد'); onChange(); }));
+    const cancelBtn = card.querySelector('[data-cancel]');
+    if (cancelBtn) cancelBtn.addEventListener('click', () => askReason('سبب إلغاء الحجز (أرجع المبلغ للمسافر)',
+      ['طلب المسافر', 'ألغت الشركة الرحلة'],
+      async (reason) => { await api('POST', `${base}/orders/${id}/cancel`, { reason }); toast('تم الإلغاء. لا تنسَ إرجاع المبلغ'); onChange(); }));
+  });
+}
+
+export function askReason(title, presets, onOk) {
+  const s = sheet(`<h2>${esc(title)}</h2>
+    <div class="chips" style="flex-wrap:wrap">${presets.map((p) => `<button type="button" class="chip" data-p="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+    <label class="field">السبب<input class="input" name="reason" maxlength="200"></label>
+    <div class="alert err" hidden></div>
+    <div class="row"><button class="btn grow danger" data-ok>تأكيد</button><button class="btn soft" data-close>رجوع</button></div>`);
+  const input = s.el.querySelector('input');
+  s.el.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => { input.value = b.dataset.p; }));
+  s.el.querySelector('[data-ok]').addEventListener('click', async (e) => {
+    const err = s.el.querySelector('.alert');
+    err.hidden = true;
+    busy(e.currentTarget, true);
+    try { await onOk(input.value); s.close(); } catch (ex) { err.textContent = ex.message; err.hidden = false; } finally { busy(e.currentTarget, false); }
+  });
+}
+
+// نموذج حساب الاستلام (للشركة)
+export function mountPaymentForm(el) {
+  el.innerHTML = '<div class="spinner"></div>';
+  api('GET', '/api/company/payment').then((p) => {
+    el.innerHTML = `<form class="card" style="max-width:640px" novalidate>
+      <h2>الحساب الذي يحوّل عليه المسافرون</h2>
+      ${p.account ? '' : '<div class="alert warn">الحجز مقفول على رحلاتك حتى تكتب حساب الاستلام</div>'}
+      <div class="grid2"><label class="field">اسم البنك<input class="input" name="bank" value="${esc(p.bank)}" placeholder="بنك الخرطوم (بنكك)" required></label>
+      <label class="field">رقم الحساب<input class="input ltr" name="account" value="${esc(p.account)}" required></label></div>
+      <label class="field">اسم صاحب الحساب<input class="input" name="holder" value="${esc(p.holder)}" required></label>
+      <label class="field">ملاحظة للمسافر (اختياري)<input class="input" name="note" value="${esc(p.note)}" maxlength="200" placeholder="اكتب رقم الحجز في خانة التعليق"></label>
+      <div class="alert err" hidden></div>
+      <button class="btn" type="submit">حفظ</button>
+    </form>`;
+    const f = el.querySelector('form');
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = f.querySelector('.alert.err'); err.hidden = true;
+      try { await api('PUT', '/api/company/payment', { bank: f.bank.value, account: f.account.value, holder: f.holder.value, note: f.note.value }); toast('تم الحفظ، والحجز مفتوح على رحلاتك'); document.dispatchEvent(new Event('rh-payment-saved')); mountPaymentForm(el); }
+      catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    });
+  }).catch((e) => { el.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; });
+}
+
 // ---------- زر تنزيل التطبيق ----------
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -221,20 +357,27 @@ function installHelp(appName) {
     <button class="btn block" data-close>تمام</button>`);
 }
 
+async function triggerInstall(appName) {
+  if (installPrompt) {
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') installPrompt = null;
+  } else {
+    installHelp(appName);
+  }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-install-open]');
+  if (b) triggerInstall(b.dataset.installOpen || 'رحلتي');
+});
+export const canOfferInstall = () => !isStandalone();
+
 // يضع زر التنزيل داخل العنصر، ولا يظهر إذا كان التطبيق مثبتاً أصلاً
 export function mountInstall(el, { appName = 'رحلتي', className = 'install-btn' } = {}) {
   if (!el || isStandalone()) return;
   const paint = () => {
     el.innerHTML = `<button type="button" class="${className}">${ICONS.download}<span>تنزيل التطبيق</span></button>`;
-    el.querySelector('button').addEventListener('click', async () => {
-      if (installPrompt) {
-        installPrompt.prompt();
-        const { outcome } = await installPrompt.userChoice;
-        if (outcome === 'accepted') installPrompt = null;
-      } else {
-        installHelp(appName);
-      }
-    });
+    el.querySelector('button').addEventListener('click', () => triggerInstall(appName));
   };
   paint();
   document.addEventListener('rh-installable', paint);

@@ -50,11 +50,11 @@ module.exports = function register(r) {
     return booking.createOrder({ tripId, passengers, contactName, contactPhone, forOther: Boolean(body.forOther) });
   });
 
-  r.post('/api/orders/:ref/receipt', { raw: true }, ({ params, body, req, ip }) => {
+  r.post('/api/orders/:ref/receipt', { raw: true }, ({ params, body, req, ip, query }) => {
     auth.rateLimit('receipt:' + ip, 30, 10 * 60000);
     const type = String(req.headers['content-type'] || '').split(';')[0].trim();
     if (!body.length) throw bad('ارفع صورة الإيصال');
-    return booking.attachReceipt(String(params.ref).toUpperCase(), body, type);
+    return booking.attachReceipt(String(params.ref).toUpperCase(), body, type, query.txn);
   });
 
   r.get('/api/orders/:ref', ({ params, query, ip }) => {
