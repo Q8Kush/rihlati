@@ -1,0 +1,83 @@
+'use strict';
+const db = require('../db');
+const auth = require('../auth');
+const booking = require('../booking');
+const config = require('../config');
+const { bad, str, int, phone, isValidDate, sudanNow, addDays, HttpError } = require('../util');
+
+module.exports = function register(r) {
+  r.get('/api/health', () => ({ ok: true, time: sudanNow().dateTime }));
+
+  r.get('/api/cities', () => ({
+    cities: db.get().prepare('SELECT id, name FROM cities WHERE active = 1 ORDER BY id').all(),
+    today: sudanNow().date,
+  }));
+
+  r.get('/api/trips', ({ query }) => {
+    const from = int(query.from, 'من', { min: 1 });
+    const to = int(query.to, 'إلى', { min: 1 });
+    if (from === to) throw bad('اختار مدينتين مختلفتين');
+    const date = query.date;
+    if (!isValidDate(date)) throw bad('التاريخ غير صحيح');
+    const today = sudanNow().date;
+    if (date < today || date > addDays(today, 60)) throw bad('اختار تاريخاً خلال الشهرين القادمين');
+    return { trips: booking.searchTrips(from, to, date) };
+  });
+
+  r.get('/api/trips/:id', ({ params }) => ({ trip: booking.tripWithSeats(int(params.id, 'الرحلة', { min: 1 })) }));
+
+  r.post('/api/orders', ({ body, ip }) => {
+    auth.rateLimit('order:' + ip, 20, 10 * 60000);
+    const tripId = int(body.tripId, 'الرحلة', { min: 1 });
+    const contactName = str(body.contactName, 'اسم صاحب الحجز', { min: 2, max: 80 });
+    const contactPhone = phone(body.contactPhone, 'رقم صاحب الحجز');
+    if (!Array.isArray(body.passengers) || body.passengers.length < 1) throw bad('اختار مقعداً واحداً على الأقل');
+    if (body.passengers.length > config.maxSeatsPerOrder) throw bad(`أقصى عدد في الحجز الواحد ${config.maxSeatsPerOrder} مقاعد`);
+    const passengers = body.passengers.map((p, i) => ({
+      seatNo: int(p && p.seatNo, `مقعد الراكب ${i + 1}`, { min: 1, max: 600 }),
+      name: str(p && p.name, `اسم الراكب ${i + 1}`, { min: 2, max: 80 }),
+      phone: phone(p && p.phone, `رقم الراكب ${i + 1}`),
+    }));
+    return booking.createOrder({ tripId, passengers, contactName, contactPhone, forOther: Boolean(body.forOther) });
+  });
+
+  r.post('/api/orders/:ref/receipt', { raw: true }, ({ params, body, req, ip }) => {
+    auth.rateLimit('receipt:' + ip, 30, 10 * 60000);
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim();
+    if (!body.length) throw bad('ارفع صورة الإيصال');
+    return booking.attachReceipt(String(params.ref).toUpperCase(), body, type);
+  });
+
+  r.get('/api/orders/:ref', ({ params, query, ip }) => {
+    auth.rateLimit('lookup:' + ip, 60, 10 * 60000);
+    const p = phone(query.phone || '', 'رقم الهاتف');
+    return { order: booking.orderForPassenger(String(params.ref).toUpperCase(), p) };
+  });
+
+  // ---------- الدخول للموظفين ----------
+  r.post('/api/auth/login', (ctx) => {
+    const p = phone(ctx.body.phone);
+    auth.rateLimit('login-ip:' + ctx.ip, 30, 15 * 60000);
+    auth.rateLimit('login-phone:' + p, 8, 15 * 60000);
+    const user = auth.login(p, String(ctx.body.password || ''));
+    if (!user) throw new HttpError(401, 'رقم الهاتف أو كلمة المرور غير صحيحة', 'bad_credentials');
+    if (user.company_id) {
+      const c = db.get().prepare('SELECT active FROM companies WHERE id = ?').get(user.company_id);
+      if (!c || !c.active) throw new HttpError(403, 'حساب الشركة موقوف، تواصل مع إدارة رحلتي', 'company_inactive');
+    }
+    const s = auth.createSession(user.id);
+    ctx.setCookie = auth.sessionCookie(s.token, s.expires);
+    db.audit(user.id, 'auth.login', ctx.ip);
+    return { user: { id: user.id, role: user.role, name: user.name } };
+  });
+
+  r.post('/api/auth/logout', (ctx) => {
+    auth.destroySession(ctx.cookies.rh_session);
+    ctx.setCookie = auth.clearCookie();
+    return { ok: true };
+  });
+
+  r.get('/api/auth/me', ({ user }) => ({
+    user: user ? { id: user.id, role: user.role, name: user.name, company: user.company_name || null } : null,
+  }));
+};

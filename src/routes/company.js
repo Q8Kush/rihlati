@@ -1,0 +1,194 @@
+'use strict';
+const db = require('../db');
+const auth = require('../auth');
+const booking = require('../booking');
+const { bad, notFound, conflict, str, int, phone, isValidDate, isValidDateTime, sudanNow, addDays } = require('../util');
+
+const CO = { role: 'company' };
+
+function ownTrip(user, id) {
+  const t = db.get().prepare('SELECT * FROM trips WHERE id = ? AND company_id = ?').get(id, user.company_id);
+  if (!t) throw notFound('الرحلة غير موجودة');
+  return t;
+}
+
+module.exports = function register(r) {
+  r.get('/api/company/summary', CO, ({ user, query }) => {
+    booking.expireHolds();
+    const day = query.day || sudanNow().date;
+    if (!isValidDate(day)) throw bad('التاريخ غير صحيح');
+    const d = db.get();
+    const trips = d.prepare(`SELECT t.id, t.seat_count FROM (SELECT t.id, v.seat_count FROM trips t JOIN vehicles v ON v.id = t.vehicle_id
+      WHERE t.company_id = ? AND t.depart_date = ? AND t.status = 'scheduled') t`).all(user.company_id, day);
+    const seats = trips.reduce((a, t) => a + t.seat_count, 0);
+    const sold = d.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(tk.price), 0) AS gross FROM tickets tk
+      JOIN orders o ON o.id = tk.order_id JOIN trips t ON t.id = tk.trip_id
+      WHERE t.company_id = ? AND t.depart_date = ? AND o.status = 'confirmed' AND tk.status = 'active'`).get(user.company_id, day);
+    return { day, trips: trips.length, seats, sold: sold.n, gross: sold.gross, fill: seats ? Math.round((sold.n / seats) * 100) : 0 };
+  });
+
+  // ---------- البصات والقطارات ----------
+  r.get('/api/company/vehicles', CO, ({ user }) => ({
+    vehicles: db.get().prepare('SELECT id, kind, label, seat_count AS seatCount, active FROM vehicles WHERE company_id = ? ORDER BY active DESC, label')
+      .all(user.company_id).map((v) => ({ ...v, active: Boolean(v.active) })),
+  }));
+
+  r.post('/api/company/vehicles', CO, ({ user, body }) => {
+    const kind = body.kind === 'train' ? 'train' : 'bus';
+    const label = str(body.label, kind === 'train' ? 'اسم القطار' : 'رقم البص', { min: 1, max: 40 });
+    const seatCount = int(body.seatCount, 'عدد المقاعد', { min: 4, max: kind === 'train' ? 600 : 80 });
+    if (db.get().prepare('SELECT 1 FROM vehicles WHERE company_id = ? AND label = ?').get(user.company_id, label)) throw conflict('يوجد بص بنفس الرقم');
+    const res = db.get().prepare('INSERT INTO vehicles (company_id, kind, label, seat_count) VALUES (?, ?, ?, ?)').run(user.company_id, kind, label, seatCount);
+    return { id: Number(res.lastInsertRowid) };
+  });
+
+  r.patch('/api/company/vehicles/:id', CO, ({ user, params, body }) => {
+    const id = int(params.id, 'البص', { min: 1 });
+    const res = db.get().prepare('UPDATE vehicles SET active = ? WHERE id = ? AND company_id = ?').run(body.active ? 1 : 0, id, user.company_id);
+    if (!res.changes) throw notFound('البص غير موجود');
+    return { ok: true };
+  });
+
+  // ---------- الرحلات ----------
+  r.get('/api/company/trips', CO, ({ user, query }) => {
+    booking.expireHolds();
+    const from = query.from || sudanNow().date;
+    const to = query.to || addDays(from, 6);
+    if (!isValidDate(from) || !isValidDate(to) || to < from) throw bad('الفترة غير صحيحة');
+    const rows = db.get().prepare(`
+      SELECT t.*, v.label AS vehicle, v.kind, v.seat_count, fc.name AS from_city, tc.name AS to_city,
+        (SELECT COUNT(*) FROM tickets tk JOIN orders o ON o.id = tk.order_id WHERE tk.trip_id = t.id AND tk.status = 'active' AND o.status = 'confirmed') AS confirmed,
+        (SELECT COUNT(*) FROM tickets tk JOIN orders o ON o.id = tk.order_id WHERE tk.trip_id = t.id AND tk.status = 'active' AND o.status IN ('held','pending_review')) AS pending,
+        (SELECT COUNT(*) FROM tickets tk WHERE tk.trip_id = t.id AND tk.boarded_at IS NOT NULL) AS boarded
+      FROM trips t JOIN vehicles v ON v.id = t.vehicle_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
+      WHERE t.company_id = ? AND t.depart_date BETWEEN ? AND ? ORDER BY t.depart_at`).all(user.company_id, from, to);
+    return {
+      from, to,
+      trips: rows.map((t) => {
+        const { price, surcharge } = booking.priceFor(t);
+        return {
+          id: t.id, from: t.from_city, to: t.to_city, departAt: t.depart_at, station: t.station, status: t.status,
+          vehicle: t.vehicle, kind: t.kind, seatCount: t.seat_count, basePrice: t.base_price, price,
+          surcharge: surcharge ? surcharge.percent : 0, confirmed: t.confirmed, pending: t.pending, boarded: t.boarded,
+        };
+      }),
+    };
+  });
+
+  r.post('/api/company/trips', CO, ({ user, body }) => {
+    const vehicleId = int(body.vehicleId, 'البص', { min: 1 });
+    const fromId = int(body.fromCityId, 'من', { min: 1 });
+    const toId = int(body.toCityId, 'إلى', { min: 1 });
+    if (fromId === toId) throw bad('اختار مدينتين مختلفتين');
+    const departAt = body.departAt;
+    if (!isValidDateTime(departAt)) throw bad('وقت القيام غير صحيح');
+    const basePrice = int(body.basePrice, 'السعر', { min: 100, max: 100000000 });
+    const station = typeof body.station === 'string' ? body.station.trim().slice(0, 80) : '';
+    const repeatDays = body.repeatDays === undefined ? 0 : int(body.repeatDays, 'التكرار', { min: 0, max: 30 });
+    const d = db.get();
+    const v = d.prepare('SELECT * FROM vehicles WHERE id = ? AND company_id = ? AND active = 1').get(vehicleId, user.company_id);
+    if (!v) throw notFound('البص غير موجود أو موقوف');
+    const cityOk = d.prepare('SELECT COUNT(*) AS n FROM cities WHERE id IN (?, ?) AND active = 1').get(fromId, toId).n === 2;
+    if (!cityOk) throw bad('المدينة غير موجودة');
+    if (departAt <= sudanNow().dateTime) throw bad('وقت القيام لازم يكون في المستقبل');
+    if (departAt.slice(0, 10) > addDays(sudanNow().date, 90)) throw bad('أقصى مدة للجدولة 90 يوماً');
+    return db.tx((tx) => {
+      const ins = tx.prepare(`INSERT INTO trips (company_id, vehicle_id, from_city_id, to_city_id, depart_at, depart_date, base_price, station, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      const clash = tx.prepare("SELECT 1 FROM trips WHERE vehicle_id = ? AND depart_date = ? AND status = 'scheduled'");
+      const created = [];
+      const skipped = [];
+      for (let i = 0; i <= repeatDays; i++) {
+        const date = addDays(departAt.slice(0, 10), i);
+        if (clash.get(vehicleId, date)) { skipped.push(date); continue; }
+        const at = date + departAt.slice(10);
+        created.push(Number(ins.run(user.company_id, vehicleId, fromId, toId, at, date, basePrice, station, Date.now()).lastInsertRowid));
+      }
+      if (!created.length) throw conflict('البص عنده رحلة في نفس اليوم');
+      return { created, skipped };
+    });
+  });
+
+  r.post('/api/company/trips/:id/cancel', CO, ({ user, params }) => {
+    const t = ownTrip(user, int(params.id, 'الرحلة', { min: 1 }));
+    if (t.status === 'cancelled') return { ok: true };
+    db.tx((d) => {
+      d.prepare("UPDATE trips SET status = 'cancelled' WHERE id = ?").run(t.id);
+      // الحجوزات غير المدفوعة تُلغى فوراً، والمدفوعة تراجعها الإدارة لإرجاع المبلغ
+      const held = d.prepare("SELECT id FROM orders WHERE trip_id = ? AND status = 'held'").all(t.id);
+      for (const o of held) {
+        d.prepare("UPDATE orders SET status = 'cancelled', reject_reason = 'ألغت الشركة الرحلة' WHERE id = ?").run(o.id);
+        d.prepare("UPDATE tickets SET status = 'void' WHERE order_id = ?").run(o.id);
+      }
+      db.audit(user.id, 'trip.cancel', String(t.id));
+    });
+    return { ok: true };
+  });
+
+  r.get('/api/company/trips/:id/passengers', CO, ({ user, params }) => {
+    const t = ownTrip(user, int(params.id, 'الرحلة', { min: 1 }));
+    const rows = db.get().prepare(`SELECT tk.seat_no, tk.passenger_name, tk.passenger_phone, tk.boarded_at, o.status
+      FROM tickets tk JOIN orders o ON o.id = tk.order_id
+      WHERE tk.trip_id = ? AND tk.status = 'active' ORDER BY tk.seat_no`).all(t.id);
+    return {
+      passengers: rows.map((p) => ({
+        seatNo: p.seat_no, name: p.passenger_name, phone: p.passenger_phone,
+        status: p.status, statusText: booking.STATUS_AR[p.status], boarded: Boolean(p.boarded_at),
+      })),
+    };
+  });
+
+  // ---------- الزيادات والتخفيضات المؤقتة ----------
+  r.get('/api/company/surcharges', CO, ({ user }) => ({
+    surcharges: db.get().prepare('SELECT id, label, percent, starts_on AS startsOn, ends_on AS endsOn FROM surcharges WHERE company_id = ? AND ends_on >= ? ORDER BY starts_on')
+      .all(user.company_id, sudanNow().date),
+  }));
+
+  r.post('/api/company/surcharges', CO, ({ user, body }) => {
+    const label = str(body.label, 'اسم الزيادة', { min: 2, max: 60 });
+    const percent = int(body.percent, 'النسبة', { min: -50, max: 100 });
+    if (percent === 0) throw bad('النسبة لا يمكن أن تكون صفراً');
+    if (!isValidDate(body.startsOn) || !isValidDate(body.endsOn)) throw bad('التاريخ غير صحيح');
+    if (body.endsOn < body.startsOn) throw bad('تاريخ النهاية قبل البداية');
+    if (body.endsOn < sudanNow().date) throw bad('الفترة انتهت فعلاً');
+    const res = db.get().prepare('INSERT INTO surcharges (company_id, label, percent, starts_on, ends_on) VALUES (?, ?, ?, ?, ?)')
+      .run(user.company_id, label, percent, body.startsOn, body.endsOn);
+    db.audit(user.id, 'surcharge.create', { label, percent });
+    return { id: Number(res.lastInsertRowid) };
+  });
+
+  r.delete('/api/company/surcharges/:id', CO, ({ user, params }) => {
+    const res = db.get().prepare('DELETE FROM surcharges WHERE id = ? AND company_id = ?').run(int(params.id, 'الزيادة', { min: 1 }), user.company_id);
+    if (!res.changes) throw notFound();
+    return { ok: true };
+  });
+
+  // ---------- المشرفون ----------
+  r.get('/api/company/inspectors', CO, ({ user }) => ({
+    inspectors: db.get().prepare("SELECT id, name, phone, active FROM users WHERE company_id = ? AND role = 'inspector' ORDER BY active DESC, name")
+      .all(user.company_id).map((u) => ({ ...u, active: Boolean(u.active) })),
+  }));
+
+  r.post('/api/company/inspectors', CO, ({ user, body }) => {
+    const name = str(body.name, 'اسم المشرف', { min: 2, max: 80 });
+    const p = phone(body.phone, 'هاتف المشرف');
+    const hash = auth.hashPassword(String(body.password || ''));
+    if (db.get().prepare('SELECT 1 FROM users WHERE phone = ?').get(p)) throw conflict('الرقم مسجل لحساب آخر');
+    const res = db.get().prepare("INSERT INTO users (role, name, phone, password_hash, company_id, created_at) VALUES ('inspector', ?, ?, ?, ?, ?)")
+      .run(name, p, hash, user.company_id, Date.now());
+    return { id: Number(res.lastInsertRowid) };
+  });
+
+  r.patch('/api/company/inspectors/:id', CO, ({ user, params, body }) => {
+    const id = int(params.id, 'المشرف', { min: 1 });
+    const res = db.get().prepare("UPDATE users SET active = ? WHERE id = ? AND company_id = ? AND role = 'inspector'").run(body.active ? 1 : 0, id, user.company_id);
+    if (!res.changes) throw notFound('المشرف غير موجود');
+    if (!body.active) db.get().prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+    return { ok: true };
+  });
+
+  r.get('/api/company/settlements', CO, ({ user }) => ({
+    settlements: db.get().prepare('SELECT day, gross, commission, net, paid_at AS paidAt, note FROM settlements WHERE company_id = ? ORDER BY day DESC LIMIT 60')
+      .all(user.company_id),
+  }));
+};

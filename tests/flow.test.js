@@ -1,0 +1,261 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startApp, client, PNG, sudanNow, addDays, db } = require('./helpers');
+
+let app, admin, company, inspector, passenger, otherCompany;
+const S = {};
+
+test.before(async () => {
+  app = await startApp();
+  admin = client(app.base);
+  company = client(app.base);
+  inspector = client(app.base);
+  passenger = client(app.base);
+  otherCompany = client(app.base);
+});
+test.after(async () => { await app.close(); });
+
+test('الإدارة: الدخول وضبط بيانات الدفع وإنشاء شركتين', async () => {
+  const u = await admin.login('0911111111', 'admin-pass-123');
+  assert.equal(u.role, 'admin');
+  const bad = await client(app.base).post('/api/auth/login', { phone: '0911111111', password: 'wrong-password' });
+  assert.equal(bad.status, 401);
+  const s = await admin.put('/api/admin/settings', { bank: 'بنك الخرطوم', account: '1234567', holder: 'رحلتي', note: '' });
+  assert.equal(s.status, 200);
+  const c1 = await admin.post('/api/admin/companies', {
+    name: 'شركة النيل', phone: '0922222222', commissionPct: 5, ownerName: 'أحمد', ownerPhone: '0933333333', ownerPassword: 'company-pass-1',
+  });
+  assert.equal(c1.status, 200, JSON.stringify(c1.data));
+  S.companyId = c1.data.id;
+  const c2 = await admin.post('/api/admin/companies', {
+    name: 'شركة الشرق', phone: '0922222223', commissionPct: 5, ownerName: 'علي', ownerPhone: '0933333334', ownerPassword: 'company-pass-2',
+  });
+  assert.equal(c2.status, 200);
+  const dup = await admin.post('/api/admin/companies', {
+    name: 'شركة النيل', phone: '0922222222', commissionPct: 5, ownerName: 'xx', ownerPhone: '0933333399', ownerPassword: 'company-pass-1',
+  });
+  assert.equal(dup.status, 409);
+});
+
+test('الصلاحيات: كل قسم مقفول على أصحابه', async () => {
+  const anon = client(app.base);
+  assert.equal((await anon.get('/api/admin/dashboard')).status, 401);
+  await company.login('0933333333', 'company-pass-1');
+  assert.equal((await company.get('/api/admin/dashboard')).status, 403);
+  assert.equal((await company.get('/api/inspector/trips')).status, 403);
+  // بدون ترويسة الحماية يُرفض الطلب
+  const res = await fetch(app.base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(res.status, 403);
+  // طلب من موقع آخر يُرفض
+  const cross = await fetch(app.base + '/api/auth/logout', { method: 'POST', headers: { 'x-requested-with': 'rihlati', origin: 'https://evil.example' } });
+  assert.equal(cross.status, 403);
+});
+
+test('الشركة: بص ورحلات وزيادة مؤقتة ومشرف', async () => {
+  const v = await company.post('/api/company/vehicles', { kind: 'bus', label: 'بص 12', seatCount: 49 });
+  assert.equal(v.status, 200);
+  S.vehicleId = v.data.id;
+  const cities = (await company.get('/api/cities')).data.cities;
+  S.khartoum = cities.find((c) => c.name === 'الخرطوم').id;
+  S.port = cities.find((c) => c.name === 'بورتسودان').id;
+  const tomorrow = addDays(sudanNow().date, 1);
+  S.date = tomorrow;
+  const t = await company.post('/api/company/trips', {
+    vehicleId: S.vehicleId, fromCityId: S.khartoum, toCityId: S.port, departAt: `${tomorrow}T06:00`, basePrice: 175000, station: 'الميناء البري', repeatDays: 2,
+  });
+  assert.equal(t.status, 200, JSON.stringify(t.data));
+  assert.equal(t.data.created.length, 3);
+  S.tripId = t.data.created[0];
+  // نفس البص في نفس اليوم مرفوض
+  const clash = await company.post('/api/company/trips', { vehicleId: S.vehicleId, fromCityId: S.port, toCityId: S.khartoum, departAt: `${tomorrow}T18:00`, basePrice: 175000 });
+  assert.equal(clash.status, 409);
+  // رحلة في الماضي مرفوضة
+  const past = await company.post('/api/company/trips', { vehicleId: S.vehicleId, fromCityId: S.khartoum, toCityId: S.port, departAt: '2020-01-01T06:00', basePrice: 1000 });
+  assert.equal(past.status, 400);
+  // زيادة 30% في يوم الرحلة الثالثة فقط
+  const third = addDays(tomorrow, 2);
+  const sc = await company.post('/api/company/surcharges', { label: 'موسم العيد', percent: 30, startsOn: third, endsOn: third });
+  assert.equal(sc.status, 200);
+  const list = await company.get(`/api/company/trips?from=${tomorrow}&to=${third}`);
+  assert.deepEqual(list.data.trips.map((x) => x.price), [175000, 175000, 227500]);
+  const ins = await company.post('/api/company/inspectors', { name: 'عثمان', phone: '0944444444', password: 'inspector-pass' });
+  assert.equal(ins.status, 200);
+  await otherCompany.login('0933333334', 'company-pass-2');
+  // شركة أخرى لا ترى ركاب رحلتنا
+  assert.equal((await otherCompany.get(`/api/company/trips/${S.tripId}/passengers`)).status, 404);
+});
+
+test('المسافر: البحث وخريطة المقاعد', async () => {
+  const r = await passenger.get(`/api/trips?from=${S.khartoum}&to=${S.port}&date=${S.date}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.trips.length, 1);
+  assert.equal(r.data.trips[0].seatsLeft, 49);
+  assert.equal(r.data.trips[0].bookable, true);
+  const t = await passenger.get(`/api/trips/${S.tripId}`);
+  assert.deepEqual(t.data.trip.taken, []);
+});
+
+test('المسافر: حجز مقعدين ثم منع حجز نفس المقعد', async () => {
+  const o = await passenger.post('/api/orders', {
+    tripId: S.tripId, contactName: 'مجاهد', contactPhone: '+966500000000', forOther: true,
+    passengers: [{ seatNo: 14, name: 'محمد أحمد', phone: '0912000001' }, { seatNo: 15, name: 'فاطمة أحمد', phone: '٠٩١٢٠٠٠٠٠٢' }],
+  });
+  assert.equal(o.status, 200, JSON.stringify(o.data));
+  assert.equal(o.data.total, 350000);
+  S.ref = o.data.ref;
+  const again = await client(app.base).post('/api/orders', {
+    tripId: S.tripId, contactName: 'شخص', contactPhone: '0912000009', passengers: [{ seatNo: 15, name: 'شخص آخر', phone: '0912000009' }],
+  });
+  assert.equal(again.status, 409);
+  assert.equal(again.data.code, 'seat_taken');
+  const dupSeat = await client(app.base).post('/api/orders', {
+    tripId: S.tripId, contactName: 'شخص', contactPhone: '0912000009',
+    passengers: [{ seatNo: 20, name: 'أ', phone: '0912000009' }, { seatNo: 20, name: 'ب ب', phone: '0912000009' }],
+  });
+  assert.equal(dupSeat.status, 400);
+  const outOfRange = await client(app.base).post('/api/orders', {
+    tripId: S.tripId, contactName: 'شخص', contactPhone: '0912000009', passengers: [{ seatNo: 50, name: 'شخص', phone: '0912000009' }],
+  });
+  assert.equal(outOfRange.status, 400);
+  const t = await passenger.get(`/api/trips/${S.tripId}`);
+  assert.deepEqual(t.data.trip.taken, [14, 15]);
+  // رقم الهاتف العربي حُوّل إلى صيغة دولية
+  const view = await passenger.get(`/api/orders/${S.ref}?phone=0912000002`);
+  assert.equal(view.status, 200);
+  assert.equal(view.data.order.status, 'held');
+  assert.equal(view.data.order.payment.account, '1234567');
+  assert.equal(view.data.order.tickets[0].code, null);
+  // رقم غريب لا يرى الحجز
+  assert.equal((await passenger.get(`/api/orders/${S.ref}?phone=0912999999`)).status, 404);
+});
+
+test('المهلة: الحجز غير المدفوع ينتهي ويتحرر المقعد', async () => {
+  const o = await client(app.base).post('/api/orders', {
+    tripId: S.tripId, contactName: 'متأخر', contactPhone: '0912000010', passengers: [{ seatNo: 30, name: 'متأخر', phone: '0912000010' }],
+  });
+  assert.equal(o.status, 200);
+  db.get().prepare('UPDATE orders SET hold_expires_at = ? WHERE ref = ?').run(Date.now() - 1000, o.data.ref);
+  const t = await passenger.get(`/api/trips/${S.tripId}`);
+  assert.ok(!t.data.trip.taken.includes(30));
+  const late = await client(app.base).post(`/api/orders/${o.data.ref}/receipt`, PNG, { 'content-type': 'image/png' });
+  assert.equal(late.status, 409);
+});
+
+test('الإيصال: يرفض غير الصور ويقبل الصورة', async () => {
+  const fake = await passenger.post(`/api/orders/${S.ref}/receipt`, Buffer.from('<script>alert(1)</script>'), { 'content-type': 'image/png' });
+  assert.equal(fake.status, 400);
+  const big = await passenger.post(`/api/orders/${S.ref}/receipt`, Buffer.alloc(6 * 1024 * 1024), { 'content-type': 'image/png' });
+  assert.equal(big.status, 413);
+  const ok = await passenger.post(`/api/orders/${S.ref}/receipt`, PNG, { 'content-type': 'image/png' });
+  assert.equal(ok.status, 200);
+  const view = await passenger.get(`/api/orders/${S.ref}?phone=+966500000000`);
+  assert.equal(view.data.order.status, 'pending_review');
+});
+
+test('الإدارة: مراجعة الإيصال وتأكيد الحجز يُصدر رموز الكمساري', async () => {
+  const list = await admin.get('/api/admin/orders?status=pending_review');
+  const order = list.data.orders.find((x) => x.ref === S.ref);
+  assert.ok(order);
+  S.orderId = order.id;
+  const img = await admin.get(`/api/admin/orders/${order.id}/receipt`);
+  assert.equal(img.status, 200);
+  assert.ok(Buffer.isBuffer(img.data));
+  assert.equal((await company.get(`/api/admin/orders/${order.id}/receipt`)).status, 403);
+  const c = await admin.post(`/api/admin/orders/${order.id}/confirm`);
+  assert.equal(c.status, 200);
+  assert.equal((await admin.post(`/api/admin/orders/${order.id}/confirm`)).status, 409);
+  const view = await passenger.get(`/api/orders/${S.ref}?phone=0912000001`);
+  const tickets = view.data.order.tickets;
+  assert.equal(view.data.order.status, 'confirmed');
+  for (const t of tickets) {
+    assert.match(t.code, /^[A-HJ-NP-Z][0-9]{4}$/);
+    assert.ok(t.qrSvg.startsWith('<svg'));
+  }
+  assert.notEqual(tickets[0].code, tickets[1].code);
+  S.codes = tickets.map((t) => t.code);
+  // البحث بالرمز في لوحة الإدارة
+  const byCode = await admin.get(`/api/admin/orders?q=${S.codes[0]}`);
+  assert.equal(byCode.data.orders[0].ref, S.ref);
+  const byPhone = await admin.get('/api/admin/orders?q=0912000001');
+  assert.equal(byPhone.data.orders[0].ref, S.ref);
+});
+
+test('المشرف: تحميل القائمة والصعود ومنع الصعود مرتين', async () => {
+  await inspector.login('0944444444', 'inspector-pass');
+  const trips = await inspector.get('/api/inspector/trips');
+  assert.ok(trips.data.trips.some((t) => t.id === S.tripId));
+  const m = await inspector.get(`/api/inspector/trips/${S.tripId}/manifest`);
+  assert.equal(m.data.tickets.length, 2);
+  const k = m.data.tickets.find((x) => x.code === S.codes[0]);
+  assert.ok(k.qr.startsWith(`RH1.${k.id}.`));
+  const b1 = await inspector.post('/api/inspector/board', { tripId: S.tripId, items: [{ ticketId: k.id, at: Date.now() - 60000 }] });
+  assert.equal(b1.data.results[0].ok, true);
+  // إعادة المزامنة من نفس الجهاز مقبولة
+  const b2 = await inspector.post('/api/inspector/board', { tripId: S.tripId, items: [{ ticketId: k.id, at: Date.now() }] });
+  assert.equal(b2.data.results[0].reason, 'already');
+  assert.equal(b2.data.results[0].ok, true);
+  // تذكرة من رحلة أخرى غير صالحة
+  const b3 = await inspector.post('/api/inspector/board', { tripId: S.tripId, items: [{ ticketId: 99999, at: Date.now() }] });
+  assert.equal(b3.data.results[0].ok, false);
+  // مشرف شركة أخرى لا يرى الرحلة
+  await otherCompany.post('/api/company/inspectors', { name: 'غريب', phone: '0955555555', password: 'inspector-pass-2' });
+  const stranger = client(app.base);
+  await stranger.login('0955555555', 'inspector-pass-2');
+  assert.equal((await stranger.get(`/api/inspector/trips/${S.tripId}/manifest`)).status, 404);
+  const pass = await company.get(`/api/company/trips/${S.tripId}/passengers`);
+  assert.equal(pass.data.passengers.filter((p) => p.boarded).length, 1);
+});
+
+test('الإلغاء: لا يمكن إلغاء حجز صعد صاحبه', async () => {
+  const r = await admin.post(`/api/admin/orders/${S.orderId}/cancel`, { reason: 'طلب العميل' });
+  assert.equal(r.status, 409);
+});
+
+test('الرفض: يحرر المقاعد', async () => {
+  const o = await client(app.base).post('/api/orders', {
+    tripId: S.tripId, contactName: 'سارة', contactPhone: '0912000020', passengers: [{ seatNo: 40, name: 'سارة', phone: '0912000020' }],
+  });
+  await client(app.base).post(`/api/orders/${o.data.ref}/receipt`, PNG, { 'content-type': 'image/png' });
+  const id = (await admin.get(`/api/admin/orders?q=${o.data.ref}`)).data.orders[0].id;
+  assert.equal((await admin.post(`/api/admin/orders/${id}/reject`, { reason: 'المبلغ ناقص' })).status, 200);
+  const t = await passenger.get(`/api/trips/${S.tripId}`);
+  assert.ok(!t.data.trip.taken.includes(40));
+  const v = await passenger.get(`/api/orders/${o.data.ref}?phone=0912000020`);
+  assert.equal(v.data.order.rejectReason, 'المبلغ ناقص');
+});
+
+test('التسوية: حساب العمولة وتسجيل الدفع مرة واحدة', async () => {
+  const s = await admin.get(`/api/admin/settlements?day=${S.date}`);
+  const row = s.data.rows.find((x) => x.companyId === S.companyId);
+  assert.equal(row.gross, 350000);
+  assert.equal(row.commission, 17500);
+  assert.equal(row.net, 332500);
+  // يوم في المستقبل لا يُسوّى
+  assert.equal((await admin.post('/api/admin/settlements', { companyId: S.companyId, day: S.date })).status, 400);
+  const today = sudanNow().date;
+  assert.equal((await admin.post('/api/admin/settlements', { companyId: S.companyId, day: today })).status, 200);
+  assert.equal((await admin.post('/api/admin/settlements', { companyId: S.companyId, day: today })).status, 409);
+});
+
+test('إيقاف الشركة يقفل حساباتها ورحلاتها', async () => {
+  const other = (await admin.get('/api/admin/companies')).data.companies.find((c) => c.name === 'شركة الشرق');
+  assert.equal((await admin.patch(`/api/admin/companies/${other.id}`, { active: false })).status, 200);
+  assert.equal((await otherCompany.get('/api/company/vehicles')).status, 401);
+  const relog = await client(app.base).post('/api/auth/login', { phone: '0933333334', password: 'company-pass-2' });
+  assert.equal(relog.status, 403);
+});
+
+test('إلغاء الرحلة: يلغي غير المدفوع ويُخفي الرحلة من البحث', async () => {
+  const o = await client(app.base).post('/api/orders', {
+    tripId: S.tripId, contactName: 'حامد', contactPhone: '0912000030', passengers: [{ seatNo: 44, name: 'حامد', phone: '0912000030' }],
+  });
+  assert.equal(o.status, 200);
+  assert.equal((await company.post(`/api/company/trips/${S.tripId}/cancel`)).status, 200);
+  const v = await passenger.get(`/api/orders/${o.data.ref}?phone=0912000030`);
+  assert.equal(v.data.order.status, 'cancelled');
+  const r = await passenger.get(`/api/trips?from=${S.khartoum}&to=${S.port}&date=${S.date}`);
+  assert.equal(r.data.trips.length, 0);
+  const dash = await admin.get('/api/admin/dashboard');
+  assert.equal(dash.data.cancelledTripsWithBookings, 1);
+});

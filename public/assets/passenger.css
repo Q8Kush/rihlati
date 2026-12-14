@@ -1,0 +1,54 @@
+/* شاشات المسافر */
+.trip-card { background: var(--surface); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; color: var(--ink); text-decoration: none; border: 2px solid transparent; box-shadow: var(--shadow); }
+.trip-card:hover { border-color: var(--nile); }
+.trip-card.full { opacity: .6; box-shadow: none; }
+.trip-line { display: flex; align-items: center; gap: 10px; }
+.trip-line .time { font-size: 20px; font-weight: 700; line-height: 1.3; }
+.trip-line .path { flex: 1; display: flex; align-items: center; gap: 4px; }
+.trip-line .path i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--nile); flex: none; }
+.trip-line .path i.end { background: var(--sun); border-color: var(--sun); }
+.trip-line .path span { flex: 1; border-top: 2px dashed #9CC3DD; }
+.trip-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--nile-soft); padding-top: 10px; }
+.price { font-size: 17px; font-weight: 700; }
+.seats-left { font-size: 12px; font-weight: 600; color: var(--nile); }
+.seats-left.few { color: #B45309; }
+
+/* خريطة المقاعد */
+.legend { display: flex; justify-content: center; gap: 16px; font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 16px; height: 16px; border-radius: 4px; display: inline-block; }
+.legend .free { background: #fff; border: 1.5px solid #9CC3DD; }
+.legend .taken { background: #CBD5E1; }
+.legend .mine { background: var(--sun); }
+.bus { background: var(--surface); border-radius: 30px 30px 14px 14px; padding: 14px 18px 18px; box-shadow: var(--shadow); margin: 0 auto; width: 100%; max-width: 320px; }
+.bus-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px dashed var(--nile-line); }
+.seat-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+.seat { height: 40px; border-radius: 9px 9px 6px 6px; border: 1.5px solid #9CC3DD; background: #fff; font-size: 12px; font-weight: 700; color: var(--ink); cursor: pointer; padding: 0; }
+.seat:disabled { background: #CBD5E1; border-color: #CBD5E1; color: #475569; cursor: not-allowed; }
+.seat[aria-pressed="true"] { background: var(--sun); border-color: #C99600; }
+.aisle { height: 40px; }
+.sticky-foot { position: sticky; bottom: 0; background: var(--surface); padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; box-shadow: 0 -6px 20px rgba(8,47,73,.08); z-index: 5; }
+
+/* التذكرة */
+.ticket { background: #fff; color: var(--ink); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 16px 40px rgba(8,47,73,.18); position: relative; }
+.ticket .route { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ticket .route b { font-size: 19px; display: block; line-height: 1.4; }
+.ticket .route svg { width: 44px; height: 18px; flex: none; }
+.ticket .meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; background: var(--nile-soft); border-radius: 12px; padding: 10px; }
+.ticket .meta span { font-size: 11px; color: var(--muted); display: block; }
+.ticket .meta b { font-size: 13px; }
+.ticket .cut { position: relative; border-top: 2px dashed var(--nile-line); margin: 4px -18px; }
+.ticket .cut::before, .ticket .cut::after { content: ''; position: absolute; top: -11px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg); }
+.app-ticket .ticket .cut::before, .app-ticket .ticket .cut::after { background: var(--nile); }
+.ticket .cut::before { right: -10px; } .ticket .cut::after { left: -10px; }
+.qr { width: 172px; height: 172px; margin: 0 auto; }
+.qr svg { width: 100%; height: 100%; display: block; }
+.kcode { display: flex; flex-direction: column; align-items: center; background: var(--sun-soft); border: 1px solid var(--sun); border-radius: 12px; padding: 6px 22px; margin: 0 auto; }
+.kcode small { font-size: 11px; font-weight: 700; color: var(--sun-ink); }
+.kcode b { font-family: 'Courier New', ui-monospace, monospace; font-size: 34px; letter-spacing: 7px; line-height: 1.2; direction: ltr; }
+.timer { font-variant-numeric: tabular-nums; direction: ltr; display: inline-block; }
+.upload { min-height: 110px; border-radius: 12px; border: 2px dashed #9CC3DD; background: #F7FBFE; color: var(--nile); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer; font-weight: 600; font-size: 14px; text-align: center; padding: 10px; }
+.upload svg { width: 28px; height: 28px; }
+.upload img { max-height: 160px; border-radius: 8px; }
+.copy-box { background: var(--nile-soft); border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.copy-box b { font-size: 16px; direction: ltr; display: block; }

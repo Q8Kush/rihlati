@@ -1,0 +1,16 @@
+{
+  "name": "rihlati",
+  "version": "1.0.0",
+  "description": "رحلتي — حجز تذاكر البصات والقطارات بين المدن في السودان",
+  "private": true,
+  "type": "commonjs",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "seed": "node --disable-warning=ExperimentalWarning scripts/seed-demo.js",
+    "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 tests/*.test.js"
+  }
+}

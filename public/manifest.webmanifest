@@ -1,0 +1,17 @@
+{
+  "name": "رحلتي — حجز البصات",
+  "short_name": "رحلتي",
+  "description": "احجز مقعدك في البصات السفرية بين مدن السودان",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#EEF5FA",
+  "theme_color": "#0369A1",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

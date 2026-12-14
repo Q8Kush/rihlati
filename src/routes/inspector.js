@@ -1,0 +1,69 @@
+'use strict';
+const db = require('../db');
+const { bad, notFound, int, sudanNow, addDays } = require('../util');
+
+const INS = { role: 'inspector' };
+
+module.exports = function register(r) {
+  // رحلات الشركة من أمس حتى بعد غد (رحلات الليل قد تمتد ليومين)
+  r.get('/api/inspector/trips', INS, ({ user }) => {
+    const today = sudanNow().date;
+    const rows = db.get().prepare(`
+      SELECT t.id, t.depart_at, t.station, v.label AS vehicle, v.kind, v.seat_count, fc.name AS from_city, tc.name AS to_city,
+        (SELECT COUNT(*) FROM tickets tk JOIN orders o ON o.id = tk.order_id WHERE tk.trip_id = t.id AND tk.status = 'active' AND o.status = 'confirmed') AS confirmed,
+        (SELECT COUNT(*) FROM tickets tk WHERE tk.trip_id = t.id AND tk.boarded_at IS NOT NULL) AS boarded
+      FROM trips t JOIN vehicles v ON v.id = t.vehicle_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
+      WHERE t.company_id = ? AND t.status = 'scheduled' AND t.depart_date BETWEEN ? AND ?
+      ORDER BY t.depart_at`).all(user.company_id, addDays(today, -1), addDays(today, 2));
+    return {
+      today,
+      trips: rows.map((t) => ({
+        id: t.id, departAt: t.depart_at, station: t.station, vehicle: t.vehicle, kind: t.kind, seatCount: t.seat_count,
+        from: t.from_city, to: t.to_city, confirmed: t.confirmed, boarded: t.boarded,
+      })),
+    };
+  });
+
+  // قائمة الركاب تُحمّل كاملة للجهاز ليعمل التحقق بدون إنترنت
+  r.get('/api/inspector/trips/:id/manifest', INS, ({ user, params }) => {
+    const id = int(params.id, 'الرحلة', { min: 1 });
+    const t = db.get().prepare(`SELECT t.*, v.label AS vehicle, v.kind, v.seat_count, fc.name AS from_city, tc.name AS to_city
+      FROM trips t JOIN vehicles v ON v.id = t.vehicle_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
+      WHERE t.id = ? AND t.company_id = ?`).get(id, user.company_id);
+    if (!t) throw notFound('الرحلة غير موجودة');
+    const tickets = db.get().prepare(`SELECT tk.id, tk.seat_no, tk.passenger_name, tk.code, tk.qr_token, tk.boarded_at
+      FROM tickets tk JOIN orders o ON o.id = tk.order_id
+      WHERE tk.trip_id = ? AND tk.status = 'active' AND o.status = 'confirmed' ORDER BY tk.seat_no`).all(t.id);
+    return {
+      trip: { id: t.id, from: t.from_city, to: t.to_city, departAt: t.depart_at, vehicle: t.vehicle, kind: t.kind, seatCount: t.seat_count, status: t.status },
+      downloadedAt: Date.now(),
+      tickets: tickets.map((k) => ({ id: k.id, seat: k.seat_no, name: k.passenger_name, code: k.code, qr: k.qr_token, boardedAt: k.boarded_at })),
+    };
+  });
+
+  // مزامنة الصعود: الجهاز يرسل ما سجله (حتى لو كان بدون إنترنت وقتها)
+  r.post('/api/inspector/board', INS, ({ user, body }) => {
+    const tripId = int(body.tripId, 'الرحلة', { min: 1 });
+    if (!Array.isArray(body.items) || body.items.length > 600) throw bad('بيانات غير صالحة');
+    const trip = db.get().prepare('SELECT id FROM trips WHERE id = ? AND company_id = ?').get(tripId, user.company_id);
+    if (!trip) throw notFound('الرحلة غير موجودة');
+    const now = Date.now();
+    return db.tx((d) => {
+      const find = d.prepare(`SELECT tk.id, tk.boarded_at, tk.boarded_by FROM tickets tk JOIN orders o ON o.id = tk.order_id
+        WHERE tk.id = ? AND tk.trip_id = ? AND tk.status = 'active' AND o.status = 'confirmed'`);
+      const up = d.prepare('UPDATE tickets SET boarded_at = ?, boarded_by = ? WHERE id = ? AND boarded_at IS NULL');
+      const results = body.items.map((it) => {
+        const ticketId = Number(it && it.ticketId);
+        const k = Number.isInteger(ticketId) ? find.get(ticketId, tripId) : null;
+        if (!k) return { ticketId, ok: false, reason: 'invalid' };
+        if (k.boarded_at) return { ticketId, ok: k.boarded_by === user.id, reason: 'already', boardedAt: k.boarded_at };
+        // نقبل وقت الجهاز إن كان منطقياً (آخر 48 ساعة)، وإلا وقت الخادم
+        const at = Number(it.at);
+        const when = Number.isFinite(at) && at <= now && at > now - 48 * 3600000 ? at : now;
+        up.run(when, user.id, k.id);
+        return { ticketId, ok: true, boardedAt: when };
+      });
+      return { results };
+    });
+  });
+};

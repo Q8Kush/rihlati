@@ -1,0 +1,200 @@
+'use strict';
+const { DatabaseSync } = require('node:sqlite');
+const config = require('./config');
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS cities (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS companies (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  phone TEXT NOT NULL,
+  commission_pct REAL NOT NULL DEFAULT 5 CHECK (commission_pct >= 0 AND commission_pct <= 50),
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  role TEXT NOT NULL CHECK (role IN ('admin','company','inspector')),
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  company_id INTEGER REFERENCES companies(id),
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  CHECK ((role = 'admin' AND company_id IS NULL) OR (role <> 'admin' AND company_id IS NOT NULL))
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS vehicles (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id),
+  kind TEXT NOT NULL CHECK (kind IN ('bus','train')),
+  label TEXT NOT NULL,
+  seat_count INTEGER NOT NULL CHECK (seat_count BETWEEN 4 AND 600),
+  active INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (company_id, label)
+);
+
+CREATE TABLE IF NOT EXISTS trips (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id),
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id),
+  from_city_id INTEGER NOT NULL REFERENCES cities(id),
+  to_city_id INTEGER NOT NULL REFERENCES cities(id),
+  depart_at TEXT NOT NULL,            -- توقيت السودان المحلي: YYYY-MM-DDTHH:MM
+  depart_date TEXT NOT NULL,          -- YYYY-MM-DD
+  base_price INTEGER NOT NULL CHECK (base_price > 0),
+  station TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled','cancelled')),
+  created_at INTEGER NOT NULL,
+  CHECK (from_city_id <> to_city_id)
+);
+CREATE INDEX IF NOT EXISTS trips_search ON trips (from_city_id, to_city_id, depart_date);
+CREATE INDEX IF NOT EXISTS trips_company ON trips (company_id, depart_date);
+
+CREATE TABLE IF NOT EXISTS surcharges (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id),
+  label TEXT NOT NULL,
+  percent INTEGER NOT NULL CHECK (percent BETWEEN -50 AND 100),
+  starts_on TEXT NOT NULL,
+  ends_on TEXT NOT NULL,
+  CHECK (ends_on >= starts_on)
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id INTEGER PRIMARY KEY,
+  ref TEXT NOT NULL UNIQUE,
+  trip_id INTEGER NOT NULL REFERENCES trips(id),
+  contact_name TEXT NOT NULL,
+  contact_phone TEXT NOT NULL,
+  for_other INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('held','pending_review','confirmed','rejected','expired','cancelled')),
+  hold_expires_at INTEGER,
+  receipt_file TEXT,
+  reject_reason TEXT,
+  created_at INTEGER NOT NULL,
+  reviewed_at INTEGER,
+  reviewed_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS orders_status ON orders (status, hold_expires_at);
+CREATE INDEX IF NOT EXISTS orders_trip ON orders (trip_id);
+
+CREATE TABLE IF NOT EXISTS tickets (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders(id),
+  trip_id INTEGER NOT NULL REFERENCES trips(id),
+  seat_no INTEGER NOT NULL CHECK (seat_no >= 1),
+  passenger_name TEXT NOT NULL,
+  passenger_phone TEXT NOT NULL,
+  price INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','void')),
+  travel_date TEXT NOT NULL,
+  code TEXT,
+  qr_token TEXT,
+  boarded_at INTEGER,
+  boarded_by INTEGER REFERENCES users(id)
+);
+-- مقعد واحد لراكب واحد في الرحلة الواحدة
+CREATE UNIQUE INDEX IF NOT EXISTS tickets_seat_unique ON tickets (trip_id, seat_no) WHERE status = 'active';
+-- رمز الكمساري لا يتكرر في نفس يوم السفر على مستوى النظام كله
+CREATE UNIQUE INDEX IF NOT EXISTS tickets_code_unique ON tickets (travel_date, code) WHERE code IS NOT NULL;
+CREATE INDEX IF NOT EXISTS tickets_order ON tickets (order_id);
+
+CREATE TABLE IF NOT EXISTS settlements (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id),
+  day TEXT NOT NULL,
+  gross INTEGER NOT NULL,
+  commission INTEGER NOT NULL,
+  net INTEGER NOT NULL,
+  paid_at INTEGER NOT NULL,
+  paid_by INTEGER NOT NULL REFERENCES users(id),
+  note TEXT NOT NULL DEFAULT '',
+  UNIQUE (company_id, day)
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY,
+  at INTEGER NOT NULL,
+  user_id INTEGER,
+  action TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT ''
+);
+`;
+
+const DEFAULT_CITIES = [
+  'الخرطوم', 'أمدرمان', 'بحري', 'بورتسودان', 'عطبرة', 'الدامر', 'شندي', 'ود مدني', 'سنار',
+  'كوستي', 'ربك', 'القضارف', 'كسلا', 'دنقلا', 'كريمة', 'مروي', 'وادي حلفا', 'الأبيض', 'الدمازين',
+];
+
+let db;
+
+function open(file = config.dbFile) {
+  db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  db.exec(SCHEMA);
+  const count = db.prepare('SELECT COUNT(*) AS n FROM cities').get().n;
+  if (count === 0) {
+    const ins = db.prepare('INSERT INTO cities (name) VALUES (?)');
+    for (const c of DEFAULT_CITIES) ins.run(c);
+  }
+  return db;
+}
+
+function get() {
+  if (!db) throw new Error('database not opened');
+  return db;
+}
+
+// معاملة كاملة: إما تنجح كلها أو لا يتغير شيء
+function tx(fn) {
+  const d = get();
+  d.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn(d);
+    d.exec('COMMIT');
+    return result;
+  } catch (err) {
+    d.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+function close() {
+  if (db) { db.close(); db = undefined; }
+}
+
+function getSetting(key, fallback = '') {
+  const row = get().prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  return row ? row.value : fallback;
+}
+
+function setSetting(key, value) {
+  get().prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run(key, String(value));
+}
+
+function audit(userId, action, detail = '') {
+  get().prepare('INSERT INTO audit_log (at, user_id, action, detail) VALUES (?, ?, ?, ?)')
+    .run(Date.now(), userId ?? null, action, typeof detail === 'string' ? detail : JSON.stringify(detail));
+}
+
+module.exports = { open, get, tx, close, getSetting, setSetting, audit };

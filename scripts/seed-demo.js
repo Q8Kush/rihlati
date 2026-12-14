@@ -1,0 +1,79 @@
+'use strict';
+// بيانات تجريبية للتشغيل المحلي فقط. لا تُشغّل على قاعدة الإنتاج.
+const config = require('../src/config');
+if (config.isProd && !process.argv.includes('--force')) {
+  console.error('هذا السكربت للتجربة فقط. لن يُشغّل في الإنتاج.');
+  process.exit(1);
+}
+const db = require('../src/db');
+const auth = require('../src/auth');
+const booking = require('../src/booking');
+const { sudanNow, addDays } = require('../src/util');
+
+db.open();
+const d = db.get();
+const now = Date.now();
+const today = sudanNow().date;
+
+if (d.prepare('SELECT COUNT(*) AS n FROM companies').get().n > 0) {
+  console.log('توجد بيانات من قبل، لم نضف شيئاً.');
+  process.exit(0);
+}
+
+if (!d.prepare("SELECT 1 FROM users WHERE role = 'admin'").get()) {
+  d.prepare("INSERT INTO users (role, name, phone, password_hash, created_at) VALUES ('admin', 'الإدارة', '+249900000000', ?, ?)")
+    .run(auth.hashPassword('admin-demo-123'), now);
+}
+db.setSetting('pay_bank', 'بنك الخرطوم (بنكك)');
+db.setSetting('pay_account', '[رقم الحساب]');
+db.setSetting('pay_holder', '[اسم صاحب الحساب]');
+db.setSetting('pay_note', 'اكتب رقم الحجز في خانة التعليق');
+
+const city = (name) => d.prepare('SELECT id FROM cities WHERE name = ?').get(name).id;
+const companies = [
+  { name: 'شركة أ للنقل', owner: ['مسؤول شركة أ', '+249911000001'], inspector: ['مشرف أ', '+249911000101'] },
+  { name: 'شركة ب للسفريات', owner: ['مسؤول شركة ب', '+249911000002'], inspector: ['مشرف ب', '+249911000102'] },
+];
+const routes = [['الخرطوم', 'بورتسودان', '06:00', 175000], ['الخرطوم', 'عطبرة', '07:30', 90000], ['الخرطوم', 'ود مدني', '09:00', 40000], ['عطبرة', 'بورتسودان', '14:00', 110000]];
+
+companies.forEach((c, ci) => {
+  const cid = d.prepare('INSERT INTO companies (name, phone, commission_pct, created_at) VALUES (?, ?, 5, ?)').run(c.name, c.owner[1], now).lastInsertRowid;
+  d.prepare("INSERT INTO users (role, name, phone, password_hash, company_id, created_at) VALUES ('company', ?, ?, ?, ?, ?)")
+    .run(c.owner[0], c.owner[1], auth.hashPassword('company-demo-123'), cid, now);
+  d.prepare("INSERT INTO users (role, name, phone, password_hash, company_id, created_at) VALUES ('inspector', ?, ?, ?, ?, ?)")
+    .run(c.inspector[0], c.inspector[1], auth.hashPassword('inspector-demo-123'), cid, now);
+  routes.forEach(([from, to, time, price], ri) => {
+    const vid = d.prepare("INSERT INTO vehicles (company_id, kind, label, seat_count) VALUES (?, 'bus', ?, 49)").run(cid, `بص ${ri + 1}${ci ? '0' : ''}`).lastInsertRowid;
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(today, i);
+      const [h, m] = time.split(':').map(Number);
+      const at = `${date}T${String((h + ci * 2) % 24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      if (at <= sudanNow().dateTime) continue;
+      d.prepare(`INSERT INTO trips (company_id, vehicle_id, from_city_id, to_city_id, depart_at, depart_date, base_price, station, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'الميناء البري', ?)`).run(cid, vid, city(from), city(to), at, date, price + ci * 5000, now);
+    }
+  });
+});
+
+// حجوزات تجريبية على أول رحلة الخرطوم ← بورتسودان غداً
+const trip = d.prepare(`SELECT id FROM trips WHERE from_city_id = ? AND to_city_id = ? AND depart_date = ? ORDER BY depart_at LIMIT 1`)
+  .get(city('الخرطوم'), city('بورتسودان'), addDays(today, 1));
+const admin = d.prepare("SELECT id FROM users WHERE role = 'admin'").get().id;
+const names = ['محمد أحمد', 'فاطمة عثمان', 'عمر الطيب', 'آمنة حسن', 'خالد إبراهيم', 'سلمى يوسف', 'حسن علي', 'مريم صالح'];
+const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cf000000030101005d2ad3f40000000049454e44ae426082', 'hex');
+const seats = [1, 2, 5, 6, 9, 10, 13, 17, 18, 21, 22, 25, 29, 30, 33, 34, 37, 38, 41, 45, 46];
+seats.forEach((s, i) => {
+  const name = names[i % names.length];
+  const phone = `+2499120000${String(i).padStart(2, '0')}`;
+  const o = booking.createOrder({ tripId: trip.id, passengers: [{ seatNo: s, name, phone }], contactName: name, contactPhone: phone, forOther: false });
+  booking.attachReceipt(o.ref, png, 'image/png');
+  if (i < seats.length - 2) {
+    const id = d.prepare('SELECT id FROM orders WHERE ref = ?').get(o.ref).id;
+    booking.confirmOrder(id, admin);
+  }
+});
+
+console.log(`تمت إضافة البيانات التجريبية.
+الإدارة:   /admin      +249900000000  /  admin-demo-123
+شركة أ:    /company    +249911000001  /  company-demo-123
+مشرف أ:    /inspector  +249911000101  /  inspector-demo-123`);
