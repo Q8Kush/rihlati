@@ -1,6 +1,6 @@
 import {
   LOGO, ICONS, esc, api, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$,
-  renderLogin, currentUser, logout, sheet, confirmSheet,
+  renderLogin, currentUser, logout, sheet, confirmSheet, mountPasswordForm,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -234,6 +234,7 @@ async function viewSettings() {
   loading('settings', 'الإعدادات');
   const p = await api('GET', '/api/admin/settings');
   shell('settings', 'الإعدادات', `
+    <div data-password></div>
     <form class="card" style="max-width:640px" data-pay novalidate>
       <h2>الحساب الذي يحوّل عليه المسافرون</h2>
       <div class="grid2"><label class="field">اسم البنك<input class="input" name="bank" value="${esc(p.bank)}" required></label>
@@ -248,6 +249,7 @@ async function viewSettings() {
       <div class="row"><input class="input grow" name="name" placeholder="اسم المدينة" maxlength="40" required><button class="btn" type="submit">إضافة</button></div>
       <div class="alert err" hidden></div>
     </form>`);
+  mountPasswordForm($('[data-password]', app));
   const pf = $('[data-pay]', app);
   pf.addEventListener('submit', async (e) => {
     e.preventDefault();

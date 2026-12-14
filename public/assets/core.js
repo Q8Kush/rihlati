@@ -154,6 +154,33 @@ export function renderLogin(root, { role, title, onSuccess, logo, allowEmail = f
   });
 }
 
+// نموذج تغيير كلمة المرور
+export function mountPasswordForm(el) {
+  el.innerHTML = `<form class="card" style="max-width:640px" novalidate>
+      <h2>تغيير كلمة المرور</h2>
+      <label class="field">كلمة المرور الحالية<input class="input" type="password" name="current" autocomplete="current-password" required></label>
+      <label class="field">كلمة المرور الجديدة (10 أحرف على الأقل)<input class="input" type="password" name="next" autocomplete="new-password" minlength="10" required></label>
+      <label class="field">أعد كتابة كلمة المرور الجديدة<input class="input" type="password" name="again" autocomplete="new-password" required></label>
+      <div class="alert err" hidden></div>
+      <button class="btn" type="submit">تغيير كلمة المرور</button>
+      <span class="muted small">بعد التغيير يخرج حسابك من أي جهاز آخر كان مسجّلاً فيه.</span>
+    </form>`;
+  const f = el.querySelector('form');
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = f.querySelector('.alert');
+    err.hidden = true;
+    if (f.next.value !== f.again.value) { err.textContent = 'كلمتا المرور الجديدتان غير متطابقتين'; err.hidden = false; return; }
+    const btn = f.querySelector('button');
+    busy(btn, true);
+    try {
+      await api('POST', '/api/auth/password', { current: f.current.value, next: f.next.value });
+      f.reset();
+      toast('تم تغيير كلمة المرور');
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; } finally { busy(btn, false); }
+  });
+}
+
 export async function currentUser() {
   try { return (await api('GET', '/api/auth/me')).user; } catch { return null; }
 }

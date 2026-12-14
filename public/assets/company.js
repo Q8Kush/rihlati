@@ -1,6 +1,6 @@
 import {
   LOGO, ICONS, esc, api, toast, money, dateLabel, timeLabel, addDays, sudanToday, sudanNowDT, busy, $, $$,
-  renderLogin, currentUser, logout, sheet, confirmSheet,
+  renderLogin, currentUser, logout, sheet, confirmSheet, mountPasswordForm,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -8,7 +8,7 @@ let user;
 let cities = [];
 
 const NAV = [
-  ['', 'الرحلات'], ['new', 'رحلة جديدة'], ['vehicles', 'البصات'], ['prices', 'الأسعار المؤقتة'], ['inspectors', 'المشرفون'], ['payments', 'المستحقات'],
+  ['', 'الرحلات'], ['new', 'رحلة جديدة'], ['vehicles', 'البصات'], ['prices', 'الأسعار المؤقتة'], ['inspectors', 'المشرفون'], ['payments', 'المستحقات'], ['account', 'كلمة المرور'],
 ];
 
 function shell(active, title, body, actions = '') {
@@ -255,12 +255,17 @@ async function viewPayments() {
     </tbody></table></div>` : '<div class="card empty">ما في تسويات مسجلة بعد</div>');
 }
 
+function viewAccount() {
+  shell('account', 'كلمة المرور', '<div data-password></div>');
+  mountPasswordForm($('[data-password]', app));
+}
+
 // ---------- التوجيه ----------
 function route() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
-  const views = { '': () => viewTrips(q), new: viewNew, vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments };
+  const views = { '': () => viewTrips(q), new: viewNew, vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount };
   guard(views[path] || views['']);
 }
 

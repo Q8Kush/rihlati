@@ -105,6 +105,7 @@ function createServer() {
 function start() {
   db.open();
   bootstrapAdmin();
+  if (process.env.DEMO_PASSWORD) require('./src/demo').ensureDemo(process.env.DEMO_PASSWORD);
   const server = createServer();
   const timer = setInterval(() => {
     try { booking.expireHolds(); } catch (e) { console.error('expireHolds', e); }

@@ -77,6 +77,26 @@ module.exports = function register(r) {
     return { ok: true };
   });
 
+  // تغيير كلمة المرور لأي حساب موظف. يخرج كل الأجهزة الأخرى.
+  r.post('/api/auth/password', (ctx) => {
+    if (!ctx.user) throw new HttpError(401, 'سجّل الدخول أولاً', 'unauthenticated');
+    auth.rateLimit('pw:' + ctx.user.id, 10, 15 * 60000);
+    const row = db.get().prepare('SELECT password_hash FROM users WHERE id = ?').get(ctx.user.id);
+    if (!auth.verifyPassword(String(ctx.body.current || ''), row.password_hash)) {
+      throw new HttpError(400, 'كلمة المرور الحالية غير صحيحة', 'bad_current');
+    }
+    const next = String(ctx.body.next || '');
+    if (next.length < 10) throw new HttpError(400, 'كلمة المرور الجديدة يجب أن تكون 10 أحرف على الأقل', 'weak_password');
+    if (next === String(ctx.body.current)) throw new HttpError(400, 'اختار كلمة مرور مختلفة عن الحالية', 'same_password');
+    const hash = auth.hashPassword(next);
+    db.tx((d) => {
+      d.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, ctx.user.id);
+      auth.destroyOtherSessions(ctx.user.id, ctx.cookies.rh_session);
+    });
+    db.audit(ctx.user.id, 'auth.password', ctx.ip);
+    return { ok: true };
+  });
+
   r.get('/api/auth/me', ({ user }) => ({
     user: user ? { id: user.id, role: user.role, name: user.name, company: user.company_name || null } : null,
   }));

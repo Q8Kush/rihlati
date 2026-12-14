@@ -1,5 +1,5 @@
 // يحفظ واجهة رحلتي على الموبايل لتفتح بدون إنترنت (مهم للمشرف في الطريق)
-const VERSION = 'rihlati-v2';
+const VERSION = 'rihlati-v3';
 const SHELL = [
   '/', '/inspector',
   '/assets/base.css', '/assets/passenger.css', '/assets/inspector.css',

@@ -42,6 +42,10 @@ function destroySession(token) {
   if (token) db.get().prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
 }
 
+function destroyOtherSessions(userId, keepToken) {
+  db.get().prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').run(userId, sha256(keepToken || ''));
+}
+
 function userFromToken(token) {
   if (!token) return null;
   const row = db.get().prepare(`
@@ -93,6 +97,6 @@ function rateLimit(key, max, windowMs) {
 }
 
 module.exports = {
-  hashPassword, verifyPassword, createSession, destroySession, userFromToken, login,
+  hashPassword, verifyPassword, createSession, destroySession, destroyOtherSessions, userFromToken, login,
   parseCookies, sessionCookie, clearCookie, rateLimit,
 };
