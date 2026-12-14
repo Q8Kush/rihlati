@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
+  LOGO, ICONS, esc, api, vehicleName, mountInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -77,6 +77,7 @@ function viewSearch() {
     <div class="hero">
       <div class="row between" style="padding: 12px 0 6px">
         <a class="brand" href="#/">${LOGO('#FFFFFF', '#0369A1', '#F5B700')}<span>رحلتي</span></a>
+        <span data-install></span>
       </div>
       <p>احجز مقعدك في البص من موبايلك</p>
       <h1>وين ماشي؟</h1>
@@ -119,6 +120,7 @@ function viewSearch() {
     </main>
     ${bottomNav('home')}`;
 
+  mountInstall($('[data-install]', app));
   const form = $('#search');
   $('.swap', form).addEventListener('click', () => {
     const a = form.from.value; form.from.value = form.to.value; form.to.value = a;

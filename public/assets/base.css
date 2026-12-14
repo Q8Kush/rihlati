@@ -45,6 +45,11 @@ main { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px;
 .hero p { margin: 0; opacity: .9; font-size: 14px; }
 .lift { margin-top: -50px; }
 
+/* ---------- زر تنزيل التطبيق ---------- */
+.install-btn { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,.55); background: rgba(255,255,255,.14); color: #fff; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.install-card { display: flex; align-items: center; gap: 12px; background: var(--surface); border-radius: var(--radius-lg); padding: 12px 14px; box-shadow: var(--shadow); }
+.install-card .btn { min-height: 44px; }
+
 /* ---------- البطاقات ---------- */
 .card { background: var(--surface); border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 12px; }
 .card.flat { box-shadow: none; }

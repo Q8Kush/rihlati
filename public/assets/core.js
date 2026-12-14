@@ -12,6 +12,7 @@ export const ICONS = {
   refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>',
   scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 12h10"/></svg>',
   upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
+  download: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
   arrow: '<svg viewBox="0 0 44 18" aria-hidden="true"><path d="M42 9H4M10 3L4 9l6 6" fill="none" stroke="#F5B700" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
@@ -188,6 +189,55 @@ export async function currentUser() {
 export async function logout() {
   try { await api('POST', '/api/auth/logout'); } catch { /* لا شيء */ }
   location.reload();
+}
+
+// ---------- زر تنزيل التطبيق ----------
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  document.dispatchEvent(new Event('rh-installable'));
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  document.querySelectorAll('[data-install]').forEach((el) => { el.innerHTML = ''; });
+  toast('تم تثبيت التطبيق على جوالك');
+});
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+function installHelp(appName) {
+  const ios = isIOS();
+  sheet(`<div class="row between"><h2>نزّل تطبيق ${esc(appName)}</h2><button class="icon-btn light" data-close aria-label="إغلاق">${ICONS.close}</button></div>
+    <ol class="stack" style="margin:0;padding-inline-start:20px;font-size:15px">
+      ${ios ? `<li>افتح هذه الصفحة في متصفح <b>Safari</b></li>
+        <li>اضغط زر <b>المشاركة</b> (المربع والسهم للأعلى) أسفل الشاشة</li>
+        <li>اختر <b>إضافة إلى الشاشة الرئيسية</b></li>
+        <li>اضغط <b>إضافة</b>، وتظهر أيقونة ${esc(appName)} مع تطبيقاتك</li>`
+      : `<li>افتح قائمة المتصفح <b>⋮</b> في أعلى الشاشة</li>
+        <li>اختر <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b></li>
+        <li>وافق، وتظهر أيقونة ${esc(appName)} مع تطبيقاتك</li>`}
+    </ol>
+    <button class="btn block" data-close>تمام</button>`);
+}
+
+// يضع زر التنزيل داخل العنصر، ولا يظهر إذا كان التطبيق مثبتاً أصلاً
+export function mountInstall(el, { appName = 'رحلتي', className = 'install-btn' } = {}) {
+  if (!el || isStandalone()) return;
+  const paint = () => {
+    el.innerHTML = `<button type="button" class="${className}">${ICONS.download}<span>تنزيل التطبيق</span></button>`;
+    el.querySelector('button').addEventListener('click', async () => {
+      if (installPrompt) {
+        installPrompt.prompt();
+        const { outcome } = await installPrompt.userChoice;
+        if (outcome === 'accepted') installPrompt = null;
+      } else {
+        installHelp(appName);
+      }
+    });
+  };
+  paint();
+  document.addEventListener('rh-installable', paint);
 }
 
 export function registerSW() {

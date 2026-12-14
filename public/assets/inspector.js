@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, toast, dateLabel, timeLabel, clockLabel, $, $$, renderLogin, logout, sheet, registerSW,
+  LOGO, ICONS, esc, api, vehicleName, mountInstall, toast, dateLabel, timeLabel, clockLabel, $, $$, renderLogin, logout, sheet, registerSW,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -69,7 +69,8 @@ async function viewTrips() {
       <div class="title"><small>${esc(user.company || '')}</small><b>${esc(user.name)}</b></div>
       <button class="icon-btn" data-logout aria-label="خروج">${ICONS.logout}</button></header>
     <div class="netbar"></div>
-    <main><h1 class="section-title" style="font-size:17px;margin:0">اختار الرحلة</h1><div data-list><div class="spinner"></div></div></main>`;
+    <main><div data-install></div><h1 class="section-title" style="font-size:17px;margin:0">اختار الرحلة</h1><div data-list><div class="spinner"></div></div></main>`;
+  mountInstall($('[data-install]', app), { appName: 'المشرف', className: 'btn sun block' });
   $('[data-logout]', app).addEventListener('click', async () => {
     if (queue.all().length) { toast('في صعود لم يُرسل بعد، اتصل بالإنترنت أولاً', 'err'); return; }
     ls.del('rh_ins_user'); logout();
@@ -228,6 +229,8 @@ async function boot() {
   if (!me || me.role !== 'inspector') {
     ls.del('rh_ins_user');
     renderLogin(app, { role: 'inspector', title: 'دخول المشرف', logo: LOGO('#F5B700', '#0B1F33', '#FFFFFF'), onSuccess: () => location.reload() });
+    app.querySelector('.login').insertAdjacentHTML('beforeend', '<div data-install></div>');
+    mountInstall(app.querySelector('.login [data-install]'), { appName: 'المشرف', className: 'btn soft block' });
     return;
   }
   user = me;
