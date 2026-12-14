@@ -72,6 +72,8 @@ function phone(v, field = 'رقم الهاتف') {
 
 // إثبات الشخصية: جواز سفر، رقم وطني، أو بطاقة قومية
 const ID_TYPES = { passport: 'جواز سفر', national_no: 'رقم وطني', national_card: 'بطاقة قومية' };
+// مرافق: طفل أو كبير سن بدون إثبات، يُسجَّل بإثبات ورقم الراكب المسؤول عنه
+const ID_LABELS = { ...ID_TYPES, companion: 'مرافق' };
 function idDoc(type, number, label) {
   if (!Object.prototype.hasOwnProperty.call(ID_TYPES, type)) throw bad(`اختار نوع إثبات الشخصية ${label}`);
   const n = normalizeDigits(String(number || '')).replace(/[\s\-/]/g, '').toUpperCase();
@@ -101,5 +103,5 @@ function randomRef(len = 10) {
 module.exports = {
   HttpError, bad, notFound, forbidden, conflict,
   sudanNow, addDays, isValidDate, isValidDateTime,
-  str, int, phone, loginId, idDoc, ID_TYPES, normalizeDigits, randomRef,
+  str, int, phone, loginId, idDoc, ID_TYPES, ID_LABELS, normalizeDigits, randomRef,
 };

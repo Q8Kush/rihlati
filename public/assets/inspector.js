@@ -135,7 +135,7 @@ async function viewTrip(tripId) {
         <div data-result aria-live="assertive"></div>
         <details class="card"><summary style="cursor:pointer;font-weight:700;min-height:28px">قائمة الركاب (${total})</summary>
           <div>${m.tickets.map((k) => `<div class="pax ${k.boardedAt ? 'done' : ''}"><span class="seatno">${k.seat}</span>
-            <span>${esc(k.name)}<br><span class="muted small">${esc(k.idType)} <span dir="ltr">${esc(k.idNumber)}</span> · <span dir="ltr">${esc(k.code)}</span></span></span>
+            <span>${esc(k.name)}<br><span class="muted small">${k.companion ? 'مرافق مع ' + esc(k.guardian) : `${esc(k.idType)} <span dir="ltr">${esc(k.idNumber)}</span>`} · <span dir="ltr">${esc(k.code)}</span></span></span>
             <span class="small">${k.boardedAt ? '✓ ' + esc(clockLabel(k.boardedAt)) : ''}</span></div>`).join('') || '<div class="empty">ما في حجوزات مؤكدة</div>'}</div>
         </details>
       </main>`;
@@ -165,7 +165,9 @@ async function viewTrip(tripId) {
     queue.push({ tripId, ticketId: k.id, at: k.boardedAt });
     if (navigator.vibrate) navigator.vibrate(120);
     render();
-    show('ok', `✓ تذكرة صحيحة — مقعد ${k.seat}`, k.idType ? `${k.name} · طابق ${k.idType}: ${k.idNumber}` : k.name);
+    show('ok', `✓ تذكرة صحيحة — مقعد ${k.seat}`, k.companion
+      ? `${k.name} · مرافق مع ${k.guardian} · طابق إثبات المسؤول ${k.idType}: ${k.idNumber}`
+      : k.idType ? `${k.name} · طابق ${k.idType}: ${k.idNumber}` : k.name);
     sync();
   }
 

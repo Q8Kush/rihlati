@@ -2,7 +2,7 @@
 const db = require('../db');
 const auth = require('../auth');
 const booking = require('../booking');
-const { ID_TYPES, bad, notFound, conflict, str, int, phone, isValidDate, isValidDateTime, sudanNow, addDays } = require('../util');
+const { ID_LABELS, bad, notFound, conflict, str, int, phone, isValidDate, isValidDateTime, sudanNow, addDays } = require('../util');
 
 const CO = { role: 'company' };
 
@@ -132,7 +132,7 @@ module.exports = function register(r) {
       WHERE tk.trip_id = ? AND tk.status = 'active' ORDER BY tk.seat_no`).all(t.id);
     return {
       passengers: rows.map((p) => ({
-        seatNo: p.seat_no, name: p.passenger_name, phone: p.passenger_phone, idType: ID_TYPES[p.id_type] || '', idNumber: p.id_number,
+        seatNo: p.seat_no, name: p.passenger_name, phone: p.passenger_phone, idType: ID_LABELS[p.id_type] || '', idNumber: p.id_number,
         status: p.status, statusText: booking.STATUS_AR[p.status], boarded: Boolean(p.boarded_at),
       })),
     };

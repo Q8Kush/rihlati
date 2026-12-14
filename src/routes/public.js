@@ -33,12 +33,20 @@ module.exports = function register(r) {
     const contactPhone = phone(body.contactPhone, 'رقم صاحب الحجز');
     if (!Array.isArray(body.passengers) || body.passengers.length < 1) throw bad('اختار مقعداً واحداً على الأقل');
     if (body.passengers.length > config.maxSeatsPerOrder) throw bad(`أقصى عدد في الحجز الواحد ${config.maxSeatsPerOrder} مقاعد`);
-    const passengers = body.passengers.map((p, i) => ({
-      seatNo: int(p && p.seatNo, `مقعد الراكب ${i + 1}`, { min: 1, max: 600 }),
-      name: str(p && p.name, `اسم الراكب ${i + 1}`, { min: 2, max: 80 }),
-      phone: phone(p && p.phone, `رقم الراكب ${i + 1}`),
-      ...idDoc(p && p.idType, p && p.idNumber, `للراكب ${i + 1}`),
-    }));
+    const passengers = body.passengers.map((p, i) => {
+      const base = {
+        seatNo: int(p && p.seatNo, `مقعد الراكب ${i + 1}`, { min: 1, max: 600 }),
+        name: str(p && p.name, `اسم الراكب ${i + 1}`, { min: 2, max: 80 }),
+      };
+      if (p && p.companion === true) return { ...base, companion: true };
+      return { ...base, phone: phone(p && p.phone, `رقم الراكب ${i + 1}`), ...idDoc(p && p.idType, p && p.idNumber, `للراكب ${i + 1}`) };
+    });
+    // المرافقون (أطفال أو كبار سن بدون إثبات) يأخذون رقم وإثبات أول راكب مسؤول في الحجز
+    const guardian = passengers.find((p) => !p.companion);
+    if (!guardian) throw bad('لازم راكب واحد على الأقل بإثبات شخصية يكون مسؤولاً عن المرافقين');
+    for (const p of passengers) {
+      if (p.companion) { p.phone = guardian.phone; p.idType = 'companion'; p.idNumber = guardian.idNumber; }
+    }
     return booking.createOrder({ tripId, passengers, contactName, contactPhone, forOther: Boolean(body.forOther) });
   });
 

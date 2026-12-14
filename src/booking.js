@@ -5,7 +5,7 @@ const db = require('./db');
 const config = require('./config');
 const codes = require('./codes');
 const qr = require('./qr');
-const { bad, notFound, conflict, sudanNow, randomRef, ID_TYPES } = require('./util');
+const { bad, notFound, conflict, sudanNow, randomRef, ID_LABELS } = require('./util');
 
 // تحرير المقاعد التي انتهت مهلة دفعها
 function expireHolds(now = Date.now()) {
@@ -233,7 +233,7 @@ function orderForPassenger(ref, phone) {
       seatNo: t.seat_no,
       name: t.passenger_name,
       phone: t.passenger_phone,
-      idText: t.id_type ? `${ID_TYPES[t.id_type]} ••••${t.id_number.slice(-3)}` : '',
+      idText: t.id_type === 'companion' ? 'مرافق (بإثبات المسؤول عنه)' : t.id_type ? `${ID_LABELS[t.id_type]} ••••${t.id_number.slice(-3)}` : '',
       price: t.price,
       code: confirmed ? t.code : null,
       qrSvg: confirmed && t.qr_token ? qr.toSvg(t.qr_token) : null,

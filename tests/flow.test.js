@@ -250,6 +250,37 @@ test('التسوية: حساب العمولة وتسجيل الدفع مرة و�
   assert.equal((await admin.post('/api/admin/settlements', { companyId: S.companyId, day: today })).status, 409);
 });
 
+test('المرافق: طفل بدون إثبات يُسجّل بإثبات ورقم المسؤول', async () => {
+  const onlyKid = await client(app.base).post('/api/orders', {
+    tripId: S.tripId, contactName: 'أم', contactPhone: '0912000040', passengers: [{ seatNo: 47, name: 'طفل', companion: true }],
+  });
+  assert.equal(onlyKid.status, 400);
+  const o = await client(app.base).post('/api/orders', {
+    tripId: S.tripId, contactName: 'أم محمد', contactPhone: '0912000040',
+    passengers: [
+      { seatNo: 47, name: 'أم محمد', phone: '0912000040', idType: 'national_card', idNumber: '55667788' },
+      { seatNo: 48, name: 'محمد الصغير', companion: true },
+      { seatNo: 49, name: 'الجدة', companion: true, phone: 'تُتجاهل', idType: 'x', idNumber: '!' },
+    ],
+  });
+  assert.equal(o.status, 200, JSON.stringify(o.data));
+  const v = await passenger.get(`/api/orders/${o.data.ref}?phone=0912000040`);
+  assert.equal(v.data.order.tickets[1].idText, 'مرافق (بإثبات المسؤول عنه)');
+  assert.equal(v.data.order.tickets[1].phone, '+249912000040');
+  await client(app.base).post(`/api/orders/${o.data.ref}/receipt`, PNG, { 'content-type': 'image/png' });
+  const id = (await admin.get(`/api/admin/orders?q=${o.data.ref}`)).data.orders[0].id;
+  assert.equal((await admin.post(`/api/admin/orders/${id}/confirm`)).status, 200);
+  const m = await inspector.get(`/api/inspector/trips/${S.tripId}/manifest`);
+  const kid = m.data.tickets.find((t) => t.seat === 48);
+  assert.equal(kid.companion, true);
+  assert.equal(kid.guardian, 'أم محمد (مقعد 47)');
+  assert.equal(kid.idType, 'بطاقة قومية');
+  assert.equal(kid.idNumber, '55667788');
+  assert.match(kid.code, /^[A-HJ-NP-Z][0-9]{4}$/);
+  const pax = await company.get(`/api/company/trips/${S.tripId}/passengers`);
+  assert.equal(pax.data.passengers.find((p) => p.seatNo === 49).idType, 'مرافق');
+});
+
 test('إيقاف الشركة يقفل حساباتها ورحلاتها', async () => {
   const other = (await admin.get('/api/admin/companies')).data.companies.find((c) => c.name === 'شركة الشرق');
   assert.equal((await admin.patch(`/api/admin/companies/${other.id}`, { active: false })).status, 200);

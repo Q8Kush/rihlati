@@ -283,7 +283,10 @@ function viewBook() {
           <div class="card">
             <div class="row between"><h2>الراكب ${d.seats.length > 1 ? i + 1 : ''}</h2><span class="badge">مقعد ${s}</span></div>
             ${!d.other && i === 0 ? '<label class="switch"><span class="small"><b>أنا الراكب</b></span><input type="checkbox" data-self checked></label>' : ''}
-            <label class="field">الاسم كما في البطاقة<input class="input" name="name${i}" required></label>
+            ${i > 0 ? `<label class="switch"><span><b class="small" style="display:block">مرافق بدون إثبات</b><span class="muted small">طفل أو كبير سن مسافر مع الراكب الأول، يُسجَّل برقمه وإثباته</span></span><input type="checkbox" data-companion="${i}"></label>` : ''}
+            ${i === 0 && d.seats.length > 1 ? '<span class="muted small">هذا الراكب هو المسؤول عن أي مرافق في الحجز</span>' : ''}
+            <label class="field">الاسم${i > 0 ? '' : ' كما في البطاقة'}<input class="input" name="name${i}" required></label>
+            <div class="stack" data-idblock="${i}">
             <label class="field">رقم واتساب الراكب<input class="input ltr" name="phone${i}" type="tel" inputmode="tel" required></label>
             <div class="grid2">
               <label class="field">إثبات الشخصية<select class="input" name="idType${i}" required>
@@ -292,6 +295,7 @@ function viewBook() {
               <label class="field">رقم الإثبات<input class="input ltr" name="idNumber${i}" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="24" required></label>
             </div>
             <span class="muted small">يطابقه الكمساري مع الإثبات عند الصعود</span>
+            </div>
           </div>`).join('')}
         <div class="alert err" hidden></div>
         <div class="card flat"><div class="row between"><span>${d.seats.length} × ${money(t.price)}</span><b class="price">${money(t.price * d.seats.length)}</b></div>
@@ -302,6 +306,10 @@ function viewBook() {
     </main>`;
 
   const form = $('#book');
+  $$('[data-companion]', form).forEach((cb) => cb.addEventListener('change', () => {
+    $(`[data-idblock="${cb.dataset.companion}"]`, form).hidden = cb.checked;
+  }));
+  const isCompanion = (i) => Boolean($(`[data-companion="${i}"]`, form)?.checked);
   const self = $('[data-self]', form);
   const syncSelf = () => {
     if (!self) return;
@@ -328,10 +336,12 @@ function viewBook() {
         contactName: form.contactName.value,
         contactPhone: form.contactPhone.value,
         forOther: d.other,
-        passengers: d.seats.map((s, i) => ({
-          seatNo: s, name: form[`name${i}`].value, phone: form[`phone${i}`].value,
-          idType: form[`idType${i}`].value, idNumber: form[`idNumber${i}`].value,
-        })),
+        passengers: d.seats.map((s, i) => (isCompanion(i)
+          ? { seatNo: s, name: form[`name${i}`].value, companion: true }
+          : {
+            seatNo: s, name: form[`name${i}`].value, phone: form[`phone${i}`].value,
+            idType: form[`idType${i}`].value, idNumber: form[`idNumber${i}`].value,
+          })),
       };
       const res = await api('POST', '/api/orders', body);
       store.set('rh_me', { name: form.contactName.value.trim(), phone: form.contactPhone.value.trim() });
