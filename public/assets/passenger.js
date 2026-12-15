@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, companyName, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
+  LOGO, ICONS, esc, api, vehicleName, companyName, mountChat, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -44,6 +44,7 @@ async function route() {
     if (parts[0] === 'book') return viewBook();
     if (parts[0] === 'order') return await viewOrder(parts[1], q.p);
     if (parts[0] === 'my') return viewMine();
+    if (parts[0] === 'help') return viewHelp();
     return viewSearch();
   } catch (err) {
     app.innerHTML = `${topbar('رحلتي', '', '#/')}<main><div class="alert err">${esc(err.message)}</div>
@@ -69,6 +70,7 @@ function renderDrawer() {
     { href: '#/', label: 'الرئيسية — احجز رحلة', icon: ICONS.home, current: active === 'home' },
     { href: '#/my', label: 'حجوزاتي وتذاكري', icon: ICONS.ticket, current: active === 'my' },
     { href: '#/my', label: 'ابحث عن حجز برقمه', icon: ICONS.search },
+    { href: '#/help', label: 'تحدث معنا (سمية وفريقها)', icon: ICONS.chat, current: active === 'help' },
   ];
   if (canOfferInstall()) items.push({ label: 'تنزيل التطبيق', icon: ICONS.download, attrs: 'data-install-open="رحلتي" data-drawer-close' });
   document.body.insertAdjacentHTML('beforeend', drawerHTML(items, 'رحلتي', LOGO('#FFFFFF', '#0369A1', '#F5B700')));
@@ -128,6 +130,7 @@ function viewSearch() {
       </form>
       ${recentList()}
     </main>
+    <a class="help-fab" href="#/help">${ICONS.chat}تحدث معنا</a>
     ${bottomNav('home')}`;
 
   mountInstall($('[data-install]', app));
@@ -551,6 +554,12 @@ function ticketText(order, k, link) {
 }
 function waLink(phone, text) {
   return `https://wa.me/${String(phone).replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+}
+
+// ---------- تحدث معنا ----------
+function viewHelp() {
+  app.innerHTML = `${topbar('تحدث معنا', 'فريق رحلتي يرد عليك فوراً', '#/')}<main><div data-chat></div></main>${bottomNav('help')}`;
+  mountChat($('[data-chat]', app), { audience: 'passenger' });
 }
 
 // ---------- حجوزاتي ----------

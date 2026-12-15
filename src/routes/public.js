@@ -3,6 +3,7 @@ const db = require('../db');
 const auth = require('../auth');
 const booking = require('../booking');
 const config = require('../config');
+const assistant = require('../assistant');
 const { bad, str, int, phone, loginId, idDoc, isValidDate, sudanNow, addDays, HttpError } = require('../util');
 
 module.exports = function register(r) {
@@ -61,6 +62,27 @@ module.exports = function register(r) {
     auth.rateLimit('lookup:' + ip, 60, 10 * 60000);
     const p = phone(query.phone || '', 'رقم الهاتف');
     return { order: booking.orderForPassenger(String(params.ref).toUpperCase(), p) };
+  });
+
+  // ---------- الموظفون الإلكترونيون ----------
+  r.post('/api/assistant', async ({ body, ip, user }) => {
+    auth.rateLimit('assistant:' + ip, 60, 5 * 60000);
+    const message = str(body.message, 'الرسالة', { min: 1, max: 800 });
+    const context = body.context && typeof body.context === 'object' && !Array.isArray(body.context) ? body.context : {};
+    const audience = user && user.role === 'company' ? 'company' : 'passenger';
+    return assistant.reply({ message, context, audience });
+  });
+
+  r.post('/api/assistant/handoff', ({ body, ip, user }) => {
+    auth.rateLimit('handoff:' + ip, 10, 60 * 60000);
+    const name = str(body.name, 'الاسم', { min: 2, max: 80 });
+    const p = phone(body.phone, 'رقم الجوال');
+    const message = str(body.message, 'الموضوع', { min: 3, max: 1000 });
+    const transcript = typeof body.transcript === 'string' ? body.transcript.slice(0, 6000) : '';
+    const employee = Object.prototype.hasOwnProperty.call(assistant.EMPLOYEES, body.employee) ? body.employee : 'yahya';
+    const audience = user && user.role === 'company' ? 'company' : 'passenger';
+    const id = assistant.createTicket({ employee, name: user && user.company_name ? `${name} — ${user.company_name}` : name, phone: p, message, transcript, audience });
+    return { id };
   });
 
   // ---------- الدخول للموظفين ----------

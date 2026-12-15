@@ -336,6 +336,85 @@ export function mountPaymentForm(el) {
   }).catch((e) => { el.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; });
 }
 
+// ---------- الدردشة مع الموظفين الإلكترونيين ----------
+const TEAM = [
+  ['somaya', 'سمية', 'الاستقبال والدفع'], ['omar', 'عمر', 'الرحلات'], ['samia', 'سامية', 'احجز لأهلك'],
+  ['yahya', 'يحيى', 'التذاكر والشكاوى'], ['khalid', 'خالد', 'الشركات'],
+];
+export function mountChat(el, { audience = 'passenger', storeKey = 'rh_chat' } = {}) {
+  let state;
+  try { state = JSON.parse(sessionStorage.getItem(storeKey)) || null; } catch { state = null; }
+  if (!state) state = { context: {}, log: [] };
+  const save = () => { try { sessionStorage.setItem(storeKey, JSON.stringify({ ...state, log: state.log.slice(-40) })); } catch { /* */ } };
+  const team = audience === 'company' ? TEAM.filter((t) => t[0] === 'khalid') : TEAM.filter((t) => t[0] !== 'khalid').concat([TEAM[4]]);
+  el.innerHTML = `<div class="chat">
+    <div class="team">${team.map(([k, n, r]) => `<div class="member"><span class="avatar av-${k}">${n[0]}</span><b>${n}</b><span>${r}</span></div>`).join('')}</div>
+    <div class="chat-log" aria-live="polite"></div>
+    <div class="typing" hidden>يكتب…</div>
+    <form class="chat-form" novalidate><input class="input" name="m" maxlength="800" autocomplete="off" placeholder="اكتب سؤالك هنا…" aria-label="رسالتك"><button class="btn" type="submit">إرسال</button></form>
+  </div>`;
+  const log = el.querySelector('.chat-log');
+  const form = el.querySelector('form');
+  const typing = el.querySelector('.typing');
+  const bubble = (m) => {
+    if (m.me) return `<div class="msg me"><div class="bubble">${esc(m.text)}</div></div>`;
+    return `<div class="msg bot"><span class="avatar av-${m.emp}">${esc(m.name[0])}</span><div><div class="who">${esc(m.name)}</div><div class="bubble">${esc(m.text)}</div>
+      ${m.actions && m.actions.length ? `<div class="chat-actions">${m.actions.map((a) => a.href ? `<a href="${esc(a.href)}">${esc(a.label)}</a>` : `<button type="button" data-send="${esc(a.send)}">${esc(a.label)}</button>`).join('')}</div>` : ''}
+      ${m.handoff ? '<div class="chat-actions"><button type="button" data-handoff>تحويل للإدارة</button></div>' : ''}</div></div>`;
+  };
+  const paint = () => { log.innerHTML = state.log.map(bubble).join(''); log.scrollTop = log.scrollHeight; };
+  const send = async (text) => {
+    if (!text.trim()) return;
+    state.log.push({ me: true, text });
+    paint();
+    typing.hidden = false;
+    try {
+      const r = await api('POST', '/api/assistant', { message: text, context: state.context });
+      state.context = r.context;
+      state.employee = r.employee.key;
+      state.log.push({ emp: r.employee.key, name: r.employee.name, text: r.text, actions: r.actions, handoff: r.handoff });
+    } catch (e) {
+      state.log.push({ emp: 'somaya', name: 'سمية', text: e.message });
+    }
+    typing.hidden = true;
+    save();
+    paint();
+  };
+  form.addEventListener('submit', (e) => { e.preventDefault(); const v = form.m.value; form.m.value = ''; send(v); });
+  log.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-send]');
+    if (b) { send(b.dataset.send); return; }
+    if (e.target.closest('[data-handoff]')) handoff();
+  });
+  function handoff() {
+    const transcript = state.log.map((m) => (m.me ? 'العميل: ' : `${m.name}: `) + m.text).join('\n');
+    const lastMine = [...state.log].reverse().find((m) => m.me);
+    const s = sheet(`<h2>تحويل للإدارة</h2><span class="muted small">بتصل رسالتك ومحادثتك للإدارة، ويتواصلوا معاك على جوالك.</span>
+      <label class="field">اسمك<input class="input" name="name" autocomplete="name"></label>
+      <label class="field">رقم جوالك (واتساب)<input class="input ltr" name="phone" type="tel" inputmode="tel"></label>
+      <label class="field">الموضوع<textarea class="input" name="message" maxlength="1000">${esc(lastMine ? lastMine.text : '')}</textarea></label>
+      <div class="alert err" hidden></div>
+      <div class="row"><button class="btn grow" data-ok>إرسال للإدارة</button><button class="btn soft" data-close>رجوع</button></div>`);
+    s.el.querySelector('[data-ok]').addEventListener('click', async (ev) => {
+      const err = s.el.querySelector('.alert'); err.hidden = true;
+      busy(ev.currentTarget, true);
+      try {
+        await api('POST', '/api/assistant/handoff', { name: s.el.querySelector('[name=name]').value, phone: s.el.querySelector('[name=phone]').value, message: s.el.querySelector('[name=message]').value, employee: state.employee || 'yahya', transcript });
+        s.close();
+        state.log.push({ emp: 'yahya', name: 'يحيى', text: 'وصلت رسالتك للإدارة ✓ بيتواصلوا معاك على جوالك في أقرب وقت.' });
+        save(); paint();
+      } catch (ex) { err.textContent = ex.message; err.hidden = false; busy(ev.currentTarget, false); }
+    });
+  }
+  if (!state.log.length) {
+    state.log.push(audience === 'company'
+      ? { emp: 'khalid', name: 'خالد', text: 'أهلاً بيك، أنا خالد من خدمة الشركات في رحلتي 🤝 اسألني عن المحفظة، الاشتراك، التوثيق، الإعلان، أو تأكيد الإيصالات.' }
+      : { emp: 'somaya', name: 'سمية', text: 'أهلاً وسهلاً بيك في رحلتي 🌊 أنا سمية. معاي عمر للرحلات، وسامية لاحجز لأهلك والمرافقين، ويحيى للتذاكر والشكاوى. اسألنا أي حاجة.', actions: [{ label: 'داير أحجز رحلة', send: 'داير أحجز رحلة' }, { label: 'متابعة حجزي', send: 'داير أتابع حجزي' }, { label: 'احجز لأهلي', send: 'داير أحجز لأهلي' }] });
+    save();
+  }
+  paint();
+}
+
 // ---------- زر تنزيل التطبيق ----------
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {

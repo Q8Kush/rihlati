@@ -47,6 +47,7 @@ module.exports = function register(r) {
       companies: d.prepare('SELECT COUNT(*) AS n FROM companies WHERE active = 1').get().n,
       cancelledTripsWithBookings: d.prepare(`SELECT COUNT(DISTINCT t.id) AS n FROM trips t JOIN orders o ON o.trip_id = t.id
         WHERE t.status = 'cancelled' AND o.status IN ('pending_review','confirmed')`).get().n,
+      openSupport: d.prepare("SELECT COUNT(*) AS n FROM support_tickets WHERE status = 'open'").get().n,
       pendingTopups: d.prepare("SELECT COUNT(*) AS n FROM topups WHERE status = 'pending'").get().n,
       companiesWithoutPayment: d.prepare("SELECT COUNT(*) AS n FROM companies WHERE active = 1 AND pay_account = ''").get().n,
     };
@@ -188,6 +189,18 @@ module.exports = function register(r) {
     const from = query.from && isValidDate(query.from) ? query.from : to.slice(0, 8) + '01';
     const ms = (d) => Date.parse(d + 'T00:00:00Z') - config.tzOffsetMinutes * 60000;
     return { from, to, ...commerce.revenue(ms(from), ms(to) + 86400000 - 1) };
+  });
+
+  // ---------- رسائل حوّلها الموظفون الإلكترونيون ----------
+  r.get('/api/admin/support', ADMIN, ({ query }) => ({
+    tickets: db.get().prepare(`SELECT id, employee, name, phone, audience, message, transcript, status, created_at AS at FROM support_tickets
+      WHERE status = ? ORDER BY id DESC LIMIT 100`).all(query.status === 'closed' ? 'closed' : 'open'),
+  }));
+  r.post('/api/admin/support/:id/close', ADMIN, ({ params, user }) => {
+    const res = db.get().prepare("UPDATE support_tickets SET status = 'closed', closed_at = ? WHERE id = ? AND status = 'open'").run(Date.now(), int(params.id, 'الرسالة', { min: 1 }));
+    if (!res.changes) throw notFound('الرسالة غير موجودة');
+    db.audit(user.id, 'support.close', params.id);
+    return { ok: true };
   });
 
   r.post('/api/admin/cities', ADMIN, ({ body, user }) => {

@@ -235,3 +235,25 @@ body[data-theme="inspector"] .drawer nav a[aria-current="page"] { color: var(--s
 .status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .money-in { color: #15803D; font-weight: 700; direction: ltr; display: inline-block; }
 .money-out { color: #B91C1C; font-weight: 700; direction: ltr; display: inline-block; }
+
+/* ---------- الدردشة مع الموظفين الإلكترونيين ---------- */
+.chat { display: flex; flex-direction: column; gap: 10px; background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: 12px; min-height: 60vh; }
+.chat-log { flex: 1; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; max-height: 62vh; padding: 4px; }
+.msg { display: flex; gap: 8px; align-items: flex-end; max-width: 92%; }
+.msg.me { align-self: flex-start; flex-direction: row-reverse; }
+.msg .bubble { padding: 10px 12px; border-radius: 16px; font-size: 14px; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
+.msg.bot .bubble { background: var(--bg); border-bottom-right-radius: 4px; }
+.msg.me .bubble { background: var(--primary); color: var(--on-primary); border-bottom-left-radius: 4px; }
+.msg .who { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+.avatar { width: 34px; height: 34px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 14px; }
+.av-somaya { background: #0369A1; } .av-omar { background: #0B3B66; } .av-samia { background: #BE185D; } .av-yahya { background: #B45309; } .av-khalid { background: #15803D; }
+.chat-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chat-actions a, .chat-actions button { min-height: 38px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--primary); background: var(--surface); color: var(--primary); font-size: 13px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
+.chat-form { display: flex; gap: 8px; }
+.chat-form .input { flex: 1; }
+.team { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+.team .member { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 74px; text-align: center; font-size: 11px; color: var(--muted); }
+.team .member b { color: var(--ink); font-size: 13px; }
+.typing { font-size: 12px; color: var(--muted); padding: 0 6px; }
+.help-fab { position: fixed; left: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 30; min-height: 52px; padding: 0 16px; border-radius: 999px; background: var(--sun); color: #082F49; border: 0; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 22px rgba(8,47,73,.25); text-decoration: none; }
+.help-fab svg { width: 22px; height: 22px; }

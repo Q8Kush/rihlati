@@ -6,7 +6,7 @@ import {
 const app = document.getElementById('app');
 let user;
 let pendingCount = 0;
-const NAV = [['', 'الرئيسية'], ['wallets', 'المحافظ والأرباح'], ['pricing', 'الأسعار وحساب رحلتي'], ['review', 'الإيصالات'], ['orders', 'كل الحجوزات'], ['companies', 'الشركات'], ['settings', 'الإعدادات']];
+const NAV = [['', 'الرئيسية'], ['wallets', 'المحافظ والأرباح'], ['pricing', 'الأسعار وحساب رحلتي'], ['review', 'الإيصالات'], ['orders', 'كل الحجوزات'], ['companies', 'الشركات'], ['support', 'رسائل الدعم'], ['settings', 'الإعدادات']];
 const STATUS = { held: 'في انتظار الدفع', pending_review: 'نراجع الإيصال', confirmed: 'مؤكد', rejected: 'مرفوض', expired: 'انتهت المهلة', cancelled: 'ملغي' };
 
 function shell(active, title, body, actions = '') {
@@ -45,6 +45,7 @@ async function viewHome() {
       <div class="stat"><span>حجوزات أُكّدت اليوم</span><b>${d.confirmedToday}</b></div>
       <div class="stat"><span>ركاب مسافرون اليوم</span><b>${d.ticketsToday}</b></div>
       <div class="stat"><span>رحلات اليوم · شركات</span><b>${d.tripsToday} · ${d.companies}</b></div>
+      <a class="stat ${d.openSupport ? 'alertish' : ''}" href="#/support" style="text-decoration:none;color:inherit"><span>رسائل دعم مفتوحة</span><b>${d.openSupport}</b></a>
       <a class="stat ${d.pendingTopups ? 'alertish' : ''}" href="#/wallets" style="text-decoration:none;color:inherit"><span>طلبات شحن محافظ</span><b>${d.pendingTopups}</b></a>
     </div>
     <div class="card"><h2>روابط الأقسام</h2>
@@ -210,6 +211,28 @@ async function viewPricing() {
   });
 }
 
+// ---------- رسائل الدعم ----------
+const EMP_NAME = { somaya: 'سمية', omar: 'عمر', samia: 'سامية', yahya: 'يحيى', khalid: 'خالد' };
+async function viewSupport(q) {
+  loading('support', 'رسائل الدعم');
+  const status = q.status === 'closed' ? 'closed' : 'open';
+  const { tickets } = await api('GET', `/api/admin/support?status=${status}`);
+  shell('support', 'رسائل حوّلها الموظفون الإلكترونيون', `
+    <nav class="status-tabs"><a href="#/support" ${status === 'open' ? 'aria-current="page"' : ''}>مفتوحة</a><a href="#/support?status=closed" ${status === 'closed' ? 'aria-current="page"' : ''}>مغلقة</a></nav>
+    ${tickets.length ? tickets.map((t) => `<article class="order-card ${status === 'open' ? 'pending' : ''}">
+      <div class="row between wrap"><b>${esc(t.name)}</b><span class="badge">${t.audience === 'company' ? 'شركة' : 'مسافر'} · عبر ${esc(EMP_NAME[t.employee] || t.employee)}</span></div>
+      <div class="facts"><div class="fact"><span>الجوال</span><b dir="ltr" style="text-align:right">${esc(t.phone)}</b></div>
+        <div class="fact"><span>التاريخ</span><b>${esc(dateLabel(new Date(t.at + 2 * 3600000).toISOString().slice(0, 10), false))}</b></div></div>
+      <div class="alert info" style="white-space:pre-line">${esc(t.message)}</div>
+      ${t.transcript ? `<details><summary class="small" style="cursor:pointer">المحادثة كاملة</summary><div class="muted small" style="white-space:pre-line;margin-top:6px">${esc(t.transcript)}</div></details>` : ''}
+      <div class="row wrap"><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${esc(String(t.phone).replace(/\D/g, ''))}">رد على واتساب</a>
+        ${status === 'open' ? `<button class="btn soft sm" data-close-ticket="${t.id}">تم الحل — أغلق</button>` : ''}</div>
+    </article>`).join('') : '<div class="card empty">لا توجد رسائل</div>'}`);
+  $$('[data-close-ticket]', app).forEach((b) => b.addEventListener('click', () => guard(async () => {
+    await api('POST', `/api/admin/support/${b.dataset.closeTicket}/close`); toast('تم الإغلاق'); route();
+  })));
+}
+
 // ---------- الشركات ----------
 async function viewCompanies() {
   loading('companies', 'الشركات');
@@ -318,7 +341,7 @@ function route() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
-  const views = { '': viewHome, wallets: () => viewWallets(q), pricing: viewPricing, review: viewReview, orders: () => viewOrders(q), companies: viewCompanies, settlements: () => viewSettlements(q), settings: viewSettings };
+  const views = { '': viewHome, support: () => viewSupport(q), wallets: () => viewWallets(q), pricing: viewPricing, review: viewReview, orders: () => viewOrders(q), companies: viewCompanies, settlements: () => viewSettlements(q), settings: viewSettings };
   guard(views[path] || viewHome);
 }
 

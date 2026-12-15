@@ -1,7 +1,7 @@
 import {
   LOGO, ICONS, esc, api, toast, money, dateLabel, timeLabel, addDays, sudanToday, sudanNowDT, busy, $, $$,
   renderLogin, currentUser, logout, sheet, confirmSheet, mountPasswordForm,
-  menuButton, orderCardHTML, bindOrderCards, mountPaymentForm, companyName,
+  menuButton, orderCardHTML, bindOrderCards, mountPaymentForm, companyName, mountChat,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -13,7 +13,7 @@ let bookStatus = null;
 
 const NAV = [
   ['orders', 'الحجوزات والإيصالات'], ['', 'الرحلات'], ['new', 'رحلة جديدة'], ['vehicles', 'البصات'], ['prices', 'الأسعار المؤقتة'],
-  ['wallet', 'المحفظة والاشتراك'], ['inspectors', 'المشرفون'], ['account', 'حساب الاستلام وكلمة المرور'],
+  ['wallet', 'المحفظة والاشتراك'], ['inspectors', 'المشرفون'], ['account', 'حساب الاستلام وكلمة المرور'], ['help', 'الدعم — خالد'],
 ];
 
 function shell(active, title, body, actions = '') {
@@ -202,6 +202,12 @@ async function viewWallet() {
   })));
 }
 
+// ---------- الدعم ----------
+function viewHelp() {
+  shell('help', 'الدعم — خالد', '<div data-chat style="max-width:720px"></div>');
+  mountChat($('[data-chat]', app), { audience: 'company', storeKey: 'rh_chat_co' });
+}
+
 // ---------- رحلة جديدة ----------
 async function viewNew() {
   loading('new', 'رحلة جديدة');
@@ -379,7 +385,7 @@ function route() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
-  const views = { '': () => viewTrips(q), orders: () => viewOrders(q), wallet: viewWallet, new: viewNew, vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount };
+  const views = { '': () => viewTrips(q), orders: () => viewOrders(q), wallet: viewWallet, help: viewHelp, new: viewNew, vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount };
   guard(views[path] || views['']);
 }
 
