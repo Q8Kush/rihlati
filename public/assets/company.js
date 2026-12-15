@@ -1,7 +1,7 @@
 import {
   LOGO, ICONS, esc, api, toast, money, dateLabel, timeLabel, addDays, sudanToday, sudanNowDT, busy, $, $$,
   renderLogin, currentUser, logout, sheet, confirmSheet, mountPasswordForm,
-  menuButton, orderCardHTML, bindOrderCards, mountPaymentForm,
+  menuButton, orderCardHTML, bindOrderCards, mountPaymentForm, companyName,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -9,10 +9,11 @@ let user;
 let cities = [];
 let pendingCount = 0;
 let payReady = true;
+let bookStatus = null;
 
 const NAV = [
   ['orders', 'الحجوزات والإيصالات'], ['', 'الرحلات'], ['new', 'رحلة جديدة'], ['vehicles', 'البصات'], ['prices', 'الأسعار المؤقتة'],
-  ['inspectors', 'المشرفون'], ['account', 'حساب الاستلام وكلمة المرور'], ['payments', 'عمولة رحلتي'],
+  ['wallet', 'المحفظة والاشتراك'], ['inspectors', 'المشرفون'], ['account', 'حساب الاستلام وكلمة المرور'],
 ];
 
 function shell(active, title, body, actions = '') {
@@ -20,13 +21,13 @@ function shell(active, title, body, actions = '') {
     <div class="drawer-backdrop" data-drawer-close></div>
     <div class="shell">
     <nav class="side" aria-label="أقسام لوحة الشركة">
-      <span class="brand">${LOGO('#FFFFFF', '#0B3B66', '#F5B700')}<span>${esc(user.company || 'رحلتي')}</span></span>
+      <span class="brand">${LOGO('#FFFFFF', '#0B3B66', '#F5B700')}<span>${companyName(user.company || 'رحلتي', bookStatus && bookStatus.verified)}</span></span>
       ${NAV.map(([k, l]) => `<a href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${l}${k === 'orders' && pendingCount ? `<span class="count">${pendingCount}</span>` : ''}</a>`).join('')}
       <span class="grow"></span>
       <a href="#" data-logout>${ICONS.logout.replace('<svg', '<svg width="20" height="20"')}خروج</a>
     </nav>
     <section class="content"><header><h1>${esc(title)}</h1><div class="row wrap">${actions}</div></header>
-      ${!payReady && active !== 'account' ? '<div class="alert warn">الحجز مقفول على رحلاتك حتى تكتب الحساب الذي يحوّل عليه المسافرون. <a href="#/account">اكتبه الآن</a></div>' : ''}
+      ${bookStatus && !bookStatus.bookable && active !== 'wallet' ? `<div class="alert warn">الحجز مقفول على رحلاتك: ${esc(bookStatus.reasons.join('، '))}. <a href="#/${!payReady ? 'account' : 'wallet'}">عالج الآن</a></div>` : ''}
       ${body}</section>
   </div>`;
   $('[data-logout]', app).addEventListener('click', (e) => { e.preventDefault(); logout(); });
@@ -119,6 +120,86 @@ async function viewOrders(q) {
     location.hash = v ? `#/orders?q=${encodeURIComponent(v)}` : '#/orders';
   });
   bindOrderCards(app, '/api/company', route);
+}
+
+// ---------- المحفظة والاشتراك ----------
+const until = (ms) => new Date(ms + 2 * 3600000).toISOString().slice(0, 10);
+async function viewWallet() {
+  loading('wallet', 'المحفظة والاشتراك');
+  const w = await api('GET', '/api/company/wallet');
+  const st = w.status;
+  bookStatus = st;
+  const byKind = (k) => w.products.filter((p) => p.kind === k);
+  const productCard = (p, best = false) => `<div class="product ${best ? 'best' : ''}">
+      <b>${esc(p.label)}</b><span class="price">${money(p.price)}</span>
+      ${best ? '<span class="badge sun">الأوفر</span>' : ''}
+      <button class="btn sm" data-buy="${p.key}" data-label="${esc(p.label)}" data-price="${p.price}">شراء من الرصيد</button></div>`;
+  shell('wallet', 'المحفظة والاشتراك', `
+    ${!st.bookable ? `<div class="alert warn">الحجز مقفول على رحلاتك: ${esc(st.reasons.join('، '))}</div>` : '<div class="alert ok">الحجز مفتوح على رحلاتك</div>'}
+    <div class="status-grid">
+      <div class="stat"><span>رصيد المحفظة</span><b class="${st.balance < 0 ? 'money-out' : ''}">${money(st.balance)}</b></div>
+      <div class="stat"><span>الاشتراك الشهري</span><b>${st.subscriptionActive ? 'ساري' : 'منتهي'}</b><span>${st.subscriptionRequired ? (st.subscriptionUntil ? 'حتى ' + esc(dateLabel(until(st.subscriptionUntil), false)) : '') : 'غير مطلوب حالياً'}</span></div>
+      <div class="stat"><span>التوثيق</span><b>${st.verified ? companyName('موثّقة', true) : 'غير موثّقة'}</b><span>${st.verified ? 'حتى ' + esc(dateLabel(until(st.verifiedUntil), false)) : ''}</span></div>
+      <div class="stat"><span>الإبراز أعلى القائمة</span><b>${st.featured ? 'مفعّل' : 'غير مفعّل'}</b><span>${st.featured ? 'حتى ' + esc(dateLabel(until(st.featuredUntil), false)) : ''}</span></div>
+    </div>
+
+    <div class="card">
+      <h2>كيف تعمل المحفظة؟</h2>
+      <span class="muted">عند تأكيد كل حجز يُخصم تلقائياً من رصيدك: عمولة رحلتي على التذاكر، و${money(w.familyFee)} عن كل تذكرة «احجز لأهلك» (يدفعها المسافر ضمن المبلغ). والاشتراك والتوثيق والإبراز تشتريها من الرصيد. إذا صار الرصيد بالسالب يتوقف الحجز على رحلاتك حتى تشحن.</span>
+    </div>
+
+    <form class="card" data-topup novalidate>
+      <h2>اشحن المحفظة</h2>
+      ${w.account.account ? `<div class="copy-box" style="background:var(--primary-soft);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div><span class="muted small">حوّل لحساب رحلتي · ${esc(w.account.bank)}</span><b style="display:block;direction:ltr;text-align:right;font-size:16px">${esc(w.account.account)}</b><span class="muted small">${esc(w.account.holder)}</span></div></div>`
+        : '<div class="alert err">حساب رحلتي للشحن غير مضبوط بعد، تواصل مع الإدارة</div>'}
+      <div class="grid2">
+        <label class="field">المبلغ المحوّل (جنيه)<input class="input ltr" name="amount" inputmode="numeric" placeholder="أقل مبلغ ${w.minTopup.toLocaleString('en-US')}" required></label>
+        <label class="field">رقم العملية<input class="input ltr" name="txn" autocomplete="off" autocapitalize="characters" required></label>
+      </div>
+      <label class="field">صورة الإيصال<input class="input" type="file" name="receipt" accept="image/*" required style="padding-top:10px"></label>
+      <div class="alert err" hidden></div>
+      <button class="btn" type="submit">أرسل طلب الشحن</button>
+      <span class="muted small">تراجع الإدارة الطلب، وبعد الموافقة يُضاف المبلغ لرصيدك.</span>
+    </form>
+
+    <h2 class="section-title">الاشتراك الشهري</h2>
+    <div class="grid3">${byKind('subscription').map((p) => productCard(p)).join('')}</div>
+    <h2 class="section-title">التوثيق ${companyName('', true)} <span class="muted small">علامة زرقاء بجانب اسم شركتك تزيد ثقة المسافرين</span></h2>
+    <div class="grid3">${byKind('verification').map((p, i, a) => productCard(p, i === a.length - 1)).join('')}</div>
+    <h2 class="section-title">الإبراز أعلى القائمة <span class="muted small">رحلاتك تظهر أولاً في نتائج البحث بعلامة «مميّزة»</span></h2>
+    <div class="grid3">${byKind('promotion').map((p, i, a) => productCard(p, i === a.length - 1)).join('')}</div>
+
+    ${w.topups.length ? `<h2 class="section-title">طلبات الشحن</h2><div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>رقم العملية</th><th>الحالة</th></tr></thead><tbody>
+      ${w.topups.map((t) => `<tr><td>${esc(dateLabel(until(t.at), false))}</td><td>${money(t.amount)}</td><td dir="ltr">${esc(t.paymentRef)}</td>
+      <td>${t.status === 'pending' ? '<span class="badge sun">قيد المراجعة</span>' : t.status === 'approved' ? '<span class="badge ok">أُضيف</span>' : `<span class="badge err">مرفوض</span> <span class="muted small">${esc(t.rejectReason)}</span>`}</td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+    <h2 class="section-title">حركة المحفظة</h2>
+    ${w.tx.length ? `<div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th>المبلغ</th></tr></thead><tbody>
+      ${w.tx.map((t) => `<tr><td>${esc(dateLabel(until(t.at), false))}</td><td>${esc(t.kindText)}</td><td>${esc(t.note)}</td>
+      <td><span class="${t.amount > 0 ? 'money-in' : 'money-out'}">${t.amount > 0 ? '+' : ''}${Number(t.amount).toLocaleString('en-US')}</span></td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="card empty">لا توجد حركة بعد</div>'}`);
+
+  const f = $('[data-topup]', app);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('.alert.err', f); err.hidden = true;
+    const file = f.receipt.files[0];
+    const amount = Number(String(f.amount.value).replace(/[^\d]/g, ''));
+    if (!file) { err.textContent = 'ارفع صورة الإيصال'; err.hidden = false; return; }
+    const btn = $('button[type=submit]', f); busy(btn, true, 'نرسل الطلب…');
+    try {
+      await api('POST', `/api/company/wallet/topup?amount=${amount}&txn=${encodeURIComponent(f.txn.value.trim())}`, file);
+      toast('وصل طلب الشحن، تراجعه الإدارة');
+      route();
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; busy(btn, false); }
+  });
+  $$('[data-buy]', app).forEach((b) => b.addEventListener('click', () => guard(async () => {
+    if (!(await confirmSheet(`شراء «${b.dataset.label}» بمبلغ ${money(b.dataset.price)} من رصيد المحفظة؟`, 'نعم، اشترِ'))) return;
+    await api('POST', '/api/company/purchase', { product: b.dataset.buy });
+    toast('تم الشراء والتفعيل');
+    route();
+  })));
 }
 
 // ---------- رحلة جديدة ----------
@@ -298,7 +379,7 @@ function route() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
-  const views = { '': () => viewTrips(q), orders: () => viewOrders(q), new: viewNew, vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount };
+  const views = { '': () => viewTrips(q), orders: () => viewOrders(q), wallet: viewWallet, new: viewNew, vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount };
   guard(views[path] || views['']);
 }
 
@@ -309,11 +390,13 @@ function route() {
     renderLogin(app, { role: 'company', title: 'لوحة الشركة', logo: LOGO('#0B3B66', '#FFFFFF', '#F5B700'), onSuccess: () => location.reload() });
     return;
   }
-  const [c, pay, pend] = await Promise.all([api('GET', '/api/cities'), api('GET', '/api/company/payment'), api('GET', '/api/company/orders?status=pending_review')]);
+  const [c, pay, pend, wal] = await Promise.all([api('GET', '/api/cities'), api('GET', '/api/company/payment'),
+    api('GET', '/api/company/orders?status=pending_review'), api('GET', '/api/company/wallet')]);
   cities = c.cities;
   payReady = Boolean(pay.account);
   pendingCount = pend.pending;
-  document.addEventListener('rh-payment-saved', () => { payReady = true; });
+  bookStatus = wal.status;
+  document.addEventListener('rh-payment-saved', async () => { payReady = true; try { bookStatus = (await api('GET', '/api/company/wallet')).status; } catch { /* */ } });
   window.addEventListener('hashchange', route);
   route();
 })();

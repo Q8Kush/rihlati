@@ -4,6 +4,7 @@ const path = require('node:path');
 const db = require('./db');
 const config = require('./config');
 const codes = require('./codes');
+const commerce = require('./commerce');
 const qr = require('./qr');
 const { bad, notFound, conflict, sudanNow, randomRef, ID_LABELS, paymentRef } = require('./util');
 
@@ -50,17 +51,23 @@ function takenSeats(tripId) {
     .all(tripId).map((r) => r.seat_no);
 }
 
-function isBookable(trip) {
-  return Boolean(trip && trip.status === 'scheduled' && trip.company_active === 1 && trip.company_pay_account
-    && trip.depart_at > sudanNow().dateTime);
+// الحجز مفتوح فقط لرحلة قادمة لشركة نشطة: حساب استلام، اشتراك ساري، ومحفظة غير مديونة
+function isBookable(trip, status = null) {
+  if (!trip || trip.status !== 'scheduled' || trip.depart_at <= sudanNow().dateTime) return false;
+  const st = status || commerce.companyStatus(trip.company_id);
+  return Boolean(st && st.bookable);
 }
 
-function publicTrip(trip) {
+function publicTrip(trip, statusCache = null) {
   const taken = takenSeats(trip.id).length;
   const { price, surcharge } = priceFor(trip);
+  let st = statusCache && statusCache.get(trip.company_id);
+  if (!st) { st = commerce.companyStatus(trip.company_id); if (statusCache) statusCache.set(trip.company_id, st); }
   return {
     id: trip.id,
     company: trip.company_name,
+    verified: Boolean(st && st.verified),
+    featured: Boolean(st && st.featured),
     kind: trip.kind,
     vehicle: trip.vehicle_label,
     from: trip.from_city,
@@ -71,7 +78,8 @@ function publicTrip(trip) {
     surcharge: surcharge ? { label: surcharge.label, percent: surcharge.percent } : null,
     seatCount: trip.seat_count,
     seatsLeft: Math.max(0, trip.seat_count - taken),
-    bookable: isBookable(trip),
+    bookable: isBookable(trip, st),
+    familyFee: commerce.familyFeePerTicket(),
   };
 }
 
@@ -80,7 +88,10 @@ function searchTrips(fromId, toId, date) {
   const rows = db.get().prepare(`${TRIP_SELECT}
     WHERE t.from_city_id = ? AND t.to_city_id = ? AND t.depart_date = ? AND t.status = 'scheduled' AND c.active = 1
     ORDER BY t.depart_at`).all(fromId, toId, date);
-  return rows.map(publicTrip);
+  const cache = new Map();
+  // الرحلات المبرزة (إعلان مدفوع) تظهر أولاً، ثم حسب وقت القيام
+  return rows.map((t) => publicTrip(t, cache))
+    .sort((a, b) => (Number(b.featured && b.bookable) - Number(a.featured && a.bookable)) || a.departAt.localeCompare(b.departAt));
 }
 
 function tripWithSeats(id) {
@@ -112,16 +123,19 @@ function createOrder({ tripId, passengers, contactName, contactPhone, forOther }
     if (taken.length) throw conflict(`المقعد ${taken.join('، ')} اتحجز قبل شوية، اختار مقعد تاني`, 'seat_taken');
 
     const { price } = priceFor(trip);
+    // «احجز لأهلك»: رسوم خدمة على كل تذكرة تُضاف للمبلغ، وتذهب لمحفظة رحلتي عند التأكيد
+    const familyFee = forOther ? commerce.familyFeePerTicket() * passengers.length : 0;
+    const total = price * passengers.length + familyFee;
     const ref = randomRef(10);
     const now = Date.now();
     const holdUntil = now + config.holdMinutes * 60000;
-    const o = d.prepare(`INSERT INTO orders (ref, trip_id, contact_name, contact_phone, for_other, total, status, hold_expires_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'held', ?, ?)`)
-      .run(ref, trip.id, contactName, contactPhone, forOther ? 1 : 0, price * passengers.length, holdUntil, now);
+    const o = d.prepare(`INSERT INTO orders (ref, trip_id, contact_name, contact_phone, for_other, total, family_fee, status, hold_expires_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'held', ?, ?)`)
+      .run(ref, trip.id, contactName, contactPhone, forOther ? 1 : 0, total, familyFee, holdUntil, now);
     const ins = d.prepare(`INSERT INTO tickets (order_id, trip_id, seat_no, passenger_name, passenger_phone, id_type, id_number, price, travel_date)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const p of passengers) ins.run(o.lastInsertRowid, trip.id, p.seatNo, p.name, p.phone, p.idType, p.idNumber, price, trip.depart_date);
-    return { ref, holdExpiresAt: holdUntil, total: price * passengers.length, price };
+    return { ref, holdExpiresAt: holdUntil, total, price, familyFee };
   });
 }
 
@@ -175,6 +189,8 @@ function confirmOrder(orderId, adminId, companyId = null) {
       up.run(code, codes.qrToken(t.id, code), t.id);
     }
     d.prepare("UPDATE orders SET status = 'confirmed', reviewed_at = ?, reviewed_by = ? WHERE id = ?").run(Date.now(), adminId, order.id);
+    const co = d.prepare('SELECT c.id, c.commission_pct FROM trips t JOIN companies c ON c.id = t.company_id WHERE t.id = ?').get(order.trip_id);
+    commerce.chargeOrder(d, order, co.id, co.commission_pct, adminId);
     db.audit(adminId, 'order.confirm', order.ref);
     return { ref: order.ref };
   });
@@ -203,6 +219,7 @@ function cancelOrder(orderId, adminId, reason, companyId = null) {
     if (boarded) throw conflict('راكب من هذا الحجز صعد البص فعلاً', 'boarded');
     d.prepare("UPDATE orders SET status = 'cancelled', reject_reason = ? WHERE id = ?").run(reason, order.id);
     d.prepare("UPDATE tickets SET status = 'void' WHERE order_id = ?").run(order.id);
+    commerce.refundOrder(d, order, orderCompany(d, order.id), adminId);
     db.audit(adminId, 'order.cancel', `${order.ref}: ${reason}`);
     return { ref: order.ref };
   });
@@ -249,6 +266,7 @@ function listOrders({ companyId = null, status = '', q = '', tripId = null } = {
       contactName: o.contact_name, contactPhone: o.contact_phone, forOther: Boolean(o.for_other),
       createdAt: o.created_at, holdExpiresAt: o.hold_expires_at, hasReceipt: Boolean(o.receipt_file),
       paymentRef: o.payment_ref || '', rejectReason: o.reject_reason || '', reviewedAt: o.reviewed_at,
+      familyFee: o.family_fee || 0, commission: o.commission || 0,
       company: o.company, from: o.from_city, to: o.to_city, departAt: o.depart_at, station: o.station,
       vehicle: o.vehicle, kind: o.kind, tripCancelled: o.trip_status === 'cancelled',
       seats: tickets.map((t) => t.seat_no).join('، '), names: tickets.map((t) => t.passenger_name).join('، '),
@@ -305,8 +323,10 @@ function orderForPassenger(ref, phone) {
       company: trip.company_name, kind: trip.kind, vehicle: trip.vehicle_label,
       from: trip.from_city, to: trip.to_city, departAt: trip.depart_at, station: trip.station,
       cancelled: trip.status === 'cancelled',
+      verified: Boolean(commerce.companyStatus(trip.company_id)?.verified),
     },
     paymentRef: order.payment_ref || '',
+    familyFee: order.family_fee || 0,
     payment: order.status === 'held' ? paymentInfo(trip.company_id) : null,
     tickets: tickets.map((t) => ({
       seatNo: t.seat_no,

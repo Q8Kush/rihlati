@@ -138,6 +138,50 @@ CREATE TABLE IF NOT EXISTS settlements (
   UNIQUE (company_id, day)
 );
 
+-- محفظة الشركة: كل حركة رصيد (موجب = إضافة، سالب = خصم) بالجنيه السوداني
+CREATE TABLE IF NOT EXISTS wallet_tx (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id),
+  amount INTEGER NOT NULL CHECK (amount <> 0),
+  kind TEXT NOT NULL CHECK (kind IN ('topup','commission','family_fee','subscription','verification','promotion','refund','adjust')),
+  ref_id INTEGER,
+  note TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  created_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS wallet_company ON wallet_tx (company_id, created_at);
+CREATE INDEX IF NOT EXISTS wallet_kind ON wallet_tx (kind, created_at);
+
+-- طلبات شحن المحفظة (تحويل لحساب رحلتي + إيصال ورقم عملية)
+CREATE TABLE IF NOT EXISTS topups (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id),
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  payment_ref TEXT NOT NULL,
+  receipt_file TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  reject_reason TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  created_by INTEGER REFERENCES users(id),
+  reviewed_at INTEGER,
+  reviewed_by INTEGER REFERENCES users(id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS topups_ref_unique ON topups (payment_ref) WHERE status <> 'rejected';
+
+-- رسائل حوّلها الموظفون الإلكترونيون للإدارة
+CREATE TABLE IF NOT EXISTS support_tickets (
+  id INTEGER PRIMARY KEY,
+  employee TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  audience TEXT NOT NULL DEFAULT 'passenger',
+  message TEXT NOT NULL,
+  transcript TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
+  created_at INTEGER NOT NULL,
+  closed_at INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY,
   at INTEGER NOT NULL,
@@ -165,6 +209,15 @@ function migrate(d) {
   }
   const ocols = new Set(d.prepare('PRAGMA table_info(orders)').all().map((c) => c.name));
   if (!ocols.has('payment_ref')) d.exec('ALTER TABLE orders ADD COLUMN payment_ref TEXT');
+  // الاشتراك والتوثيق والإبراز: تواريخ انتهاء (ميلي ثانية)
+  for (const c of ['subscription_until', 'verified_until', 'featured_until']) {
+    if (!ccols.has(c)) d.exec(`ALTER TABLE companies ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+  }
+  // الشركات الموجودة قبل نظام الاشتراك تأخذ شهراً مجانياً من الآن
+  if (!ccols.has('subscription_until')) d.prepare('UPDATE companies SET subscription_until = ?').run(Date.now() + 30 * 86400000);
+  for (const c of ['family_fee', 'commission']) {
+    if (!ocols.has(c)) d.exec(`ALTER TABLE orders ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+  }
 }
 
 function open(file = config.dbFile) {

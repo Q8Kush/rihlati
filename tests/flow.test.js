@@ -56,6 +56,27 @@ test('الشركة: حساب الاستلام مطلوب قبل فتح الحج�
   assert.equal((await company.get('/api/company/payment')).data.account, '1234567');
 });
 
+test('المحفظة: الشركة تشحن بإيصال ورقم عملية والإدارة توافق', async () => {
+  await admin.put('/api/admin/pricing', { account: { bank: 'بنك رحلتي', account: '999888', holder: 'رحلتي', note: '' } });
+  const w0 = await company.get('/api/company/wallet');
+  assert.equal(w0.data.status.balance, 0);
+  assert.equal(w0.data.account.account, '999888');
+  assert.equal(w0.data.status.subscriptionActive, true); // شهر مجاني عند التسجيل
+  const small = await company.post('/api/company/wallet/topup?amount=100&txn=TOP111', PNG, { 'content-type': 'image/png' });
+  assert.equal(small.status, 400);
+  const t = await company.post('/api/company/wallet/topup?amount=1000000&txn=TOP111', PNG, { 'content-type': 'image/png' });
+  assert.equal(t.status, 200, JSON.stringify(t.data));
+  const again = await company.post('/api/company/wallet/topup?amount=1000000&txn=top111', PNG, { 'content-type': 'image/png' });
+  assert.equal(again.status, 409);
+  const list = await admin.get('/api/admin/topups');
+  const req = list.data.topups.find((x) => x.paymentRef === 'TOP111');
+  assert.equal((await admin.get(`/api/admin/topups/${req.id}/receipt`)).status, 200);
+  assert.equal((await company.post(`/api/admin/topups/${req.id}/approve`)).status, 403);
+  assert.equal((await admin.post(`/api/admin/topups/${req.id}/approve`)).status, 200);
+  assert.equal((await admin.post(`/api/admin/topups/${req.id}/approve`)).status, 409);
+  assert.equal((await company.get('/api/company/wallet')).data.status.balance, 1000000);
+});
+
 test('الشركة: بص ورحلات وزيادة مؤقتة ومشرف', async () => {
   const v = await company.post('/api/company/vehicles', { kind: 'bus', label: 'بص 12', seatCount: 49 });
   assert.equal(v.status, 200);
@@ -106,7 +127,9 @@ test('المسافر: حجز مقعدين ثم منع حجز نفس المقعد
     passengers: [{ seatNo: 14, name: 'محمد أحمد', phone: '0912000001', idType: 'national_no', idNumber: '11223344' }, { seatNo: 15, name: 'فاطمة أحمد', phone: '٠٩١٢٠٠٠٠٠٢', idType: 'national_no', idNumber: '11223344' }],
   });
   assert.equal(o.status, 200, JSON.stringify(o.data));
-  assert.equal(o.data.total, 350000);
+  // 2 × 175,000 + رسوم احجز لأهلك 2 × (5 ريال × 2,800) = 378,000
+  assert.equal(o.data.familyFee, 28000);
+  assert.equal(o.data.total, 378000);
   S.ref = o.data.ref;
   const again = await client(app.base).post('/api/orders', {
     tripId: S.tripId, contactName: 'شخص', contactPhone: '0912000009', passengers: [{ seatNo: 15, name: 'شخص آخر', phone: '0912000009', idType: 'national_no', idNumber: '11223344' }],
@@ -220,6 +243,8 @@ test('الإدارة: مراجعة الإيصال وتأكيد الحجز يُص
   }
   assert.notEqual(tickets[0].code, tickets[1].code);
   S.codes = tickets.map((t) => t.code);
+  // خصم العمولة 5% (17,500) ورسوم احجز لأهلك (28,000) من محفظة الشركة
+  assert.equal((await company.get('/api/company/wallet')).data.status.balance, 1000000 - 17500 - 28000);
   // البحث بالرمز في لوحة الإدارة
   const byCode = await admin.get(`/api/admin/orders?q=${S.codes[0]}`);
   assert.equal(byCode.data.orders[0].ref, S.ref);
@@ -337,4 +362,51 @@ test('إلغاء الرحلة: يلغي غير المدفوع ويُخفي ال�
   assert.equal(r.data.trips.length, 0);
   const dash = await admin.get('/api/admin/dashboard');
   assert.equal(dash.data.cancelledTripsWithBookings, 1);
+});
+
+test('الاشتراك والتوثيق والإبراز: الشراء من المحفظة وأثره على البحث', async () => {
+  const before = (await company.get('/api/company/wallet')).data;
+  const verify = before.products.find((p) => p.key === 'verify_3');
+  const r = await company.post('/api/company/purchase', { product: 'verify_3' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.balance, before.status.balance - verify.price);
+  const r2 = await company.post('/api/company/purchase', { product: 'promo_7' });
+  assert.equal(r2.status, 200);
+  assert.equal((await company.post('/api/company/purchase', { product: 'nothing' })).status, 400);
+  const w = (await company.get('/api/company/wallet')).data;
+  assert.equal(w.status.verified, true);
+  assert.equal(w.status.featured, true);
+  assert.ok(w.tx.some((t) => t.kind === 'verification'));
+  // التمديد يضاف بعد نهاية المدة الحالية
+  const until1 = w.status.verifiedUntil;
+  await company.post('/api/company/purchase', { product: 'verify_1' });
+  const until2 = (await company.get('/api/company/wallet')).data.status.verifiedUntil;
+  assert.ok(Math.abs(until2 - until1 - 30 * 86400000) < 5000);
+  // رصيد غير كافٍ
+  await admin.put('/api/admin/pricing', { pricing: { promo_30: 999999999 } });
+  const poor = await company.post('/api/company/purchase', { product: 'promo_30' });
+  assert.equal(poor.status, 409);
+  assert.equal(poor.data.code, 'insufficient_balance');
+  // الأرباح عند الإدارة
+  const rev = (await admin.get('/api/admin/revenue')).data;
+  assert.ok(rev.byKind.commission.total >= 17500);
+  assert.ok(rev.byKind.verification.total > 0);
+  assert.ok(rev.net > 0);
+});
+
+test('الاشتراك المنتهي يقفل الحجز، والتجديد يفتحه', async () => {
+  const c = db.get().prepare("SELECT id FROM companies WHERE name = 'شركة النيل'").get();
+  const tomorrow = addDays(sudanNow().date, 1);
+  const tr = await company.post('/api/company/trips', { vehicleId: S.vehicleId, fromCityId: S.khartoum, toCityId: S.port, departAt: `${addDays(tomorrow, 5)}T06:00`, basePrice: 100000 });
+  const tripId = tr.data.created[0];
+  db.get().prepare('UPDATE companies SET subscription_until = ? WHERE id = ?').run(Date.now() - 1000, c.id);
+  assert.equal((await passenger.get(`/api/trips/${tripId}`)).data.trip.bookable, false);
+  const w = (await company.get('/api/company/wallet')).data;
+  assert.equal(w.status.subscriptionActive, false);
+  assert.ok(w.status.reasons.includes('انتهى الاشتراك الشهري'));
+  assert.equal((await company.post('/api/company/purchase', { product: 'sub_1' })).status, 200);
+  assert.equal((await passenger.get(`/api/trips/${tripId}`)).data.trip.bookable, true);
+  // محفظة بالسالب تقفل الحجز
+  db.tx((d) => d.prepare("INSERT INTO wallet_tx (company_id, amount, kind, note, created_at) VALUES (?, -99999999, 'adjust', 'اختبار', ?)").run(c.id, Date.now()));
+  assert.equal((await passenger.get(`/api/trips/${tripId}`)).data.trip.bookable, false);
 });

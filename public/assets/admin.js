@@ -1,12 +1,12 @@
 import {
   LOGO, ICONS, esc, api, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$,
-  renderLogin, currentUser, logout, sheet, confirmSheet, menuButton, orderCardHTML, bindOrderCards, mountPasswordForm,
+  renderLogin, currentUser, logout, sheet, confirmSheet, menuButton, orderCardHTML, bindOrderCards, mountPasswordForm, companyName, askReason,
 } from './core.js';
 
 const app = document.getElementById('app');
 let user;
 let pendingCount = 0;
-const NAV = [['', 'الرئيسية'], ['review', 'الإيصالات'], ['orders', 'كل الحجوزات'], ['companies', 'الشركات'], ['settlements', 'التسويات'], ['settings', 'الإعدادات']];
+const NAV = [['', 'الرئيسية'], ['wallets', 'المحافظ والأرباح'], ['pricing', 'الأسعار وحساب رحلتي'], ['review', 'الإيصالات'], ['orders', 'كل الحجوزات'], ['companies', 'الشركات'], ['settings', 'الإعدادات']];
 const STATUS = { held: 'في انتظار الدفع', pending_review: 'نراجع الإيصال', confirmed: 'مؤكد', rejected: 'مرفوض', expired: 'انتهت المهلة', cancelled: 'ملغي' };
 
 function shell(active, title, body, actions = '') {
@@ -45,6 +45,7 @@ async function viewHome() {
       <div class="stat"><span>حجوزات أُكّدت اليوم</span><b>${d.confirmedToday}</b></div>
       <div class="stat"><span>ركاب مسافرون اليوم</span><b>${d.ticketsToday}</b></div>
       <div class="stat"><span>رحلات اليوم · شركات</span><b>${d.tripsToday} · ${d.companies}</b></div>
+      <a class="stat ${d.pendingTopups ? 'alertish' : ''}" href="#/wallets" style="text-decoration:none;color:inherit"><span>طلبات شحن محافظ</span><b>${d.pendingTopups}</b></a>
     </div>
     <div class="card"><h2>روابط الأقسام</h2>
       <div class="stack small">
@@ -90,6 +91,123 @@ async function viewOrders(q) {
     location.hash = `#/orders?${p}`;
   });
   bindOrderCards(app, '/api/admin', route);
+}
+
+// ---------- المحافظ والأرباح ----------
+const tsDate = (ms) => new Date(ms + 2 * 3600000).toISOString().slice(0, 10);
+async function viewWallets(q) {
+  loading('wallets', 'المحافظ والأرباح');
+  const [rev, wal, tops] = await Promise.all([
+    api('GET', `/api/admin/revenue${q.from ? `?from=${q.from}&to=${q.to || ''}` : ''}`),
+    api('GET', '/api/admin/wallets'),
+    api('GET', '/api/admin/topups?status=pending'),
+  ]);
+  const kinds = [['commission', 'عمولة التذاكر'], ['family_fee', 'رسوم احجز لأهلك'], ['subscription', 'الاشتراكات'], ['verification', 'التوثيق'], ['promotion', 'الإبراز (الإعلانات)']];
+  shell('wallets', 'المحافظ والأرباح', `
+    <form class="row wrap" data-range>
+      <label class="field" style="flex-direction:row;align-items:center;gap:6px">من<input class="input" type="date" name="from" value="${rev.from}" style="width:auto"></label>
+      <label class="field" style="flex-direction:row;align-items:center;gap:6px">إلى<input class="input" type="date" name="to" value="${rev.to}" style="width:auto"></label>
+      <button class="btn soft" type="submit">عرض</button>
+    </form>
+    <div class="status-grid">
+      <div class="stat alertish"><span>صافي أرباح رحلتي</span><b>${money(rev.net)}</b></div>
+      ${kinds.map(([k, l]) => `<div class="stat"><span>${l}</span><b>${money(rev.byKind[k]?.total || 0)}</b><span>${rev.byKind[k]?.count || 0} عملية</span></div>`).join('')}
+      ${rev.refunds ? `<div class="stat"><span>مُرجع للشركات</span><b class="money-out">${money(rev.refunds)}</b></div>` : ''}
+    </div>
+
+    <h2 class="section-title">طلبات شحن تنتظر المراجعة (${tops.topups.length})</h2>
+    ${tops.topups.length ? tops.topups.map((t) => `<article class="order-card pending" data-topup="${t.id}">
+      <div class="row between wrap"><b>${esc(t.company)}</b><span class="badge sun">قيد المراجعة</span></div>
+      <div class="facts"><div class="fact hl"><span>رقم العملية</span><b>${esc(t.paymentRef)}</b></div>
+        <div class="fact"><span>المبلغ</span><b>${money(t.amount)}</b></div>
+        <div class="fact"><span>التاريخ</span><b>${esc(dateLabel(tsDate(t.at), false))}</b></div></div>
+      <div data-img><button class="btn soft block" data-show>عرض صورة الإيصال</button></div>
+      <div class="row wrap"><button class="btn grow" data-approve>المبلغ وصل — أضفه للرصيد</button><button class="btn danger" data-reject>رفض</button></div>
+    </article>`).join('') : '<div class="card empty">لا توجد طلبات شحن</div>'}
+
+    <h2 class="section-title">محافظ الشركات</h2>
+    <div class="table-wrap"><table><thead><tr><th>الشركة</th><th>الرصيد</th><th>الاشتراك</th><th>التوثيق</th><th>الإبراز</th><th>الحجز</th><th></th></tr></thead><tbody>
+    ${wal.companies.map((c) => `<tr><td>${companyName(c.name, c.verified)}</td>
+      <td><span class="${c.balance < 0 ? 'money-out' : ''}">${money(c.balance)}</span></td>
+      <td>${c.subscriptionActive ? `<span class="badge ok">حتى ${esc(dateLabel(tsDate(c.subscriptionUntil), false))}</span>` : '<span class="badge err">منتهي</span>'}</td>
+      <td>${c.verified ? `حتى ${esc(dateLabel(tsDate(c.verifiedUntil), false))}` : '—'}</td>
+      <td>${c.featured ? `حتى ${esc(dateLabel(tsDate(c.featuredUntil), false))}` : '—'}</td>
+      <td>${c.bookable ? '<span class="badge ok">مفتوح</span>' : `<span class="badge sun" title="${esc(c.reasons.join('، '))}">مقفول</span>`}</td>
+      <td><div class="row"><button class="btn soft sm" data-tx="${c.id}" data-name="${esc(c.name)}">الحركة</button><button class="btn soft sm" data-adjust="${c.id}" data-name="${esc(c.name)}">تعديل الرصيد</button></div></td></tr>`).join('')}
+    </tbody></table></div>`);
+
+  $('[data-range]', app).addEventListener('submit', (e) => { e.preventDefault(); const f = e.currentTarget; location.hash = `#/wallets?from=${f.from.value}&to=${f.to.value}`; });
+  $$('[data-topup]', app).forEach((card) => {
+    const id = card.dataset.topup;
+    $('[data-show]', card).addEventListener('click', async () => {
+      const box = $('[data-img]', card); box.innerHTML = '<div class="spinner"></div>';
+      try { const blob = await api('GET', `/api/admin/topups/${id}/receipt`, undefined, { blob: true }); box.innerHTML = `<img class="receipt-img" alt="صورة إيصال الشحن" src="${URL.createObjectURL(blob)}">`; }
+      catch (e) { box.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
+    });
+    $('[data-approve]', card).addEventListener('click', (e) => guard(async () => {
+      busy(e.currentTarget, true);
+      await api('POST', `/api/admin/topups/${id}/approve`); toast('أُضيف المبلغ لرصيد الشركة'); route();
+    }));
+    $('[data-reject]', card).addEventListener('click', () => askReason('سبب رفض طلب الشحن', ['المبلغ لم يصل', 'الإيصال غير واضح', 'رقم العملية غير صحيح'],
+      async (reason) => { await api('POST', `/api/admin/topups/${id}/reject`, { reason }); toast('تم الرفض'); route(); }));
+  });
+  $$('[data-adjust]', app).forEach((b) => b.addEventListener('click', () => {
+    const s = sheet(`<h2>تعديل رصيد ${esc(b.dataset.name)}</h2>
+      <label class="field">المبلغ (موجب للإضافة، سالب للخصم)<input class="input ltr" name="amount" inputmode="numeric" placeholder="مثال: 500000 أو -20000"></label>
+      <label class="field">السبب<input class="input" name="note" maxlength="200" placeholder="مثال: رصيد ترحيبي"></label>
+      <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>حفظ</button><button class="btn soft" data-close>رجوع</button></div>`);
+    $('[data-ok]', s.el).addEventListener('click', async () => {
+      try { await api('POST', `/api/admin/wallets/${b.dataset.adjust}/adjust`, { amount: Number($('[name=amount]', s.el).value), note: $('[name=note]', s.el).value }); s.close(); toast('تم التعديل'); route(); }
+      catch (ex) { const e = $('.alert', s.el); e.textContent = ex.message; e.hidden = false; }
+    });
+  }));
+  $$('[data-tx]', app).forEach((b) => b.addEventListener('click', () => guard(async () => {
+    const { tx } = await api('GET', `/api/admin/wallets/${b.dataset.tx}/tx`);
+    sheet(`<div class="row between"><h2>حركة محفظة ${esc(b.dataset.name)}</h2><button class="icon-btn light" data-close aria-label="إغلاق">${ICONS.close}</button></div>
+      ${tx.length ? `<div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th>المبلغ</th></tr></thead><tbody>
+      ${tx.map((t) => `<tr><td>${esc(dateLabel(tsDate(t.at), false))}</td><td>${esc(t.kindText)}</td><td>${esc(t.note)}</td><td><span class="${t.amount > 0 ? 'money-in' : 'money-out'}">${t.amount > 0 ? '+' : ''}${Number(t.amount).toLocaleString('en-US')}</span></td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty">لا توجد حركة</div>'}`);
+  })));
+}
+
+// ---------- الأسعار وحساب رحلتي ----------
+async function viewPricing() {
+  loading('pricing', 'الأسعار وحساب رحلتي');
+  const { pricing: p, account: a, familyFee } = await api('GET', '/api/admin/pricing');
+  const num = (k, label, hint = '') => `<label class="field">${label}<input class="input ltr" name="${k}" inputmode="decimal" value="${p[k]}">${hint ? `<span class="muted small">${hint}</span>` : ''}</label>`;
+  shell('pricing', 'الأسعار وحساب رحلتي', `
+    <form class="stack" data-pricing novalidate style="max-width:760px">
+      <div class="card"><h2>حساب رحلتي (تحوّل عليه الشركات لشحن المحافظ)</h2>
+        <div class="grid2"><label class="field">اسم البنك<input class="input" name="bank" value="${esc(a.bank)}"></label>
+        <label class="field">رقم الحساب<input class="input ltr" name="account" value="${esc(a.account)}"></label></div>
+        <label class="field">اسم صاحب الحساب<input class="input" name="holder" value="${esc(a.holder)}"></label>
+        <label class="field">ملاحظة للشركات (اختياري)<input class="input" name="note" value="${esc(a.note)}" maxlength="200"></label></div>
+      <div class="card"><h2>«احجز لأهلك» وسعر الريال</h2>
+        <div class="grid2">${num('family_fee_sar', 'الرسوم لكل تذكرة (ريال)')}${num('sar_rate', 'سعر الريال بالجنيه', 'حدّثه كلما تغير سعر الصرف')}</div>
+        <span class="muted small">الرسوم الحالية لكل تذكرة: <b>${money(familyFee)}</b>. العمولة على التذاكر تُضبط لكل شركة من صفحة الشركات (الافتراضي 5%).</span></div>
+      <div class="card"><h2>الاشتراك الشهري للشركات</h2>
+        <label class="switch"><span><b class="small" style="display:block">الاشتراك إلزامي لفتح الحجز</b><span class="muted small">إذا أوقفته يبقى الحجز مفتوحاً لكل الشركات بدون اشتراك</span></span><input type="checkbox" name="sub_required" ${p.sub_required ? 'checked' : ''}></label>
+        <div class="grid2">${num('sub_month', 'سعر الشهر (جنيه)')}${num('sub_trial_days', 'أيام مجانية للشركة الجديدة')}</div></div>
+      <div class="card"><h2>التوثيق (العلامة الزرقاء) ${ICONS.verified}</h2>
+        <div class="grid3">${num('verify_1', 'شهر (جنيه)')}${num('verify_3', '3 أشهر (جنيه)')}${num('verify_6', '6 أشهر (جنيه)')}</div></div>
+      <div class="card"><h2>الإبراز أعلى القائمة (إعلان)</h2>
+        <div class="grid2">${num('promo_7', 'أسبوع (جنيه)')}${num('promo_30', 'شهر (جنيه)')}</div></div>
+      <div class="card"><h2>المحفظة</h2><div class="grid2">${num('min_topup', 'أقل مبلغ للشحن (جنيه)')}</div></div>
+      <div class="alert err" hidden></div>
+      <button class="btn big" type="submit">حفظ الأسعار</button>
+    </form>`);
+  const f = $('[data-pricing]', app);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('.alert.err', f); err.hidden = true;
+    const keys = ['family_fee_sar', 'sar_rate', 'sub_month', 'sub_trial_days', 'verify_1', 'verify_3', 'verify_6', 'promo_7', 'promo_30', 'min_topup'];
+    const pricing = Object.fromEntries(keys.map((k) => [k, Number(String(f[k].value).replace(/[^\d.]/g, ''))]));
+    pricing.sub_required = f.sub_required.checked ? 1 : 0;
+    const body = { pricing };
+    if (f.account.value.trim()) body.account = { bank: f.bank.value, account: f.account.value, holder: f.holder.value, note: f.note.value };
+    try { await api('PUT', '/api/admin/pricing', body); toast('تم حفظ الأسعار'); route(); }
+    catch (ex) { err.textContent = ex.message; err.hidden = false; }
+  });
 }
 
 // ---------- الشركات ----------
@@ -200,7 +318,7 @@ function route() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
-  const views = { '': viewHome, review: viewReview, orders: () => viewOrders(q), companies: viewCompanies, settlements: () => viewSettlements(q), settings: viewSettings };
+  const views = { '': viewHome, wallets: () => viewWallets(q), pricing: viewPricing, review: viewReview, orders: () => viewOrders(q), companies: viewCompanies, settlements: () => viewSettlements(q), settings: viewSettings };
   guard(views[path] || viewHome);
 }
 

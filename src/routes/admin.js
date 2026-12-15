@@ -2,6 +2,7 @@
 const db = require('../db');
 const auth = require('../auth');
 const booking = require('../booking');
+const commerce = require('../commerce');
 const config = require('../config');
 const { bad, notFound, conflict, str, int, phone, isValidDate, sudanNow } = require('../util');
 
@@ -46,6 +47,7 @@ module.exports = function register(r) {
       companies: d.prepare('SELECT COUNT(*) AS n FROM companies WHERE active = 1').get().n,
       cancelledTripsWithBookings: d.prepare(`SELECT COUNT(DISTINCT t.id) AS n FROM trips t JOIN orders o ON o.trip_id = t.id
         WHERE t.status = 'cancelled' AND o.status IN ('pending_review','confirmed')`).get().n,
+      pendingTopups: d.prepare("SELECT COUNT(*) AS n FROM topups WHERE status = 'pending'").get().n,
       companiesWithoutPayment: d.prepare("SELECT COUNT(*) AS n FROM companies WHERE active = 1 AND pay_account = ''").get().n,
     };
   });
@@ -80,7 +82,9 @@ module.exports = function register(r) {
     return db.tx((d) => {
       if (d.prepare('SELECT 1 FROM companies WHERE name = ?').get(name)) throw conflict('توجد شركة بنفس الاسم');
       if (d.prepare('SELECT 1 FROM users WHERE phone = ?').get(ownerPhone)) throw conflict('رقم المسؤول مسجل لحساب آخر');
-      const c = d.prepare('INSERT INTO companies (name, phone, commission_pct, created_at) VALUES (?, ?, ?, ?)').run(name, companyPhone, pct, Date.now());
+      const trialDays = commerce.pricing().sub_trial_days;
+      const c = d.prepare('INSERT INTO companies (name, phone, commission_pct, subscription_until, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(name, companyPhone, pct, Date.now() + trialDays * 86400000, Date.now());
       d.prepare("INSERT INTO users (role, name, phone, password_hash, company_id, created_at) VALUES ('company', ?, ?, ?, ?, ?)")
         .run(ownerName, ownerPhone, hash, c.lastInsertRowid, Date.now());
       db.audit(user.id, 'company.create', name);
@@ -128,6 +132,64 @@ module.exports = function register(r) {
   });
 
   // ---------- الإعدادات ----------
+  // ---------- الأسعار وحساب رحلتي ----------
+  r.get('/api/admin/pricing', ADMIN, () => ({ pricing: commerce.pricing(), defaults: commerce.DEFAULTS, account: commerce.rihlatiAccount(), familyFee: commerce.familyFeePerTicket() }));
+  r.put('/api/admin/pricing', ADMIN, ({ body, user }) => {
+    const pricing = commerce.setPricing(body.pricing || {});
+    if (body.account) {
+      const a = body.account;
+      db.setSetting('pay_bank', str(a.bank, 'اسم البنك', { min: 2, max: 60 }));
+      db.setSetting('pay_account', str(a.account, 'رقم الحساب', { min: 3, max: 40 }));
+      db.setSetting('pay_holder', str(a.holder, 'اسم صاحب الحساب', { min: 2, max: 80 }));
+      db.setSetting('pay_note', typeof a.note === 'string' ? a.note.trim().slice(0, 200) : '');
+    }
+    db.audit(user.id, 'pricing.update', body.pricing || {});
+    return { pricing, account: commerce.rihlatiAccount(), familyFee: commerce.familyFeePerTicket() };
+  });
+
+  // ---------- محافظ الشركات ----------
+  r.get('/api/admin/wallets', ADMIN, () => ({
+    companies: db.get().prepare('SELECT id, name, commission_pct FROM companies ORDER BY name').all()
+      .map((c) => ({ id: c.id, name: c.name, commissionPct: c.commission_pct, ...commerce.companyStatus(c.id) })),
+    pendingTopups: db.get().prepare("SELECT COUNT(*) AS n FROM topups WHERE status = 'pending'").get().n,
+  }));
+
+  r.get('/api/admin/wallets/:id/tx', ADMIN, ({ params }) => ({
+    tx: db.get().prepare('SELECT id, amount, kind, note, created_at AS at FROM wallet_tx WHERE company_id = ? ORDER BY id DESC LIMIT 100')
+      .all(int(params.id, 'الشركة', { min: 1 })).map((t) => ({ ...t, kindText: commerce.KIND_AR[t.kind] })),
+  }));
+
+  r.post('/api/admin/wallets/:id/adjust', ADMIN, ({ params, body, user }) => {
+    const id = int(params.id, 'الشركة', { min: 1 });
+    if (!db.get().prepare('SELECT 1 FROM companies WHERE id = ?').get(id)) throw notFound('الشركة غير موجودة');
+    const amount = int(body.amount, 'المبلغ', { min: -1e10, max: 1e10 });
+    if (amount === 0) throw bad('المبلغ لا يمكن أن يكون صفراً');
+    const note = str(body.note, 'السبب', { min: 3, max: 200 });
+    db.tx((d) => commerce.addTx(d, id, amount, 'adjust', { note, by: user.id }));
+    db.audit(user.id, 'wallet.adjust', { id, amount, note });
+    return { balance: commerce.balance(id) };
+  });
+
+  r.get('/api/admin/topups', ADMIN, ({ query }) => {
+    const status = ['pending', 'approved', 'rejected'].includes(query.status) ? query.status : 'pending';
+    return {
+      topups: db.get().prepare(`SELECT t.id, t.amount, t.payment_ref AS paymentRef, t.status, t.reject_reason AS rejectReason, t.created_at AS at,
+        c.name AS company, c.id AS companyId FROM topups t JOIN companies c ON c.id = t.company_id WHERE t.status = ? ORDER BY t.id ${status === 'pending' ? 'ASC' : 'DESC'} LIMIT 100`).all(status),
+    };
+  });
+  r.get('/api/admin/topups/:id/receipt', ADMIN, ({ params }) => commerce.topupReceipt(int(params.id, 'الطلب', { min: 1 })));
+  r.post('/api/admin/topups/:id/approve', ADMIN, ({ params, user }) => commerce.reviewTopup(int(params.id, 'الطلب', { min: 1 }), user.id, true));
+  r.post('/api/admin/topups/:id/reject', ADMIN, ({ params, body, user }) =>
+    commerce.reviewTopup(int(params.id, 'الطلب', { min: 1 }), user.id, false, str(body.reason, 'سبب الرفض', { min: 3, max: 200 })));
+
+  // ---------- أرباح رحلتي ----------
+  r.get('/api/admin/revenue', ADMIN, ({ query }) => {
+    const to = query.to && isValidDate(query.to) ? query.to : sudanNow().date;
+    const from = query.from && isValidDate(query.from) ? query.from : to.slice(0, 8) + '01';
+    const ms = (d) => Date.parse(d + 'T00:00:00Z') - config.tzOffsetMinutes * 60000;
+    return { from, to, ...commerce.revenue(ms(from), ms(to) + 86400000 - 1) };
+  });
+
   r.post('/api/admin/cities', ADMIN, ({ body, user }) => {
     const name = str(body.name, 'اسم المدينة', { min: 2, max: 40 });
     if (db.get().prepare('SELECT 1 FROM cities WHERE name = ?').get(name)) throw conflict('المدينة موجودة');

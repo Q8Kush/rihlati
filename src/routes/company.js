@@ -2,6 +2,7 @@
 const db = require('../db');
 const auth = require('../auth');
 const booking = require('../booking');
+const commerce = require('../commerce');
 const { ID_LABELS, bad, notFound, conflict, str, int, phone, isValidDate, isValidDateTime, sudanNow, addDays } = require('../util');
 
 const CO = { role: 'company' };
@@ -215,6 +216,33 @@ module.exports = function register(r) {
     booking.rejectOrder(int(params.id, 'الحجز', { min: 1 }), user.id, str(body.reason, 'سبب الرفض', { min: 3, max: 200 }), user.company_id));
   r.post('/api/company/orders/:id/cancel', CO, ({ user, params, body }) =>
     booking.cancelOrder(int(params.id, 'الحجز', { min: 1 }), user.id, str(body.reason, 'سبب الإلغاء', { min: 3, max: 200 }), user.company_id));
+
+  // ---------- المحفظة والاشتراكات ----------
+  r.get('/api/company/wallet', CO, ({ user }) => {
+    const p = commerce.pricing();
+    return {
+      status: commerce.companyStatus(user.company_id),
+      products: Object.entries(commerce.PRODUCTS).map(([key, v]) => ({ key, kind: v.kind, label: v.label, days: v.days, price: p[v.priceKey] })),
+      familyFee: commerce.familyFeePerTicket(p),
+      familyFeeSar: p.family_fee_sar,
+      minTopup: p.min_topup,
+      account: commerce.rihlatiAccount(),
+      tx: db.get().prepare('SELECT id, amount, kind, note, created_at AS at FROM wallet_tx WHERE company_id = ? ORDER BY id DESC LIMIT 60')
+        .all(user.company_id).map((t) => ({ ...t, kindText: commerce.KIND_AR[t.kind] })),
+      topups: db.get().prepare('SELECT id, amount, payment_ref AS paymentRef, status, reject_reason AS rejectReason, created_at AS at FROM topups WHERE company_id = ? ORDER BY id DESC LIMIT 20')
+        .all(user.company_id),
+    };
+  });
+
+  r.post('/api/company/wallet/topup', { role: 'company', raw: true }, ({ user, body, req, query }) => {
+    auth.rateLimit('topup:' + user.id, 20, 60 * 60000);
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim();
+    return commerce.requestTopup(user.company_id, user.id, { amount: Number(query.amount), txn: query.txn, buf: body, type });
+  });
+
+  r.get('/api/company/topups/:id/receipt', CO, ({ user, params }) => commerce.topupReceipt(int(params.id, 'الطلب', { min: 1 }), user.company_id));
+
+  r.post('/api/company/purchase', CO, ({ user, body }) => commerce.purchase(user.company_id, String(body.product || ''), user.id));
 
   r.get('/api/company/settlements', CO, ({ user }) => ({
     settlements: db.get().prepare('SELECT day, gross, commission, net, paid_at AS paidAt, note FROM settlements WHERE company_id = ? ORDER BY day DESC LIMIT 60')

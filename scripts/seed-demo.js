@@ -11,6 +11,9 @@ const booking = require('../src/booking');
 const { sudanNow, addDays } = require('../src/util');
 
 db.open();
+db.setSetting('pay_bank', 'بنك الخرطوم (بنكك)');
+db.setSetting('pay_account', '[حساب رحلتي]');
+db.setSetting('pay_holder', 'رحلتي');
 const d = db.get();
 const now = Date.now();
 const today = sudanNow().date;
@@ -33,8 +36,9 @@ const companies = [
 const routes = [['الخرطوم', 'بورتسودان', '06:00', 175000], ['الخرطوم', 'عطبرة', '07:30', 90000], ['الخرطوم', 'ود مدني', '09:00', 40000], ['عطبرة', 'بورتسودان', '14:00', 110000]];
 
 companies.forEach((c, ci) => {
-  const cid = d.prepare(`INSERT INTO companies (name, phone, commission_pct, pay_bank, pay_account, pay_holder, pay_note, created_at)
-    VALUES (?, ?, 5, 'بنك الخرطوم (بنكك)', ?, ?, 'اكتب رقم الحجز في خانة التعليق', ?)`).run(c.name, c.owner[1], `[حساب ${c.name}]`, c.name, now).lastInsertRowid;
+  const cid = d.prepare(`INSERT INTO companies (name, phone, commission_pct, pay_bank, pay_account, pay_holder, pay_note, subscription_until, created_at)
+    VALUES (?, ?, 5, 'بنك الخرطوم (بنكك)', ?, ?, 'اكتب رقم الحجز في خانة التعليق', ?, ?)`).run(c.name, c.owner[1], `[حساب ${c.name}]`, c.name, now + 30 * 86400000, now).lastInsertRowid;
+  d.prepare("INSERT INTO wallet_tx (company_id, amount, kind, note, created_at) VALUES (?, 500000, 'adjust', 'رصيد تجريبي', ?)").run(cid, now);
   d.prepare("INSERT INTO users (role, name, phone, password_hash, company_id, created_at) VALUES ('company', ?, ?, ?, ?, ?)")
     .run(c.owner[0], c.owner[1], auth.hashPassword('company-demo-123'), cid, now);
   d.prepare("INSERT INTO users (role, name, phone, password_hash, company_id, created_at) VALUES ('inspector', ?, ?, ?, ?, ?)")

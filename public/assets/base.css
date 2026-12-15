@@ -222,3 +222,16 @@ body[data-theme="inspector"] .drawer nav a[aria-current="page"] { color: var(--s
 .status-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .status-tabs a { flex: none; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--nile-line); background: var(--surface); color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
 .status-tabs a[aria-current="page"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+/* ---------- علامة التوثيق والإبراز ---------- */
+.cname { display: inline-flex; align-items: center; gap: 4px; }
+.vbadge { width: 18px; height: 18px; flex: none; filter: drop-shadow(0 1px 1px rgba(3,105,161,.3)); }
+.featured-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: linear-gradient(90deg, #FFF3C4, #FFE38A); color: #6B4E00; }
+.featured-tag svg { width: 12px; height: 12px; }
+.trip-card.is-featured { border-color: #F5B700; box-shadow: 0 10px 28px rgba(245,183,0,.22); }
+.product { border: 1.5px solid var(--nile-line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); }
+.product.best { border-color: var(--sun); }
+.product .price { font-size: 18px; }
+.status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.money-in { color: #15803D; font-weight: 700; direction: ltr; display: inline-block; }
+.money-out { color: #B91C1C; font-weight: 700; direction: ltr; display: inline-block; }

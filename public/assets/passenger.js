@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
+  LOGO, ICONS, esc, api, vehicleName, companyName, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -120,7 +120,7 @@ function viewSearch() {
           </div>
         </div>
         <label class="switch">
-          <span><b class="small" style="display:block">أحجز لشخص آخر</b><span class="muted small">مثلاً لأهلك وأنت في الغربة، والتذكرة تصل واتسابهم</span></span>
+          <span><b class="small" style="display:block">احجز لأهلك</b><span class="muted small">«احجز لأهلك»: وأنت في الغربة، والتذكرة تصل واتسابهم. تُضاف رسوم خدمة بسيطة على كل تذكرة</span></span>
           <input type="checkbox" name="other">
         </label>
         <div class="alert err" hidden></div>
@@ -201,7 +201,7 @@ async function viewTrips(q) {
         : t.seatsLeft < n ? `<span class="badge gray">باقي ${t.seatsLeft} فقط</span>`
           : t.price === minPrice ? '<span class="badge sun">الأرخص</span>' : '';
     const inner = `
-      <div class="row between"><b>${esc(t.company)}</b>${tag}</div>
+      <div class="row between"><b>${companyName(t.company, t.verified)}</b><span class="row" style="gap:6px">${t.featured && ok ? `<span class="featured-tag">${ICONS.star}مميّزة</span>` : ''}${tag}</span></div>
       <div class="trip-line">
         <div class="stack" style="gap:0"><span class="time">${esc(timeLabel(t.departAt))}</span><span class="muted small">${esc(t.station || 'محطة القيام')}</span></div>
         <div class="path"><i></i><span></span><i class="end"></i></div>
@@ -212,7 +212,7 @@ async function viewTrips(q) {
         <span class="price">${money(t.price)}</span>
       </div>
       ${t.surcharge ? `<span class="muted small">يشمل ${esc(t.surcharge.label)} (${t.surcharge.percent > 0 ? '+' : ''}${t.surcharge.percent}%)</span>` : ''}`;
-    return ok ? `<a class="trip-card" href="#/seats/${t.id}?n=${n}&other=${q.other || 0}">${inner}</a>`
+    return ok ? `<a class="trip-card ${t.featured ? 'is-featured' : ''}" href="#/seats/${t.id}?n=${n}&other=${q.other || 0}">${inner}</a>`
       : `<div class="trip-card full" aria-disabled="true">${inner}</div>`;
   }).join('');
 }
@@ -310,7 +310,9 @@ function viewBook() {
             </div>
           </div>`).join('')}
         <div class="alert err" hidden></div>
-        <div class="card flat"><div class="row between"><span>${d.seats.length} × ${money(t.price)}</span><b class="price">${money(t.price * d.seats.length)}</b></div>
+        <div class="card flat"><div class="row between"><span>${d.seats.length} × ${money(t.price)}</span><b>${money(t.price * d.seats.length)}</b></div>
+          ${d.other ? `<div class="row between"><span>رسوم خدمة «احجز لأهلك» (${d.seats.length} × ${money(t.familyFee)})</span><b>${money(t.familyFee * d.seats.length)}</b></div>` : ''}
+          <div class="row between"><span>المجموع</span><b class="price">${money(t.price * d.seats.length + (d.other ? t.familyFee * d.seats.length : 0))}</b></div>
           <button class="btn block big" type="submit">احجز وادفع</button>
           <span class="muted small">بعد الضغط يُحجز لك المقعد مؤقتاً حتى ترسل إيصال التحويل</span>
         </div>
@@ -407,9 +409,10 @@ async function viewOrder(ref, phone) {
 }
 
 function summaryRows(order) {
-  return `<div class="row between"><span class="muted">الشركة</span><b>${esc(order.trip.company)}</b></div>
+  return `<div class="row between"><span class="muted">الشركة</span><b>${companyName(order.trip.company, order.trip.verified)}</b></div>
     <div class="row between"><span class="muted">القيام</span><b>${esc(timeLabel(order.trip.departAt))} · ${esc(order.trip.station || '')}</b></div>
     ${order.tickets.map((k) => `<div class="row between"><span class="muted">مقعد ${k.seatNo}</span><span style="text-align:left"><b>${esc(k.name)}</b>${k.idText ? `<br><span class="muted small">${esc(k.idText)}</span>` : ''}</span></div>`).join('')}
+    ${order.familyFee ? `<div class="row between"><span class="muted">رسوم «احجز لأهلك»</span><b>${money(order.familyFee)}</b></div>` : ''}
     <div class="row between"><span class="muted">المجموع</span><b class="price">${money(order.total)}</b></div>
     <div class="row between"><span class="muted">رقم الحجز</span><b dir="ltr">${esc(order.ref)}</b></div>
     ${order.paymentRef ? `<div class="row between"><span class="muted">رقم العملية</span><b dir="ltr">${esc(order.paymentRef)}</b></div>` : ''}`;
@@ -526,7 +529,7 @@ function renderTickets(order, phone) {
             <div><span>القيام</span><b>${esc(timeLabel(t.departAt))}</b></div>
             <div><span>المقعد</span><b style="color:var(--nile);font-size:16px">${k.seatNo}</b></div>
           </div>
-          <span class="muted small">${esc(t.company)} · ${esc(vehicleName(t.kind, t.vehicle))}${t.station ? ' · ' + esc(t.station) : ''} · ${esc(k.name)}${k.idText ? ' · ' + esc(k.idText) : ''}</span>
+          <span class="muted small">${companyName(t.company, t.verified)} · ${esc(vehicleName(t.kind, t.vehicle))}${t.station ? ' · ' + esc(t.station) : ''} · ${esc(k.name)}${k.idText ? ' · ' + esc(k.idText) : ''}</span>
           <div class="cut"></div>
           <div class="qr">${k.qrSvg || ''}</div>
           <div class="kcode"><small>رمز الكمساري</small><b>${esc(k.code)}</b></div>
