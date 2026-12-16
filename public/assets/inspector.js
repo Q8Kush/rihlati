@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, dateLabel, timeLabel, clockLabel, $, $$, renderLogin, logout, sheet, registerSW,
+  LOGO, ICONS, esc, api, vehicleName, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, dateLabel, timeLabel, clockLabel, sudanNowDT, $, $$, renderLogin, logout, sheet, registerSW,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -62,13 +62,77 @@ function paintNet() {
     <span>${pending ? `${pending} صعود في انتظار الإرسال` : 'كل شيء متزامن ✓'}</span>`;
 }
 
+// ---------- التنبيهات: ركاب دافعين ما صعدوا بعد تحرك البص ----------
+let serverAlerts = { company: [], departed: [] };
+const notified = new Set(ls.get('rh_ins_notified', []));
+
+// حساب محلي من قائمة الركاب المحفوظة — يشتغل حتى بدون إنترنت
+function localMissing() {
+  const now = sudanNowDT();
+  const out = [];
+  for (const t of ls.get('rh_ins_trips', [])) {
+    if (t.departAt > now) continue;
+    const m = ls.get(mKey(t.id), null);
+    if (!m || m.trip.status === 'cancelled') continue;
+    const seats = m.tickets.filter((k) => !k.boardedAt).map((k) => k.seat).sort((a, b) => a - b);
+    if (seats.length) out.push({ tripId: t.id, from: t.from, to: t.to, departAt: t.departAt, seats });
+  }
+  return out;
+}
+
+function currentAlerts() {
+  // المحلي أدق للمقاعد (يشمل الصعود اللي لسه ما اترسل)، والخادم يغطي الرحلات اللي ما حمّلتها
+  const local = localMissing();
+  const ids = new Set(local.map((a) => a.tripId));
+  const departed = local.concat(serverAlerts.departed.filter((a) => !ids.has(a.tripId)).map((a) => {
+    const m = ls.get(mKey(a.tripId), null);
+    if (!m) return a;
+    const seats = a.seats.filter((n) => !m.tickets.some((k) => k.seat === n && k.boardedAt));
+    return { ...a, seats };
+  })).filter((a) => a.seats.length);
+  return { departed, company: serverAlerts.company };
+}
+
+function paintAlerts() {
+  const box = $('[data-alerts]');
+  if (!box) return;
+  const { departed: all, company } = currentAlerts();
+  const departed = all.filter((a) => !company.some((c) => c.tripId === a.tripId)); // تنبيه الإدارة يغني عن التلقائي لنفس الرحلة
+  box.innerHTML = company.map((a) => `<div class="alert-bar" role="alert"><span aria-hidden="true">📣</span>
+      <span class="grow"><b>تنبيه من الإدارة${a.byName ? ` (${esc(a.byName)})` : ''}:</b> رحلة ${esc(a.fromCity)} ← ${esc(a.toCity)} — المقاعد <b>${a.seats.join('، ')}</b> ما صعدوا.${a.message ? `<br>${esc(a.message)}` : ''}</span>
+      <a class="btn sm" href="#/trip/${a.tripId}">افتح الرحلة</a><button class="btn soft sm" data-ack="${a.id}">استلمت ✓</button></div>`).join('')
+    + departed.map((a) => `<div class="alert-bar" role="alert"><span aria-hidden="true">⚠️</span>
+      <span class="grow">رحلة <b>${esc(a.from)} ← ${esc(a.to)}</b> (${esc(timeLabel(a.departAt))}) اتحركت، و${a.seats.length === 1 ? 'المقعد' : 'المقاعد'} <b>${a.seats.join('، ')}</b> ${a.seats.length === 1 ? 'راكبه دافع وما صعد' : 'ركابها دافعين وما صعدوا'}. اتأكد منهم واتصل بالإدارة.</span>
+      ${location.hash === `#/trip/${a.tripId}` ? '' : `<a class="btn sm" href="#/trip/${a.tripId}">افتح الرحلة</a>`}</div>`).join('');
+  $$('[data-ack]', box).forEach((b) => b.addEventListener('click', async () => {
+    try { await api('POST', `/api/inspector/alerts/${b.dataset.ack}/ack`); serverAlerts.company = serverAlerts.company.filter((x) => x.id !== Number(b.dataset.ack)); paintAlerts(); toast('تم — الإدارة عرفت إنك استلمت'); } catch (e) { toast(e.message, 'err'); }
+  }));
+  // صوت/اهتزاز/إشعار مرة واحدة لكل تنبيه جديد
+  const fresh = [...company.map((a) => ['c' + a.id, `تنبيه من الإدارة: المقاعد ${a.seats.join('، ')} ما صعدوا`]),
+    ...departed.map((a) => [`d${a.tripId}:${a.seats.join(',')}`, `رحلة ${a.from} ← ${a.to} اتحركت والمقاعد ${a.seats.join('، ')} ما صعدوا`])].filter(([k]) => !notified.has(k));
+  if (fresh.length) {
+    fresh.forEach(([k]) => notified.add(k));
+    ls.set('rh_ins_notified', [...notified].slice(-200));
+    try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch { /* */ }
+    try { if ('Notification' in window && Notification.permission === 'granted') new Notification('رحلتي — ركاب ما صعدوا', { body: fresh[0][1], tag: fresh[0][0], icon: '/icons/icon-192.png' }); } catch { /* */ }
+    toast('⚠️ ' + fresh[0][1], 'err');
+  }
+}
+
+async function pollAlerts() {
+  if (navigator.onLine) {
+    try { serverAlerts = await api('GET', '/api/inspector/alerts'); } catch (e) { if (e.status === 401) { ls.del('rh_ins_user'); location.reload(); return; } }
+  }
+  paintAlerts();
+}
+
 // ---------- قائمة الرحلات ----------
 async function viewTrips() {
   app.innerHTML = `
     <header class="topbar"><span class="brand">${LOGO('#F5B700', '#0B1F33', '#FFFFFF')}<span style="color:var(--sun)">المشرف</span></span>
       <div class="title"><small>${esc(user.company || '')}</small><b>${esc(user.name)}</b></div>
       ${menuButton()}</header>
-    <div class="netbar"></div>
+    <div class="netbar"></div><div class="stack" data-alerts style="padding:8px 12px 0"></div>
     <main><div data-install></div><h1 class="section-title" style="font-size:17px;margin:0">اختار الرحلة</h1><div data-list><div class="spinner"></div></div></main>`;
   mountInstall($('[data-install]', app), { appName: 'المشرف', className: 'btn sun block' });
   paintNet();
@@ -80,6 +144,7 @@ async function viewTrips() {
     if (e.status === 401) { ls.del('rh_ins_user'); location.reload(); return; }
     trips = ls.get('rh_ins_trips', []);
   }
+  paintAlerts();
   const list = $('[data-list]', app);
   if (!trips.length) { list.innerHTML = '<div class="card empty">ما في رحلات لشركتك اليوم أو بكرة</div>'; return; }
   list.innerHTML = '<div class="stack">' + trips.map((t) => {
@@ -119,7 +184,7 @@ async function viewTrip(tripId) {
       <header class="topbar"><a class="icon-btn" href="#/" aria-label="رجوع">${ICONS.back}</a>
         <div class="title"><b>${esc(m.trip.from)} ← ${esc(m.trip.to)}</b><small>${esc(timeLabel(m.trip.departAt))} · ${esc(vehicleName(m.trip.kind, m.trip.vehicle))} · حُمّلت ${esc(clockLabel(m.downloadedAt))}</small></div>
         ${menuButton()}</header>
-      <div class="netbar"></div>
+      <div class="netbar"></div><div class="stack" data-alerts style="padding:8px 12px 0"></div>
       <main>
         ${m.trip.status === 'cancelled' ? '<div class="alert err">هذه الرحلة ملغية</div>' : ''}
         <div class="counter"><div><span class="muted">صعد</span><div><b>${boarded}</b> <span class="muted">من ${total}</span></div></div>
@@ -138,6 +203,7 @@ async function viewTrip(tripId) {
         </details>
       </main>`;
     paintNet();
+    paintAlerts();
     const form = $('[data-code]', app);
     form.code.addEventListener('input', () => { form.code.value = form.code.value.toUpperCase().replace(/[^A-Z0-9٠-٩]/g, ''); });
     form.addEventListener('submit', (e) => {
@@ -245,6 +311,10 @@ async function boot() {
   window.addEventListener('online', sync);
   window.addEventListener('offline', paintNet);
   syncTimer = setInterval(sync, 20000);
+  setInterval(() => { if (!document.hidden) pollAlerts(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollAlerts(); });
+  try { if ('Notification' in window && Notification.permission === 'default') document.addEventListener('click', () => Notification.requestPermission().catch(() => {}), { once: true }); } catch { /* */ }
+  setTimeout(pollAlerts, 1500);
   router();
   sync();
 }

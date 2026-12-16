@@ -3,6 +3,7 @@ const db = require('../db');
 const auth = require('../auth');
 const booking = require('../booking');
 const commerce = require('../commerce');
+const fleet = require('../fleet');
 const { ID_LABELS, bad, notFound, conflict, str, int, phone, isValidDate, isValidDateTime, sudanNow, addDays } = require('../util');
 
 const CO = { role: 'company' };
@@ -29,46 +30,44 @@ module.exports = function register(r) {
   });
 
   // ---------- البصات والقطارات ----------
-  r.get('/api/company/vehicles', CO, ({ user }) => ({
-    vehicles: db.get().prepare('SELECT id, kind, label, seat_count AS seatCount, active FROM vehicles WHERE company_id = ? ORDER BY active DESC, label')
-      .all(user.company_id).map((v) => ({ ...v, active: Boolean(v.active) })),
-  }));
-
-  r.post('/api/company/vehicles', CO, ({ user, body }) => {
-    const kind = body.kind === 'train' ? 'train' : 'bus';
-    const label = str(body.label, kind === 'train' ? 'اسم القطار' : 'رقم البص', { min: 1, max: 40 });
-    const seatCount = int(body.seatCount, 'عدد المقاعد', { min: 4, max: kind === 'train' ? 600 : 80 });
-    if (db.get().prepare('SELECT 1 FROM vehicles WHERE company_id = ? AND label = ?').get(user.company_id, label)) throw conflict('يوجد بص بنفس الرقم');
-    const res = db.get().prepare('INSERT INTO vehicles (company_id, kind, label, seat_count) VALUES (?, ?, ?, ?)').run(user.company_id, kind, label, seatCount);
-    return { id: Number(res.lastInsertRowid) };
-  });
-
-  r.patch('/api/company/vehicles/:id', CO, ({ user, params, body }) => {
-    const id = int(params.id, 'البص', { min: 1 });
-    const res = db.get().prepare('UPDATE vehicles SET active = ? WHERE id = ? AND company_id = ?').run(body.active ? 1 : 0, id, user.company_id);
-    if (!res.changes) throw notFound('البص غير موجود');
-    return { ok: true };
+  r.get('/api/company/vehicles', CO, ({ user }) => ({ vehicles: fleet.listVehicles(user.company_id) }));
+  r.post('/api/company/vehicles', CO, ({ user, body }) => fleet.createVehicle(user.company_id, body));
+  r.put('/api/company/vehicles/:id', CO, ({ user, params, body }) => fleet.updateVehicle(user.company_id, int(params.id, 'البص', { min: 1 }), body));
+  r.patch('/api/company/vehicles/:id', CO, ({ user, params, body }) => fleet.setActive(user.company_id, int(params.id, 'البص', { min: 1 }), Boolean(body.active)));
+  r.delete('/api/company/vehicles/:id', CO, ({ user, params }) => fleet.deleteVehicle(user.company_id, int(params.id, 'البص', { min: 1 })));
+  r.post('/api/company/vehicles/:id/photo', { role: 'company', raw: true }, ({ user, params, body, req }) => {
+    auth.rateLimit('vphoto:' + user.id, 40, 60 * 60000);
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim();
+    return fleet.setPhoto(user.company_id, int(params.id, 'البص', { min: 1 }), body, type);
   });
 
   // ---------- الرحلات ----------
   r.get('/api/company/trips', CO, ({ user, query }) => {
     booking.expireHolds();
-    const from = query.from || sudanNow().date;
-    const to = query.to || addDays(from, 6);
+    const past = query.view === 'past';
+    const today = sudanNow().date;
+    const from = query.from || (past ? addDays(today, -14) : addDays(today, -1));
+    const to = query.to || (past ? today : addDays(today, 90));
     if (!isValidDate(from) || !isValidDate(to) || to < from) throw bad('الفترة غير صحيحة');
     const rows = db.get().prepare(`
-      SELECT t.*, v.label AS vehicle, v.kind, v.seat_count, fc.name AS from_city, tc.name AS to_city,
+      SELECT t.*, v.label AS vehicle, v.kind, v.seat_count, v.plate, fc.name AS from_city, tc.name AS to_city,
         (SELECT COUNT(*) FROM tickets tk JOIN orders o ON o.id = tk.order_id WHERE tk.trip_id = t.id AND tk.status = 'active' AND o.status = 'confirmed') AS confirmed,
         (SELECT COUNT(*) FROM tickets tk JOIN orders o ON o.id = tk.order_id WHERE tk.trip_id = t.id AND tk.status = 'active' AND o.status IN ('held','pending_review')) AS pending,
         (SELECT COUNT(*) FROM tickets tk WHERE tk.trip_id = t.id AND tk.boarded_at IS NOT NULL) AS boarded
       FROM trips t JOIN vehicles v ON v.id = t.vehicle_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
       WHERE t.company_id = ? AND t.depart_date BETWEEN ? AND ? ORDER BY t.depart_at`).all(user.company_id, from, to);
+    const nowDT = sudanNow().dateTime;
+    // القادمة: نخفي اللي اتحركت قبل أكتر من 12 ساعة. السابقة: اللي اتحركت فعلاً، الأحدث أولاً
+    const list = past
+      ? rows.filter((t) => t.depart_at <= nowDT).reverse()
+      : rows.filter((t) => t.depart_at > fleet.localDT(Date.now() - 12 * 3600000));
     return {
-      from, to,
-      trips: rows.map((t) => {
+      from, to, view: past ? 'past' : 'upcoming', now: nowDT,
+      trips: list.map((t) => {
         const { price, surcharge } = booking.priceFor(t);
         return {
-          id: t.id, from: t.from_city, to: t.to_city, departAt: t.depart_at, station: t.station, status: t.status,
+          id: t.id, fromId: t.from_city_id, toId: t.to_city_id, from: t.from_city, to: t.to_city, departAt: t.depart_at, station: t.station, status: t.status,
+          departed: t.depart_at <= nowDT, plate: t.plate,
           vehicle: t.vehicle, kind: t.kind, seatCount: t.seat_count, basePrice: t.base_price, price,
           surcharge: surcharge ? surcharge.percent : 0, confirmed: t.confirmed, pending: t.pending, boarded: t.boarded,
         };
@@ -87,7 +86,7 @@ module.exports = function register(r) {
     const station = typeof body.station === 'string' ? body.station.trim().slice(0, 80) : '';
     const repeatDays = body.repeatDays === undefined ? 0 : int(body.repeatDays, 'التكرار', { min: 0, max: 30 });
     const d = db.get();
-    const v = d.prepare('SELECT * FROM vehicles WHERE id = ? AND company_id = ? AND active = 1').get(vehicleId, user.company_id);
+    const v = d.prepare('SELECT * FROM vehicles WHERE id = ? AND company_id = ? AND active = 1 AND deleted = 0').get(vehicleId, user.company_id);
     if (!v) throw notFound('البص غير موجود أو موقوف');
     const cityOk = d.prepare('SELECT COUNT(*) AS n FROM cities WHERE id IN (?, ?) AND active = 1').get(fromId, toId).n === 2;
     if (!cityOk) throw bad('المدينة غير موجودة');
@@ -125,6 +124,13 @@ module.exports = function register(r) {
     });
     return { ok: true };
   });
+
+  r.get('/api/company/trips/:id/board', CO, ({ user, params }) => fleet.tripBoard(user.company_id, int(params.id, 'الرحلة', { min: 1 })));
+  r.post('/api/company/trips/:id/alert', CO, ({ user, params, body }) => {
+    auth.rateLimit('alert:' + user.id, 30, 60 * 60000);
+    return fleet.sendAlert(user.company_id, user.id, int(params.id, 'الرحلة', { min: 1 }), body.message);
+  });
+  r.get('/api/company/alerts', CO, ({ user }) => ({ missing: fleet.missingTrips(user.company_id) }));
 
   r.get('/api/company/trips/:id/passengers', CO, ({ user, params }) => {
     const t = ownTrip(user, int(params.id, 'الرحلة', { min: 1 }));

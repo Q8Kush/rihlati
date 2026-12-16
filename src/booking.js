@@ -34,7 +34,7 @@ function priceFor(trip) {
 
 const TRIP_SELECT = `
   SELECT t.*, c.name AS company_name, c.active AS company_active, c.pay_account AS company_pay_account,
-         v.kind, v.label AS vehicle_label, v.seat_count,
+         v.kind, v.label AS vehicle_label, v.seat_count, v.id AS vehicle_id_, v.photo AS vehicle_photo,
          fc.name AS from_city, tc.name AS to_city
   FROM trips t
   JOIN companies c ON c.id = t.company_id
@@ -70,6 +70,7 @@ function publicTrip(trip, statusCache = null) {
     featured: Boolean(st && st.featured),
     kind: trip.kind,
     vehicle: trip.vehicle_label,
+    photo: trip.vehicle_photo ? `/api/vehicles/${trip.vehicle_id_}/photo?v=${encodeURIComponent(trip.vehicle_photo.slice(-12))}` : '',
     from: trip.from_city,
     to: trip.to_city,
     departAt: trip.depart_at,
@@ -342,6 +343,7 @@ function orderForPassenger(ref, phone) {
 }
 
 module.exports = {
+  RECEIPT_TYPES, looksLikeImage,
   expireHolds, priceFor, surchargeFor, getTrip, takenSeats, isBookable, publicTrip, searchTrips, tripWithSeats,
   paymentInfo, listOrders, receiptFile, ORDER_STATUSES, createOrder, attachReceipt, confirmOrder, rejectOrder, cancelOrder, orderForPassenger, STATUS_AR,
 };

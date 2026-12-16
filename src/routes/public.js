@@ -25,6 +25,7 @@ module.exports = function register(r) {
     return { trips: booking.searchTrips(from, to, date) };
   });
 
+  r.get('/api/vehicles/:id/photo', ({ params }) => require('../fleet').photoFile(int(params.id, 'البص', { min: 1 })));
   r.get('/api/trips/:id', ({ params }) => ({ trip: booking.tripWithSeats(int(params.id, 'الرحلة', { min: 1 })) }));
 
   r.post('/api/orders', ({ body, ip }) => {

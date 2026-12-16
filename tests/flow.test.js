@@ -78,7 +78,7 @@ test('المحفظة: الشركة تشحن بإيصال ورقم عملية و�
 });
 
 test('الشركة: بص ورحلات وزيادة مؤقتة ومشرف', async () => {
-  const v = await company.post('/api/company/vehicles', { kind: 'bus', label: 'بص 12', seatCount: 49 });
+  const v = await company.post('/api/company/vehicles', { kind: 'bus', label: 'بص 12', plate: 'خ 1234', seatCount: 49 });
   assert.equal(v.status, 200);
   S.vehicleId = v.data.id;
   const cities = (await company.get('/api/cities')).data.cities;

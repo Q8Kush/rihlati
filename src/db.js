@@ -218,6 +218,24 @@ function migrate(d) {
   for (const c of ['family_fee', 'commission']) {
     if (!ocols.has(c)) d.exec(`ALTER TABLE orders ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
   }
+  // البصات: رقم اللوحة والصورة والحذف المنطقي (الرحلات القديمة تبقى مرتبطة بالبص)
+  const vcols = new Set(d.prepare('PRAGMA table_info(vehicles)').all().map((c) => c.name));
+  if (!vcols.has('plate')) d.exec("ALTER TABLE vehicles ADD COLUMN plate TEXT NOT NULL DEFAULT ''");
+  if (!vcols.has('photo')) d.exec("ALTER TABLE vehicles ADD COLUMN photo TEXT NOT NULL DEFAULT ''");
+  if (!vcols.has('deleted')) d.exec('ALTER TABLE vehicles ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0');
+  // تنبيهات الشركة للكمساري (مقاعد ما صعد ركابها بعد التحرك)
+  d.exec(`CREATE TABLE IF NOT EXISTS trip_alerts (
+    id INTEGER PRIMARY KEY,
+    trip_id INTEGER NOT NULL REFERENCES trips(id),
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    seats TEXT NOT NULL DEFAULT '',
+    message TEXT NOT NULL DEFAULT '',
+    created_by INTEGER REFERENCES users(id),
+    created_at INTEGER NOT NULL,
+    ack_at INTEGER,
+    ack_by INTEGER REFERENCES users(id)
+  );
+  CREATE INDEX IF NOT EXISTS trip_alerts_open ON trip_alerts (company_id, ack_at);`);
 }
 
 function open(file = config.dbFile) {

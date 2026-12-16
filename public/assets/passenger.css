@@ -52,3 +52,9 @@
 .upload img { max-height: 160px; border-radius: 8px; }
 .copy-box { background: var(--nile-soft); border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .copy-box b { font-size: 16px; direction: ltr; display: block; }
+
+.bus-photo { margin: 0; border-radius: var(--radius); overflow: hidden; background: var(--surface); box-shadow: var(--shadow); }
+.bus-photo img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+.bus-photo figcaption { padding: 8px 12px; font-size: 13px; font-weight: 600; }
+.trip-thumb { width: 64px; height: 44px; object-fit: cover; border-radius: 8px; flex: none; }
+.trip-foot { gap: 10px; }

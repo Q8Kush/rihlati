@@ -44,7 +44,7 @@ companies.forEach((c, ci) => {
   d.prepare("INSERT INTO users (role, name, phone, password_hash, company_id, created_at) VALUES ('inspector', ?, ?, ?, ?, ?)")
     .run(c.inspector[0], c.inspector[1], auth.hashPassword('inspector-demo-123'), cid, now);
   routes.forEach(([from, to, time, price], ri) => {
-    const vid = d.prepare("INSERT INTO vehicles (company_id, kind, label, seat_count) VALUES (?, 'bus', ?, 49)").run(cid, `بص ${ri + 1}${ci ? '0' : ''}`).lastInsertRowid;
+    const vid = d.prepare("INSERT INTO vehicles (company_id, kind, label, plate, seat_count) VALUES (?, 'bus', ?, ?, 49)").run(cid, `بص ${ri + 1}${ci ? '0' : ''}`, `خ ${4500 + ri * 7 + ci}`).lastInsertRowid;
     for (let i = 0; i < 7; i++) {
       const date = addDays(today, i);
       const [h, m] = time.split(':').map(Number);

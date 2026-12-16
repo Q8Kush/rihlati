@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const isProd = process.env.NODE_ENV === 'production';
 const dataDir = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
 fs.mkdirSync(path.join(dataDir, 'receipts'), { recursive: true });
+fs.mkdirSync(path.join(dataDir, 'vehicles'), { recursive: true });
 
 // السر يُستخدم لتوقيع رموز QR. في الإنتاج يجب ضبطه في متغيرات البيئة.
 function loadSecret() {
@@ -25,6 +26,7 @@ module.exports = {
   dataDir,
   dbFile: process.env.DB_FILE || path.join(dataDir, 'rihlati.db'),
   receiptsDir: path.join(dataDir, 'receipts'),
+  vehiclesDir: path.join(dataDir, 'vehicles'),
   secret: loadSecret(),
   holdMinutes: Number(process.env.HOLD_MINUTES || 15),
   sessionDays: 30,

@@ -1,5 +1,6 @@
 'use strict';
 const db = require('../db');
+const fleet = require('../fleet');
 const { bad, notFound, int, sudanNow, addDays, ID_TYPES } = require('../util');
 
 const idLabel = (t) => ID_TYPES[t] || '';
@@ -53,6 +54,10 @@ module.exports = function register(r) {
       }),
     };
   });
+
+  // التنبيهات: تنبيهات الإدارة + الرحلات اللي اتحركت وفيها ركاب دافعين ما صعدوا
+  r.get('/api/inspector/alerts', INS, ({ user }) => fleet.inspectorAlerts(user.company_id));
+  r.post('/api/inspector/alerts/:id/ack', INS, ({ user, params }) => fleet.ackAlert(user.company_id, user.id, int(params.id, 'التنبيه', { min: 1 })));
 
   // مزامنة الصعود: الجهاز يرسل ما سجله (حتى لو كان بدون إنترنت وقتها)
   r.post('/api/inspector/board', INS, ({ user, body }) => {

@@ -1,7 +1,7 @@
 import {
   LOGO, ICONS, esc, api, toast, money, dateLabel, timeLabel, addDays, sudanToday, sudanNowDT, busy, $, $$,
   renderLogin, currentUser, logout, sheet, confirmSheet, mountPasswordForm,
-  menuButton, orderCardHTML, bindOrderCards, mountPaymentForm, companyName, mountChat,
+  menuButton, orderCardHTML, bindOrderCards, mountPaymentForm, companyName, mountChat, vehicleName,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -10,9 +10,45 @@ let cities = [];
 let pendingCount = 0;
 let payReady = true;
 let bookStatus = null;
+let missing = []; // رحلات اتحركت وفيها ركاب دافعين ما صعدوا
+let boardTimer = null;
+const KIND_AR = (k) => (k === 'train' ? 'قطار' : 'بص');
+const routeName = (t) => `${t.from} ← ${t.to}`;
+
+function alertBar(active) {
+  const list = missing.filter((m) => active !== `trip/${m.tripId}`); // صفحة الرحلة عندها تنبيهها الخاص
+  if (!list.length) return '';
+  return list.map((m) => `<div class="alert-bar" role="alert"><span aria-hidden="true">⚠️</span>
+    <span class="grow">رحلة <b>${esc(routeName(m))}</b> (${esc(timeLabel(m.departAt))}) اتحركت، و${m.seats.length === 1 ? 'مقعد' : 'المقاعد'} <b>${m.seats.join('، ')}</b> ${m.seats.length === 1 ? 'راكبه دافع وما صعد' : 'ركابها دافعين وما صعدوا'}.
+      ${m.alertedAt ? '<span class="small">تم تنبيه الكمساري.</span>' : 'الكمساري اتنبّه تلقائياً في تطبيقه.'}</span>
+    <a class="btn sm" href="#/trip/${m.tripId}">افتح الرحلة</a></div>`).join('');
+}
+
+// فحص دوري للرحلات المتحركة: تنبيه بالصوت والإشعار عند ظهور مقعد جديد ما صعد
+const seenAlerts = new Set();
+async function pollMissing(first = false) {
+  try {
+    const r = await api('GET', '/api/company/alerts');
+    const fresh = r.missing.filter((m) => !seenAlerts.has(`${m.tripId}:${m.seats.join(',')}`));
+    r.missing.forEach((m) => seenAlerts.add(`${m.tripId}:${m.seats.join(',')}`));
+    const changed = JSON.stringify(r.missing) !== JSON.stringify(missing);
+    missing = r.missing;
+    if (!first && fresh.length) notify(fresh);
+    if (changed && !first && !location.hash.startsWith('#/new') && !document.querySelector('.sheet-backdrop')) route();
+  } catch { /* بدون نت: نحاول المرة الجاية */ }
+}
+function notify(list) {
+  const m = list[0];
+  const text = `رحلة ${routeName(m)}: المقاعد ${m.seats.join('، ')} ما صعدوا بعد التحرك`;
+  toast('⚠️ ' + text, 'err');
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch { /* */ }
+  try {
+    if ('Notification' in window && Notification.permission === 'granted') new Notification('رحلتي — ركاب ما صعدوا', { body: text, tag: 'rh-missing-' + m.tripId, icon: '/icons/icon-192.png' });
+  } catch { /* */ }
+}
 
 const NAV = [
-  ['orders', 'الحجوزات والإيصالات'], ['', 'الرحلات'], ['new', 'رحلة جديدة'], ['vehicles', 'البصات'], ['prices', 'الأسعار المؤقتة'],
+  ['orders', 'الحجوزات والإيصالات'], ['', 'الرحلات'], ['new', 'رحلة جديدة'], ['vehicles', 'البصات والقطارات'], ['prices', 'الأسعار المؤقتة'],
   ['wallet', 'المحفظة والاشتراك'], ['inspectors', 'المشرفون'], ['account', 'حساب الاستلام وكلمة المرور'], ['help', 'الدعم — خالد'],
 ];
 
@@ -27,6 +63,7 @@ function shell(active, title, body, actions = '') {
       <a href="#" data-logout>${ICONS.logout.replace('<svg', '<svg width="20" height="20"')}خروج</a>
     </nav>
     <section class="content"><header><h1>${esc(title)}</h1><div class="row wrap">${actions}</div></header>
+      ${alertBar(active)}
       ${bookStatus && !bookStatus.bookable && active !== 'wallet' ? `<div class="alert warn">الحجز مقفول على رحلاتك: ${esc(bookStatus.reasons.join('، '))}. <a href="#/${!payReady ? 'account' : 'wallet'}">عالج الآن</a></div>` : ''}
       ${body}</section>
   </div>`;
@@ -44,14 +81,43 @@ async function guard(fn) {
   }
 }
 
-// ---------- الرحلات ----------
+// ---------- الرحلات: قسم لكل مدينة تحرّك ----------
 async function viewTrips(q) {
   loading('', 'الرحلات');
-  const from = q.from || sudanToday();
-  const to = addDays(from, 6);
-  const [sum, list] = await Promise.all([api('GET', `/api/company/summary?day=${sudanToday()}`), api('GET', `/api/company/trips?from=${from}&to=${to}`)]);
-  const byDay = new Map();
-  for (const t of list.trips) { const d = t.departAt.slice(0, 10); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(t); }
+  const past = q.view === 'past';
+  const [sum, list] = await Promise.all([api('GET', `/api/company/summary?day=${sudanToday()}`), api('GET', `/api/company/trips${past ? '?view=past' : ''}`)]);
+  // المدن اللي الشركة شغالة منها، مرتبة بالرحلة الأقرب
+  const byCity = new Map();
+  for (const t of list.trips) {
+    if (!byCity.has(t.fromId)) byCity.set(t.fromId, { id: t.fromId, name: t.from, trips: [] });
+    byCity.get(t.fromId).trips.push(t);
+  }
+  const groups = [...byCity.values()];
+  const sel = groups.find((g) => String(g.id) === q.city) || groups[0];
+  const qs = (extra) => `#/?${new URLSearchParams({ ...(past ? { view: 'past' } : {}), ...extra })}`;
+  const alertIds = new Set(missing.map((m) => m.tripId));
+  const card = (t) => {
+    const fill = Math.round((t.confirmed / t.seatCount) * 100);
+    return `<a class="ctrip-card ${t.status === 'cancelled' ? 'cancelled' : ''} ${alertIds.has(t.id) ? 'alerting' : ''}" href="#/trip/${t.id}">
+      <div class="row between"><span class="t-time">${esc(timeLabel(t.departAt))}</span>
+        ${t.status === 'cancelled' ? '<span class="badge err">ملغية</span>' : alertIds.has(t.id) ? '<span class="badge err">ركاب ما صعدوا</span>' : t.departed ? '<span class="badge ok">اتحركت</span>' : t.pending ? `<span class="badge sun">${t.pending} قيد الدفع</span>` : ''}</div>
+      <span class="t-route">${esc(routeName(t))}</span>
+      <span class="t-meta">${esc(vehicleName(t.kind, t.vehicle))}${t.plate ? ` · لوحة ${esc(t.plate)}` : ''}${t.station ? ` · ${esc(t.station)}` : ''}</span>
+      <div class="row"><div class="bar grow"><span style="width:${fill}%"></span></div><b class="small">${t.confirmed}/${t.seatCount}</b></div>
+      <div class="row between"><span class="mini-counts"><span><i class="dot paid"></i>${t.confirmed - t.boarded} دافع</span><span><i class="dot boarded"></i>${t.boarded} صعد</span>${t.pending ? `<span><i class="dot review"></i>${t.pending} معلّق</span>` : ''}</span>
+        <b class="small">${money(t.price)}${t.surcharge ? ` <span class="badge sun">${t.surcharge > 0 ? '+' : ''}${t.surcharge}%</span>` : ''}</b></div>
+    </a>`;
+  };
+  let body = '';
+  if (sel) {
+    let lastDay = '';
+    body = sel.trips.map((t) => {
+      const d = t.departAt.slice(0, 10);
+      const head = d !== lastDay ? `<h3 class="day-sep" style="grid-column:1/-1">${esc(dateLabel(d))}</h3>` : '';
+      lastDay = d;
+      return head + card(t);
+    }).join('');
+  }
   shell('', 'الرحلات', `
     <div class="grid4">
       <div class="stat"><span>رحلات اليوم</span><b>${sum.trips}</b></div>
@@ -60,42 +126,123 @@ async function viewTrips(q) {
       <div class="stat"><span>مبيعات اليوم</span><b>${money(sum.gross)}</b></div>
     </div>
     <div class="row between wrap">
-      <div class="row"><a class="btn soft sm" href="#/?from=${addDays(from, -7)}" >الأسبوع السابق</a>
-      <b>${esc(dateLabel(from, false))} — ${esc(dateLabel(to, false))}</b>
-      <a class="btn soft sm" href="#/?from=${addDays(from, 7)}" >الأسبوع التالي</a></div>
-      <a class="btn sm" href="#/new">+ رحلة جديدة</a>
+      <nav class="status-tabs"><a href="#/" ${past ? '' : 'aria-current="page"'}>القادمة</a><a href="#/?view=past" ${past ? 'aria-current="page"' : ''}>السابقة (14 يوم)</a></nav>
+      <a class="btn sm" href="#/new${sel ? `?from=${sel.id}` : ''}">+ رحلة جديدة</a>
     </div>
-    ${list.trips.length ? [...byDay].map(([d, trips]) => `
-      <h2 class="section-title">${esc(dateLabel(d))}</h2>
-      <div class="table-wrap"><table>
-        <thead><tr><th>الخط</th><th>القيام</th><th>البص</th><th>السعر</th><th>المؤكد</th><th>صعد</th><th></th></tr></thead>
-        <tbody>${trips.map((t) => `<tr>
-          <td><b>${esc(t.from)} ← ${esc(t.to)}</b>${t.status === 'cancelled' ? ' <span class="badge err">ملغية</span>' : ''}</td>
-          <td>${esc(timeLabel(t.departAt))}</td>
-          <td>${esc(t.vehicle)}</td>
-          <td>${money(t.price)}${t.surcharge ? ` <span class="badge sun">${t.surcharge > 0 ? '+' : ''}${t.surcharge}%</span>` : ''}</td>
-          <td><div class="row"><div class="bar grow"><span style="width:${Math.round((t.confirmed / t.seatCount) * 100)}%"></span></div>${t.confirmed}/${t.seatCount}</div>${t.pending ? `<span class="muted small">+${t.pending} قيد الدفع</span>` : ''}</td>
-          <td>${t.boarded}</td>
-          <td><div class="row"><a class="btn soft sm" href="#/orders?trip=${t.id}">الحجوزات</a><button class="btn soft sm" data-pax="${t.id}">الركاب</button>
-            ${t.status === 'scheduled' && t.departAt > sudanNowDT() ? `<button class="btn danger sm" data-cancel="${t.id}">إلغاء</button>` : ''}</div></td>
-        </tr>`).join('')}</tbody></table></div>`).join('') : '<div class="card empty">ما في رحلات في هذا الأسبوع. أضف رحلة جديدة.</div>'}
+    ${groups.length ? `
+      <div class="chips city-tabs" role="tablist" aria-label="مدن التحرك">${groups.map((g) => `<a class="chip" role="tab" href="${qs({ city: g.id })}" aria-pressed="${g === sel}" aria-selected="${g === sel}"><b>${esc(g.name)}</b><small>${g.trips.length} رحلة</small></a>`).join('')}</div>
+      <h2 class="section-title">رحلات متحركة من ${esc(sel.name)} ${past ? '' : '— الأقرب أولاً'}</h2>
+      <div class="ctrip-cards">${body}</div>`
+    : `<div class="card empty">${past ? 'ما في رحلات سابقة في آخر 14 يوم' : 'ما في رحلات جاية. أضف رحلة جديدة وبتظهر هنا تحت مدينة التحرك.'}</div>`}
   `);
-  $$('[data-pax]', app).forEach((b) => b.addEventListener('click', () => guard(() => showPassengers(Number(b.dataset.pax)))));
-  $$('[data-cancel]', app).forEach((b) => b.addEventListener('click', () => guard(async () => {
-    if (!(await confirmSheet('إلغاء الرحلة؟ الحجوزات غير المدفوعة تُلغى، والمدفوعة تُرجعها إدارة رحلتي للركاب.', 'نعم، ألغِ الرحلة', true))) return;
-    await api('POST', `/api/company/trips/${b.dataset.cancel}/cancel`);
-    toast('تم إلغاء الرحلة');
-    route();
-  })));
 }
 
-async function showPassengers(id) {
-  const { passengers } = await api('GET', `/api/company/trips/${id}/passengers`);
-  sheet(`<div class="row between"><h2>ركاب الرحلة (${passengers.length})</h2><button class="icon-btn light" data-close aria-label="إغلاق">${ICONS.close}</button></div>
-    ${passengers.length ? `<div class="table-wrap"><table><thead><tr><th>مقعد</th><th>الاسم</th><th>الهاتف</th><th>الإثبات</th><th>الحالة</th></tr></thead><tbody>
-    ${passengers.map((p) => `<tr><td><b>${p.seatNo}</b></td><td>${esc(p.name)}</td><td dir="ltr">${esc(p.phone)}</td><td>${esc(p.idType)}<br><span dir="ltr">${esc(p.idNumber)}</span></td>
-      <td>${p.boarded ? '<span class="badge ok">صعد</span>' : `<span class="badge ${p.status === 'confirmed' ? '' : 'sun'}">${esc(p.statusText)}</span>`}</td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="empty">ما في حجوزات بعد</div>'}`);
+// ---------- تفاصيل الرحلة: رسم المقاعد بالألوان ----------
+const STATE_AR = { free: 'فاضي', unpaid: 'محجوز وما دفع', review: 'الإيصال تحت المراجعة', paid: 'دفع (مؤكد)', boarded: 'صعد الباص' };
+function seatCells(count) {
+  const cells = [];
+  let n = 1;
+  while (n <= count) {
+    const left = count - n + 1;
+    if (left === 5) { for (let i = 0; i < 5; i++) cells.push(n++); break; }
+    for (let col = 0; col < 5 && n <= count; col++) cells.push(col === 2 ? null : n++);
+  }
+  return cells;
+}
+
+async function viewTrip(id) {
+  const b = await api('GET', `/api/company/trips/${id}/board`);
+  const t = b.trip;
+  const bySeat = new Map(b.seats.map((s) => [s.seat, s]));
+  const departedMissing = t.departed && b.missing.length;
+  shell(`trip/${id}`, `${routeName(t)} · ${timeLabel(t.departAt)}`, `
+    <div class="row wrap"><a class="btn soft sm" href="#/?city=${t.fromId}">← رجوع للرحلات</a>
+      <span class="badge">${esc(dateLabel(t.departAt.slice(0, 10)))}</span>
+      ${t.status === 'cancelled' ? '<span class="badge err">ملغية</span>' : t.departed ? '<span class="badge ok">اتحركت</span>' : ''}
+      <span class="muted small" data-updated>يتحدّث تلقائياً كل 20 ثانية</span></div>
+    ${departedMissing ? `<div class="alert-bar" role="alert"><span aria-hidden="true">⚠️</span><span class="grow">الباص اتحرك و${b.missing.length === 1 ? 'المقعد' : 'المقاعد'} <b>${b.missing.join('، ')}</b> ما صعد. الكمساري وصله تنبيه تلقائي في التطبيق${b.lastAlert ? `، وآخر تنبيه من الإدارة ${new Date(b.lastAlert.at).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' })}${b.lastAlert.ackAt ? ' (استلمه ✓)' : ' (لسه ما استلمه)'}` : ''}.</span>
+      <button class="btn danger sm" data-alert>نبّه الكمساري الآن</button></div>` : ''}
+    <div class="legend5">
+      <div><i class="dot free"></i>فاضي<b>${b.counts.free}</b></div>
+      <div><i class="dot unpaid"></i>ما دفع<b>${b.counts.unpaid}</b></div>
+      <div><i class="dot review"></i>تحت المراجعة<b>${b.counts.review}</b></div>
+      <div><i class="dot paid"></i>دفع<b>${b.counts.paid}</b></div>
+      <div><i class="dot boarded"></i>صعد<b>${b.counts.boarded}</b></div>
+    </div>
+    <div class="board-wrap">
+      <div class="board" aria-label="رسم مقاعد ${esc(KIND_AR(t.kind))}">
+        <div class="bus-front"><span>الأمام · السوّاق</span><span>${esc(vehicleName(t.kind, t.vehicle))} · ${t.seatCount} مقعد</span></div>
+        <div class="bgrid">${seatCells(t.seatCount).map((n) => {
+          if (n === null) return '<span class="aisle" aria-hidden="true"></span>';
+          const s = bySeat.get(n);
+          const st = s ? s.state : 'free';
+          return `<button type="button" class="bseat ${st} ${s && s.missing ? 'missing' : ''}" data-seat="${n}" ${s ? '' : 'tabindex="-1"'} aria-label="مقعد ${n}: ${STATE_AR[st]}${s ? ' — ' + esc(s.name) : ''}">${n}</button>`;
+        }).join('')}</div>
+      </div>
+      <div class="col">
+        ${t.photo ? `<img class="vphoto" src="${esc(t.photo)}" alt="صورة ${esc(t.vehicle)}">` : ''}
+        <div class="card">
+          <div class="facts">
+            <div class="fact"><span>الخط</span><b>${esc(routeName(t))}</b></div>
+            <div class="fact"><span>القيام</span><b>${esc(timeLabel(t.departAt))} · ${esc(dateLabel(t.departAt.slice(0, 10), false))}</b></div>
+            <div class="fact"><span>${esc(KIND_AR(t.kind))}</span><b>${esc(t.vehicle)}</b></div>
+            ${t.plate ? `<div class="fact"><span>اللوحة</span><b><span class="plate">${esc(t.plate)}</span></b></div>` : ''}
+            ${t.station ? `<div class="fact"><span>المحطة</span><b>${esc(t.station)}</b></div>` : ''}
+            <div class="fact"><span>سعر التذكرة</span><b>${money(t.price)}</b></div>
+            <div class="fact"><span>التذاكر المحجوزة</span><b>${b.seats.length} من ${t.seatCount}</b></div>
+            <div class="fact"><span>المدفوع</span><b>${b.counts.paid + b.counts.boarded} تذكرة</b></div>
+          </div>
+          <span class="muted small">اضغط على أي مقعد ملوّن عشان تشوف بيانات الراكب.</span>
+        </div>
+        <div class="row wrap"><a class="btn soft sm" href="#/orders?trip=${t.id}">كل حجوزات الرحلة والإيصالات</a>
+          ${t.status === 'scheduled' && !t.departed ? '<button class="btn danger sm" data-cancel>إلغاء الرحلة</button>' : ''}</div>
+      </div>
+    </div>`);
+  $$('.bseat', app).forEach((el) => el.addEventListener('click', () => { const s = bySeat.get(Number(el.dataset.seat)); if (s) seatSheet(s, t); }));
+  const al = $('[data-alert]', app);
+  if (al) al.addEventListener('click', () => guard(async () => {
+    busy(al, true);
+    try { const r = await api('POST', `/api/company/trips/${id}/alert`, {}); toast(`وصل التنبيه للكمساري: المقاعد ${r.seats.join('، ')}`); route(); } finally { busy(al, false); }
+  }));
+  const cancel = $('[data-cancel]', app);
+  if (cancel) cancel.addEventListener('click', () => guard(async () => {
+    if (!(await confirmSheet('إلغاء الرحلة؟ الحجوزات غير المدفوعة تُلغى، والمدفوعة تُرجعها إدارة رحلتي للركاب.', 'نعم، ألغِ الرحلة', true))) return;
+    await api('POST', `/api/company/trips/${id}/cancel`);
+    toast('تم إلغاء الرحلة'); route();
+  }));
+  // تحديث تلقائي: لما الكمساري يمسح التذكرة يتحول المقعد أخضر براه
+  clearInterval(boardTimer);
+  boardTimer = setInterval(() => {
+    if (location.hash !== `#/trip/${id}`) { clearInterval(boardTimer); return; }
+    if (document.querySelector('.sheet-backdrop') || document.hidden) return;
+    guard(() => viewTrip(id));
+  }, 20000);
+}
+
+function seatSheet(s, t) {
+  const color = { unpaid: 'err', review: 'sun', paid: '', boarded: 'ok' }[s.state];
+  const wa = (p) => `https://wa.me/${String(p).replace(/\D/g, '')}`;
+  sheet(`<div class="row between"><h2>مقعد ${s.seat} — ${esc(s.name)}</h2><button class="icon-btn light" data-close aria-label="إغلاق">${ICONS.close}</button></div>
+    <div class="row wrap"><span class="badge ${color}">${esc(STATE_AR[s.state])}</span>${s.missing ? '<span class="badge err">ما صعد والباص اتحرك</span>' : ''}${s.companion ? '<span class="badge gray">مرافق</span>' : ''}</div>
+    <div class="facts">
+      <div class="fact"><span>الاسم</span><b>${esc(s.name)}</b></div>
+      <div class="fact"><span>الجوال</span><b dir="ltr" style="text-align:right">${esc(s.phone)}</b></div>
+      <div class="fact"><span>الإثبات</span><b>${esc(s.idType)}${s.idNumber && !s.companion ? ` <span dir="ltr">${esc(s.idNumber)}</span>` : ''}</b></div>
+      ${s.guardian ? `<div class="fact"><span>مرافق مع</span><b>${esc(s.guardian)}</b></div>` : ''}
+      <div class="fact"><span>الدفع</span><b>${s.state === 'unpaid' ? 'ما دفع' : s.state === 'review' ? 'رفع إيصال — راجعه' : 'دفع ✓'}</b></div>
+      <div class="fact"><span>سعر التذكرة</span><b>${money(s.price)}</b></div>
+      <div class="fact"><span>رقم الحجز</span><b dir="ltr" style="text-align:right">${esc(s.ref)}</b></div>
+      ${s.paymentRef ? `<div class="fact"><span>رقم العملية</span><b dir="ltr" style="text-align:right">${esc(s.paymentRef)}</b></div>` : ''}
+      ${s.code ? `<div class="fact"><span>رمز الكمساري</span><b dir="ltr" style="text-align:right">${esc(s.code)}</b></div>` : ''}
+      ${s.boardedAt ? `<div class="fact"><span>صعد</span><b>${new Date(s.boardedAt).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' })}${s.boardedBy ? ` · ${esc(s.boardedBy)}` : ''}</b></div>` : ''}
+      ${s.holdExpiresAt ? `<div class="fact"><span>مهلة الدفع تنتهي</span><b>${new Date(s.holdExpiresAt).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' })}</b></div>` : ''}
+      ${s.forOther ? `<div class="fact"><span>حجز له</span><b>${esc(s.contactName)} · <span dir="ltr">${esc(s.contactPhone)}</span></b></div>` : ''}
+    </div>
+    <div class="row wrap">
+      <a class="btn sm" href="tel:${esc(s.phone)}">اتصل بالراكب</a>
+      <a class="btn soft sm" target="_blank" rel="noopener" href="${wa(s.phone)}">واتساب</a>
+      <a class="btn soft sm" href="#/orders?trip=${t.id}&q=${encodeURIComponent(s.ref)}" data-close>${s.state === 'review' ? 'راجع الإيصال وأكّد' : 'افتح الحجز'}</a>
+    </div>`);
 }
 
 // ---------- الحجوزات والإيصالات ----------
@@ -209,7 +356,7 @@ function viewHelp() {
 }
 
 // ---------- رحلة جديدة ----------
-async function viewNew() {
+async function viewNew(q = {}) {
   loading('new', 'رحلة جديدة');
   const { vehicles } = await api('GET', '/api/company/vehicles');
   const active = vehicles.filter((v) => v.active);
@@ -221,7 +368,7 @@ async function viewNew() {
   shell('new', 'رحلة جديدة', `
     <form class="card" style="max-width:640px" novalidate>
       <div class="grid2">
-        <label class="field">من<select class="input" name="from">${cityOptions(cities.find((c) => c.name === 'الخرطوم')?.id)}</select></label>
+        <label class="field">من<select class="input" name="from">${cityOptions(q.from || cities.find((c) => c.name === 'الخرطوم')?.id)}</select></label>
         <label class="field">إلى<select class="input" name="to">${cityOptions(cities.find((c) => c.name === 'بورتسودان')?.id)}</select></label>
       </div>
       <div class="grid2">
@@ -229,7 +376,7 @@ async function viewNew() {
         <label class="field">وقت القيام<input class="input" type="time" name="time" value="06:00" required></label>
       </div>
       <div class="grid2">
-        <label class="field">البص<select class="input" name="vehicle">${active.map((v) => `<option value="${v.id}">${esc(v.label)} · ${v.seatCount} مقعد</option>`).join('')}</select></label>
+        <label class="field">البص<select class="input" name="vehicle">${active.map((v) => `<option value="${v.id}">${esc(vehicleName(v.kind, v.label))}${v.plate ? ` (${esc(v.plate)})` : ''} · ${v.seatCount} مقعد</option>`).join('')}</select></label>
         <label class="field">سعر التذكرة (جنيه)<input class="input ltr" name="price" inputmode="numeric" placeholder="مثال: 175000" required></label>
       </div>
       <label class="field">محطة القيام<input class="input" name="station" placeholder="مثال: الميناء البري" maxlength="80"></label>
@@ -251,44 +398,93 @@ async function viewNew() {
         departAt: `${form.date.value}T${form.time.value}`, basePrice: price, station: form.station.value, repeatDays: Number(form.repeat.value),
       });
       toast(r.skipped.length ? `حُفظت ${r.created.length} رحلة، وتُركت ${r.skipped.length} أيام لأن البص مشغول` : `تم حفظ ${r.created.length === 1 ? 'الرحلة' : r.created.length + ' رحلات'}`);
-      location.hash = `#/?from=${form.date.value}`;
+      location.hash = `#/?city=${form.from.value}`;
     } catch (ex) { err.textContent = ex.message; err.hidden = false; } finally { busy(btn, false); }
   });
 }
 
-// ---------- البصات ----------
+// ---------- البصات والقطارات ----------
+const BUS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="18" height="14" rx="3"/><path d="M3 11h18M7 17v3M17 17v3"/><circle cx="7.5" cy="14" r="1"/><circle cx="16.5" cy="14" r="1"/></svg>';
+async function compressImage(file) {
+  if (!file.type.startsWith('image/')) throw new Error('اختار صورة (JPG أو PNG)');
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('ما قدرنا نقرأ الصورة'))), 'image/jpeg', 0.82));
+}
+const vehicleFields = (v = {}) => `
+  <div class="grid2">
+    <label class="field">النوع<select class="input" name="kind"><option value="bus" ${v.kind !== 'train' ? 'selected' : ''}>بص</option><option value="train" ${v.kind === 'train' ? 'selected' : ''}>قطار</option></select></label>
+    <label class="field">الرقم أو الاسم<input class="input" name="label" maxlength="40" placeholder="بص 12 أو الصفوة VIP" value="${esc(v.label || '')}" required></label>
+    <label class="field">رقم لوحة البص<input class="input" name="plate" maxlength="20" placeholder="خ 4521" value="${esc(v.plate || '')}"></label>
+    <label class="field">عدد الركاب<input class="input ltr" name="seats" inputmode="numeric" value="${v.seatCount || 49}" required></label>
+  </div>
+  <label class="field">صورة البص <span class="muted small">(بتظهر للمسافر وهو بيحجز)</span>
+    <div class="photo-pick">${v.photo ? `<img src="${esc(v.photo)}" alt="">` : ''}<input class="input" type="file" name="photo" accept="image/*"></div></label>`;
+
+async function saveVehicle(form, id = null) {
+  const data = { kind: form.kind.value, label: form.label.value, plate: form.plate.value, seatCount: Number(form.seats.value) };
+  const r = id ? await api('PUT', `/api/company/vehicles/${id}`, data) : await api('POST', '/api/company/vehicles', data);
+  const vid = id || r.id;
+  const f = form.photo.files[0];
+  if (f) await api('POST', `/api/company/vehicles/${vid}/photo`, await compressImage(f));
+}
+
 async function viewVehicles() {
-  loading('vehicles', 'البصات');
+  loading('vehicles', 'البصات والقطارات');
   const { vehicles } = await api('GET', '/api/company/vehicles');
   shell('vehicles', 'البصات والقطارات', `
-    <form class="card" style="max-width:640px" novalidate>
-      <h2>إضافة بص</h2>
-      <div class="grid3">
-        <label class="field">النوع<select class="input" name="kind"><option value="bus">بص</option><option value="train">قطار</option></select></label>
-        <label class="field">الرقم أو الاسم<input class="input" name="label" maxlength="40" placeholder="بص 12" required></label>
-        <label class="field">عدد المقاعد<input class="input ltr" name="seats" inputmode="numeric" value="49" required></label>
-      </div>
+    <form class="card" style="max-width:720px" novalidate data-add>
+      <h2>إضافة بص أو قطار</h2>
+      ${vehicleFields()}
       <div class="alert err" hidden></div>
       <button class="btn" type="submit">إضافة</button>
     </form>
-    ${vehicles.length ? `<div class="table-wrap"><table><thead><tr><th>البص</th><th>النوع</th><th>المقاعد</th><th>الحالة</th><th></th></tr></thead><tbody>
-      ${vehicles.map((v) => `<tr><td><b>${esc(v.label)}</b></td><td>${v.kind === 'train' ? 'قطار' : 'بص'}</td><td>${v.seatCount}</td>
-        <td>${v.active ? '<span class="badge ok">شغال</span>' : '<span class="badge gray">موقوف</span>'}</td>
-        <td><button class="btn soft sm" data-toggle="${v.id}" data-on="${v.active ? 0 : 1}">${v.active ? 'إيقاف' : 'تشغيل'}</button></td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="card empty">ما في بصات بعد</div>'}`);
-  const form = $('form', app);
+    ${vehicles.length ? `<div class="veh-cards">${vehicles.map((v) => `
+      <article class="veh-card ${v.active ? '' : 'off'}">
+        ${v.photo ? `<img class="vphoto" src="${esc(v.photo)}" alt="صورة ${esc(v.label)}" loading="lazy">` : `<div class="noimg">${BUS_SVG}<span>ما في صورة</span></div>`}
+        <div class="body">
+          <div class="row between"><b>${esc(vehicleName(v.kind, v.label))}</b>${v.active ? '<span class="badge ok">شغال</span>' : '<span class="badge gray">موقوف</span>'}</div>
+          <div class="row wrap small">${v.plate ? `<span class="plate">${esc(v.plate)}</span>` : ''}<span>${v.seatCount} راكب</span>${v.upcoming ? `<span class="muted">· ${v.upcoming} رحلة جاية</span>` : ''}</div>
+          <div class="row wrap">
+            <button class="btn soft sm" data-toggle="${v.id}" data-on="${v.active ? 0 : 1}">${v.active ? 'إيقاف' : 'تشغيل'}</button>
+            <button class="btn soft sm" data-edit="${v.id}">تعديل</button>
+            <button class="btn danger sm" data-del="${v.id}">حذف</button>
+          </div>
+        </div>
+      </article>`).join('')}</div>` : '<div class="card empty">ما في بصات بعد. أضف أول بص بصورته.</div>'}`);
+  const form = $('[data-add]', app);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = $('.alert', form); err.hidden = true;
-    try {
-      await api('POST', '/api/company/vehicles', { kind: form.kind.value, label: form.label.value, seatCount: Number(form.seats.value) });
-      toast('تمت الإضافة'); route();
-    } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    const btn = form.querySelector('button[type=submit]'); busy(btn, true);
+    try { await saveVehicle(form); toast('تمت الإضافة'); route(); } catch (ex) { err.textContent = ex.message; err.hidden = false; } finally { busy(btn, false); }
   });
   $$('[data-toggle]', app).forEach((b) => b.addEventListener('click', () => guard(async () => {
     await api('PATCH', `/api/company/vehicles/${b.dataset.toggle}`, { active: b.dataset.on === '1' });
-    route();
+    toast(b.dataset.on === '1' ? 'البص شغال' : 'البص موقوف — ما بيظهر في الرحلات الجديدة'); route();
   })));
+  $$('[data-del]', app).forEach((b) => b.addEventListener('click', () => guard(async () => {
+    const v = vehicles.find((x) => x.id === Number(b.dataset.del));
+    if (!(await confirmSheet(`حذف ${vehicleName(v.kind, v.label)}؟ الرحلات القديمة بتفضل محفوظة.`, 'نعم، احذف', true))) return;
+    await api('DELETE', `/api/company/vehicles/${v.id}`); toast('تم الحذف'); route();
+  })));
+  $$('[data-edit]', app).forEach((b) => b.addEventListener('click', () => {
+    const v = vehicles.find((x) => x.id === Number(b.dataset.edit));
+    const s = sheet(`<div class="row between"><h2>تعديل ${esc(v.label)}</h2><button class="icon-btn light" data-close aria-label="إغلاق">${ICONS.close}</button></div>
+      <form novalidate>${vehicleFields(v)}<div class="alert err" hidden></div>
+      <div class="row"><button class="btn grow" type="submit">حفظ</button><button class="btn soft" type="button" data-close>رجوع</button></div></form>`);
+    const f = s.el.querySelector('form');
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = f.querySelector('.alert'); err.hidden = true;
+      const btn = f.querySelector('button[type=submit]'); busy(btn, true);
+      try { await saveVehicle(f, v.id); s.close(); toast('تم الحفظ'); route(); } catch (ex) { err.textContent = ex.message; err.hidden = false; } finally { busy(btn, false); }
+    });
+  }));
 }
 
 // ---------- الأسعار المؤقتة ----------
@@ -382,10 +578,12 @@ function viewAccount() {
 
 // ---------- التوجيه ----------
 function route() {
+  document.querySelectorAll('.sheet-backdrop').forEach((e) => e.remove());
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
-  const views = { '': () => viewTrips(q), orders: () => viewOrders(q), wallet: viewWallet, help: viewHelp, new: viewNew, vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount };
+  if (path.startsWith('trip/')) { const id = Number(path.slice(5)); clearInterval(boardTimer); loading(`trip/${id}`, 'الرحلة'); guard(() => viewTrip(id)); return; }
+  const views = { '': () => viewTrips(q), orders: () => viewOrders(q), wallet: viewWallet, help: viewHelp, new: () => viewNew(q), vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount };
   guard(views[path] || views['']);
 }
 
@@ -403,6 +601,9 @@ function route() {
   pendingCount = pend.pending;
   bookStatus = wal.status;
   document.addEventListener('rh-payment-saved', async () => { payReady = true; try { bookStatus = (await api('GET', '/api/company/wallet')).status; } catch { /* */ } });
+  await pollMissing(true);
+  setInterval(() => { if (!document.hidden) pollMissing(); }, 60000);
+  try { if ('Notification' in window && Notification.permission === 'default') document.addEventListener('click', () => Notification.requestPermission().catch(() => {}), { once: true }); } catch { /* */ }
   window.addEventListener('hashchange', route);
   route();
 })();

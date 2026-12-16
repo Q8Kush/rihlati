@@ -211,7 +211,7 @@ async function viewTrips(q) {
         <b>${esc(t.to)}</b>
       </div>
       <div class="trip-foot">
-        <span class="seats-left ${t.seatsLeft <= 5 ? 'few' : ''}">${t.seatsLeft} مقعد فاضي · ${esc(vehicleName(t.kind, t.vehicle))}</span>
+        ${t.photo ? `<img class="trip-thumb" src="${esc(t.photo)}" alt="" loading="lazy">` : ''}<span class="seats-left grow ${t.seatsLeft <= 5 ? 'few' : ''}">${t.seatsLeft} مقعد فاضي · ${esc(vehicleName(t.kind, t.vehicle))}</span>
         <span class="price">${money(t.price)}</span>
       </div>
       ${t.surcharge ? `<span class="muted small">يشمل ${esc(t.surcharge.label)} (${t.surcharge.percent > 0 ? '+' : ''}${t.surcharge.percent}%)</span>` : ''}`;
@@ -243,6 +243,7 @@ async function viewSeats(tripId, q) {
 
   app.innerHTML = `${topbar('اختار مقعدك', `${trip.company} · ${timeLabel(trip.departAt)} · ${dateLabel(trip.departAt.slice(0, 10))}`, `#/trips?from=${cities.find((c) => c.name === trip.from)?.id}&to=${cities.find((c) => c.name === trip.to)?.id}&date=${trip.departAt.slice(0, 10)}&n=${n}&other=${q.other || 0}`)}
     <main>
+      ${trip.photo ? `<figure class="bus-photo"><img src="${esc(trip.photo)}" alt="صورة ${esc(vehicleName(trip.kind, trip.vehicle))}"><figcaption>${esc(vehicleName(trip.kind, trip.vehicle))} · ${esc(trip.company)}</figcaption></figure>` : ''}
       <div class="alert info">${n === 1 ? 'اختار مقعداً واحداً' : `اختار ${n} مقاعد`} من المقاعد البيضاء</div>
       <div class="legend"><span><i class="free"></i>فاضي</span><span><i class="taken"></i>محجوز</span><span><i class="mine"></i>مقعدك</span></div>
       <div class="bus">
