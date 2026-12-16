@@ -180,13 +180,23 @@ with sync_playwright() as p:
     co.goto(BASE + '/company')
     co.fill('[name=phone]', '0911000001'); co.fill('[name=password]', 'company-demo-123')
     co.click('button[type=submit]')
-    co.wait_for_selector('table')
+    co.wait_for_selector('.ctrip-card')
     shot(co, '30-company-trips')
-    co.locator('tr', has_text='20/49').locator('[data-pax]').click()
-    co.wait_for_selector('.sheet table')
-    boarded = co.locator('.sheet .badge.ok').count()
+    # الرحلة في قسم مدينة تحركها، وفيها 20 مؤكد، 2 صعدوا (أخضر)
+    card = co.locator('.ctrip-card', has_text='20/49').first
+    if not card.count():
+        for tab in co.locator('.city-tabs .chip').all():
+            tab.click(); co.wait_for_timeout(600)
+            if co.locator('.ctrip-card', has_text='20/49').count(): break
+        card = co.locator('.ctrip-card', has_text='20/49').first
+    card.click()
+    co.wait_for_selector('.bgrid .bseat')
+    boarded = co.locator('.bseat.boarded').count()
     assert boarded == 2, f'المتوقع 2 صعدوا، وجدنا {boarded}'
-    shot(co, '31-company-passengers', full=False)
+    assert co.locator('.bseat.paid').count() == 18
+    shot(co, '31-company-board', full=False)
+    co.locator('.bseat.boarded').first.click(); co.wait_for_selector('.sheet .facts')
+    assert 'صعد الباص' in co.locator('.sheet').inner_text()
     co.keyboard.press('Escape')
     co.goto(BASE + '/company#/new'); co.wait_for_selector('form')
     co.fill('[name=price]', '175000')
@@ -198,7 +208,7 @@ with sync_playwright() as p:
         shot(co, f'33-company-{name}')
     cm = browser.new_context(**mobile).new_page(); watch(cm, 'company-mobile')
     cm.goto(BASE + '/company'); cm.fill('[name=phone]', '0911000001'); cm.fill('[name=password]', 'company-demo-123')
-    cm.click('button[type=submit]'); cm.wait_for_selector('table')
+    cm.click('button[type=submit]'); cm.wait_for_selector('.ctrip-card')
     shot(cm, '34-company-mobile')
     am = browser.new_context(**mobile).new_page(); watch(am, 'admin-mobile')
     am.goto(BASE + '/admin'); am.fill('[name=phone]', '0900000000'); am.fill('[name=password]', 'admin-demo-123')
