@@ -33,25 +33,26 @@ const companies = [
   { name: 'شركة أ للنقل', owner: ['مسؤول شركة أ', '+249911000001'], inspector: ['مشرف أ', '+249911000101'] },
   { name: 'شركة ب للسفريات', owner: ['مسؤول شركة ب', '+249911000002'], inspector: ['مشرف ب', '+249911000102'] },
 ];
-const routes = [['الخرطوم', 'بورتسودان', '06:00', 175000], ['الخرطوم', 'عطبرة', '07:30', 90000], ['الخرطوم', 'ود مدني', '09:00', 40000], ['عطبرة', 'بورتسودان', '14:00', 110000]];
+const routes = [['الخرطوم', 'بورتسودان', '06:00', 175000, 720], ['الخرطوم', 'عطبرة', '07:30', 90000, 330], ['الخرطوم', 'ود مدني', '09:00', 40000, 150], ['عطبرة', 'بورتسودان', '14:00', 110000, 420]];
 
 companies.forEach((c, ci) => {
   const cid = d.prepare(`INSERT INTO companies (name, phone, commission_pct, pay_bank, pay_account, pay_holder, pay_note, subscription_until, created_at)
     VALUES (?, ?, 5, 'بنك الخرطوم (بنكك)', ?, ?, 'اكتب رقم الحجز في خانة التعليق', ?, ?)`).run(c.name, c.owner[1], `[حساب ${c.name}]`, c.name, now + 30 * 86400000, now).lastInsertRowid;
   d.prepare("INSERT INTO wallet_tx (company_id, amount, kind, note, created_at) VALUES (?, 500000, 'adjust', 'رصيد تجريبي', ?)").run(cid, now);
+  d.prepare('UPDATE companies SET baggage_policy = ?, cancel_policy = ? WHERE id = ?').run('شنطة واحدة حتى 20 كيلو مجاناً، والشنطة الإضافية 3,000 ج.', 'استرداد كامل قبل 24 ساعة من القيام، و50% قبل 6 ساعات، ولا يوجد استرداد بعد ذلك.', cid);
   d.prepare("INSERT INTO users (role, name, phone, password_hash, company_id, created_at) VALUES ('company', ?, ?, ?, ?, ?)")
     .run(c.owner[0], c.owner[1], auth.hashPassword('company-demo-123'), cid, now);
   d.prepare("INSERT INTO users (role, name, phone, password_hash, company_id, created_at) VALUES ('inspector', ?, ?, ?, ?, ?)")
     .run(c.inspector[0], c.inspector[1], auth.hashPassword('inspector-demo-123'), cid, now);
-  routes.forEach(([from, to, time, price], ri) => {
+  routes.forEach(([from, to, time, price, dur], ri) => {
     const vid = d.prepare("INSERT INTO vehicles (company_id, kind, label, plate, seat_count) VALUES (?, 'bus', ?, ?, 49)").run(cid, `بص ${ri + 1}${ci ? '0' : ''}`, `خ ${4500 + ri * 7 + ci}`).lastInsertRowid;
     for (let i = 0; i < 7; i++) {
       const date = addDays(today, i);
       const [h, m] = time.split(':').map(Number);
       const at = `${date}T${String((h + ci * 2) % 24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
       if (at <= sudanNow().dateTime) continue;
-      d.prepare(`INSERT INTO trips (company_id, vehicle_id, from_city_id, to_city_id, depart_at, depart_date, base_price, station, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'الميناء البري', ?)`).run(cid, vid, city(from), city(to), at, date, price + ci * 5000, now);
+      d.prepare(`INSERT INTO trips (company_id, vehicle_id, from_city_id, to_city_id, depart_at, depart_date, base_price, station, created_at, duration_min, amenities)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'الميناء البري', ?, ?, ?)`).run(cid, vid, city(from), city(to), at, date, price + ci * 5000, now, dur + ci * 15, ci ? 'ac,water' : 'ac,wifi,usb,water,wc');
     }
   });
 });

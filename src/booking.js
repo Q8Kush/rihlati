@@ -5,6 +5,7 @@ const db = require('./db');
 const config = require('./config');
 const codes = require('./codes');
 const commerce = require('./commerce');
+const tripinfo = require('./tripinfo');
 const qr = require('./qr');
 const { bad, notFound, conflict, sudanNow, randomRef, ID_LABELS, paymentRef } = require('./util');
 
@@ -34,6 +35,7 @@ function priceFor(trip) {
 
 const TRIP_SELECT = `
   SELECT t.*, c.name AS company_name, c.active AS company_active, c.pay_account AS company_pay_account,
+         c.baggage_policy, c.cancel_policy,
          v.kind, v.label AS vehicle_label, v.seat_count, v.id AS vehicle_id_, v.photo AS vehicle_photo,
          fc.name AS from_city, tc.name AS to_city
   FROM trips t
@@ -53,7 +55,7 @@ function takenSeats(tripId) {
 
 // الحجز مفتوح فقط لرحلة قادمة لشركة نشطة: حساب استلام، اشتراك ساري، ومحفظة غير مديونة
 function isBookable(trip, status = null) {
-  if (!trip || trip.status !== 'scheduled' || trip.depart_at <= sudanNow().dateTime) return false;
+  if (!trip || trip.status !== 'scheduled' || trip.depart_at <= sudanNow().dateTime || trip.departed_at) return false; // اتحركت فعلاً حتى لو قبل موعدها
   const st = status || commerce.companyStatus(trip.company_id);
   return Boolean(st && st.bookable);
 }
@@ -63,9 +65,20 @@ function publicTrip(trip, statusCache = null) {
   const { price, surcharge } = priceFor(trip);
   let st = statusCache && statusCache.get(trip.company_id);
   if (!st) { st = commerce.companyStatus(trip.company_id); if (statusCache) statusCache.set(trip.company_id, st); }
+  let rate = statusCache && statusCache.get('r' + trip.company_id);
+  if (!rate) { rate = tripinfo.rating(trip.company_id); if (statusCache) statusCache.set('r' + trip.company_id, rate); }
+  const op = tripinfo.opStatus(trip);
   return {
     id: trip.id,
+    companyId: trip.company_id,
     company: trip.company_name,
+    rating: rate,
+    durationMin: trip.duration_min || 0,
+    arriveAt: tripinfo.arrival(trip),
+    amenities: tripinfo.parseAmenities(trip.amenities).map((k) => ({ key: k, label: tripinfo.AMENITIES[k] })),
+    opStatus: op.key,
+    opText: op.text,
+    delayMin: trip.delay_min || 0,
     verified: Boolean(st && st.verified),
     featured: Boolean(st && st.featured),
     kind: trip.kind,
@@ -110,9 +123,18 @@ function paymentInfo(companyId) {
 }
 
 // إنشاء حجز مؤقت. passengers: [{seatNo, name, phone}]
-function createOrder({ tripId, passengers, contactName, contactPhone, forOther }) {
+function createOrder({ tripId, passengers, contactName, contactPhone, forOther, idemKey = null }) {
   expireHolds();
   return db.tx((d) => {
+    // منع التكرار: نفس المفتاح (إعادة إرسال بسبب انقطاع النت) يرجّع نفس الحجز بدل حجز جديد
+    if (idemKey) {
+      const prev = d.prepare('SELECT * FROM orders WHERE idem_key = ?').get(idemKey);
+      if (prev) {
+        if (prev.trip_id !== tripId) throw conflict('مفتاح الطلب مستخدم لحجز آخر', 'idem_mismatch');
+        const p = d.prepare('SELECT price FROM tickets WHERE order_id = ? LIMIT 1').get(prev.id);
+        return { ref: prev.ref, holdExpiresAt: prev.hold_expires_at, total: prev.total, price: p ? p.price : 0, familyFee: prev.family_fee || 0, replayed: true, status: prev.status };
+      }
+    }
     const trip = getTrip(tripId);
     if (!trip) throw notFound('الرحلة غير موجودة');
     if (!isBookable(trip)) throw conflict('الحجز مقفول لهذه الرحلة', 'not_bookable');
@@ -130,9 +152,9 @@ function createOrder({ tripId, passengers, contactName, contactPhone, forOther }
     const ref = randomRef(10);
     const now = Date.now();
     const holdUntil = now + config.holdMinutes * 60000;
-    const o = d.prepare(`INSERT INTO orders (ref, trip_id, contact_name, contact_phone, for_other, total, family_fee, status, hold_expires_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'held', ?, ?)`)
-      .run(ref, trip.id, contactName, contactPhone, forOther ? 1 : 0, total, familyFee, holdUntil, now);
+    const o = d.prepare(`INSERT INTO orders (ref, trip_id, contact_name, contact_phone, for_other, total, family_fee, status, hold_expires_at, created_at, idem_key)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'held', ?, ?, ?)`)
+      .run(ref, trip.id, contactName, contactPhone, forOther ? 1 : 0, total, familyFee, holdUntil, now, idemKey);
     const ins = d.prepare(`INSERT INTO tickets (order_id, trip_id, seat_no, passenger_name, passenger_phone, id_type, id_number, price, travel_date)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const p of passengers) ins.run(o.lastInsertRowid, trip.id, p.seatNo, p.name, p.phone, p.idType, p.idNumber, price, trip.depart_date);

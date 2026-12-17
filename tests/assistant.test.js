@@ -202,3 +202,11 @@ test('خالد يجاوب على موضوع الشركة المحدد', async ()
   r = await co('السلام عليكم');
   assert.ok(r.text.includes('خالد'), r.text);
 });
+
+test('يحيى يشرح التتبع وطلب الإلغاء الجديد', async () => {
+  let r = await assistant.reply({ message: 'البص وين هسي داير اعرف متين يصل', context: {} });
+  assert.equal(r.employee.key, 'yahya');
+  assert.ok(r.text.includes('الوصول المتوقع') && r.text.includes('أهلك'), r.text);
+  r = await assistant.reply({ message: 'داير الغي حجزي وارجع قروشي', context: {} });
+  assert.ok(r.text.includes('طلب إلغاء الحجز') && r.text.includes('رقم التحويل'), r.text);
+});

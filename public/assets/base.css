@@ -313,3 +313,13 @@ body[data-theme="inspector"] .drawer nav a[aria-current="page"] { color: var(--s
 
 .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 @media (max-width: 560px) { .legend5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .veh-card .body .row .btn { flex: 1; } }
+
+/* تشغيل الرحلة (الكمساري) */
+.ops { gap: 10px; }
+.ops-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.ops-btns .btn { min-height: 50px; }
+.amen-pick { border: 1.5px solid var(--nile-line); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.amen-pick legend { font-size: 13px; font-weight: 700; padding: 0 4px; }
+.amen-pick label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; min-height: 36px; }
+.stars { color: #F5B700; letter-spacing: 1px; }
+.stars .off { color: #CBD5E1; }

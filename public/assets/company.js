@@ -33,6 +33,7 @@ async function pollMissing(first = false) {
     r.missing.forEach((m) => seenAlerts.add(`${m.tripId}:${m.seats.join(',')}`));
     const changed = JSON.stringify(r.missing) !== JSON.stringify(missing);
     missing = r.missing;
+    if (r.cancelPending !== cancelPending) { cancelPending = r.cancelPending; if (!first && !document.querySelector('.sheet-backdrop')) route(); }
     if (!first && fresh.length) notify(fresh);
     if (changed && !first && !location.hash.startsWith('#/new') && !document.querySelector('.sheet-backdrop')) route();
   } catch { /* بدون نت: نحاول المرة الجاية */ }
@@ -49,8 +50,17 @@ function notify(list) {
 
 const NAV = [
   ['orders', 'الحجوزات والإيصالات'], ['', 'الرحلات'], ['new', 'رحلة جديدة'], ['vehicles', 'البصات والقطارات'], ['prices', 'الأسعار المؤقتة'],
+  ['cancels', 'طلبات الإلغاء'], ['reviews', 'التقييمات'], ['profile', 'ملف الشركة والسياسات'],
   ['wallet', 'المحفظة والاشتراك'], ['inspectors', 'المشرفون'], ['account', 'حساب الاستلام وكلمة المرور'], ['help', 'الدعم — خالد'],
 ];
+let cancelPending = 0;
+const AMEN = [['ac', 'تكييف'], ['wifi', 'واي فاي'], ['usb', 'شاحن جوال'], ['water', 'مياه'], ['meal', 'وجبة'], ['wc', 'حمّام'], ['tv', 'شاشة'], ['recline', 'مقاعد مريحة']];
+const amenFields = (sel = []) => `<fieldset class="amen-pick"><legend>الخدمات في الرحلة</legend>${AMEN.map(([k, l]) => `<label><input type="checkbox" name="amen" value="${k}" ${sel.includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset>`;
+const durFields = (min = 0) => `<div class="grid2"><label class="field">مدة الرحلة — ساعات<input class="input ltr" name="durH" inputmode="numeric" value="${min ? Math.floor(min / 60) : ''}" placeholder="5"></label>
+  <label class="field">ودقائق<input class="input ltr" name="durM" inputmode="numeric" value="${min ? min % 60 : ''}" placeholder="30"></label></div>`;
+const readDur = (f) => { const h = Number(f.durH.value || 0), m = Number(f.durM.value || 0); return Number.isFinite(h) && Number.isFinite(m) ? Math.round(h * 60 + m) : 0; };
+const readAmen = (f) => [...f.querySelectorAll('[name=amen]:checked')].map((x) => x.value);
+const durText = (m) => { if (!m) return 'غير محددة'; const h = Math.floor(m / 60), mm = m % 60; return [h ? `${h} ساعة` : '', mm ? `${mm} دقيقة` : ''].filter(Boolean).join(' و'); };
 
 function shell(active, title, body, actions = '') {
   app.innerHTML = `<div class="mobile-bar">${menuButton()}<b>${esc(title)}</b>${pendingCount ? `<a class="badge sun" href="#/orders?status=pending_review">${pendingCount} إيصال</a>` : ''}</div>
@@ -58,7 +68,7 @@ function shell(active, title, body, actions = '') {
     <div class="shell">
     <nav class="side" aria-label="أقسام لوحة الشركة">
       <span class="brand">${LOGO('#FFFFFF', '#0B3B66', '#F5B700')}<span>${companyName(user.company || 'رحلتي', bookStatus && bookStatus.verified)}</span></span>
-      ${NAV.map(([k, l]) => `<a href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${l}${k === 'orders' && pendingCount ? `<span class="count">${pendingCount}</span>` : ''}</a>`).join('')}
+      ${NAV.map(([k, l]) => `<a href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${l}${k === 'orders' && pendingCount ? `<span class="count">${pendingCount}</span>` : ''}${k === 'cancels' && cancelPending ? `<span class="count">${cancelPending}</span>` : ''}</a>`).join('')}
       <span class="grow"></span>
       <a href="#" data-logout>${ICONS.logout.replace('<svg', '<svg width="20" height="20"')}خروج</a>
     </nav>
@@ -194,6 +204,21 @@ async function viewTrip(id) {
           </div>
           <span class="muted small">اضغط على أي مقعد ملوّن عشان تشوف بيانات الراكب.</span>
         </div>
+        <div class="card">
+          <div class="row between"><b>حالة الرحلة</b><span class="badge ${t.live.status === 'delayed' ? 'err' : t.live.status === 'arrived' ? 'gray' : t.live.departedAt ? 'ok' : t.live.status === 'boarding' ? 'sun' : ''}">${esc(t.live.statusText)}</span></div>
+          <div class="facts">
+            <div class="fact"><span>المدة المتوقعة</span><b>${esc(durText(t.durationMin))}</b></div>
+            <div class="fact"><span>الوصول المتوقع</span><b>${t.live.arriveAt ? esc(timeLabel(t.live.arriveAt)) : '—'}</b></div>
+          </div>
+          ${t.live.location ? `<div class="row wrap small"><span>${t.live.location.stale ? '⚠️ آخر موقع قبل ' + t.live.location.ageMin + ' دقيقة' : '📍 الموقع مباشر (قبل ' + t.live.location.ageMin + ' د)'}</span><a class="btn sm soft" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${t.live.location.lat},${t.live.location.lng}">الخريطة</a></div>` : ''}
+          ${t.live.note ? `<span class="muted small">ملاحظة: ${esc(t.live.note)}</span>` : ''}
+          ${t.status === 'scheduled' && t.live.status !== 'arrived' ? `<div class="row wrap">
+            ${!t.live.departedAt ? '<button class="btn soft sm" data-op="boarding">بدأ الصعود</button><button class="btn sm" data-op="departed">تحركت</button>' : '<button class="btn sm" data-op="arrived">وصلت</button>'}
+            <button class="btn soft sm" data-op="delayed">تأخير</button></div>
+            <span class="muted small">الكمساري بيحدّث الحالة من تطبيقه ويرسل الموقع. تقدر تحدّثها من هنا لو ما قدر.</span>` : ''}
+          ${t.amenities.length ? `<span class="small">الخدمات: ${t.amenities.map((k) => esc((AMEN.find((a) => a[0] === k) || [k, k])[1])).join('، ')}</span>` : ''}
+          <button class="btn soft sm" data-info>تعديل المدة والخدمات والمحطة</button>
+        </div>
         <div class="row wrap"><a class="btn soft sm" href="#/orders?trip=${t.id}">كل حجوزات الرحلة والإيصالات</a>
           ${t.status === 'scheduled' && !t.departed ? '<button class="btn danger sm" data-cancel>إلغاء الرحلة</button>' : ''}</div>
       </div>
@@ -204,6 +229,36 @@ async function viewTrip(id) {
     busy(al, true);
     try { const r = await api('POST', `/api/company/trips/${id}/alert`, {}); toast(`وصل التنبيه للكمساري: المقاعد ${r.seats.join('، ')}`); route(); } finally { busy(al, false); }
   }));
+  $$('[data-op]', app).forEach((b) => b.addEventListener('click', () => guard(async () => {
+    const status = b.dataset.op;
+    let body = { status };
+    if (status === 'delayed') {
+      const v = await new Promise((resolve) => {
+        const sh = sheet(`<h2>تأخير الرحلة</h2><label class="field">التأخير بالدقائق<input class="input ltr" name="min" inputmode="numeric" placeholder="30"></label>
+          <label class="field">السبب (بيظهر للركاب)<input class="input" name="note" maxlength="200"></label>
+          <div class="row"><button class="btn grow" data-ok>إرسال</button><button class="btn soft" data-close>رجوع</button></div>`);
+        sh.el.querySelector('[data-close]').addEventListener('click', () => resolve(null));
+        sh.el.querySelector('[data-ok]').addEventListener('click', () => { const m = Number(sh.el.querySelector('[name=min]').value); sh.close(); resolve({ delayMin: m, note: sh.el.querySelector('[name=note]').value }); });
+      });
+      if (!v) return;
+      body = { ...body, ...v };
+    }
+    if (status === 'arrived' && !(await confirmSheet('تأكيد وصول الرحلة؟ بيقيف التتبع.', 'نعم، وصلت'))) return;
+    await api('POST', `/api/company/trips/${id}/status`, body);
+    toast('تم تحديث حالة الرحلة'); route();
+  })));
+  const info = $('[data-info]', app);
+  if (info) info.addEventListener('click', () => {
+    const sh = sheet(`<div class="row between"><h2>معلومات الرحلة</h2><button class="icon-btn light" data-close aria-label="إغلاق">${ICONS.close}</button></div>
+      <form novalidate class="stack">${durFields(t.durationMin)}<label class="field">محطة القيام<input class="input" name="station" maxlength="80" value="${esc(t.station || '')}"></label>${amenFields(t.amenities)}
+      <div class="alert err" hidden></div><div class="row"><button class="btn grow" type="submit">حفظ</button><button class="btn soft" type="button" data-close>رجوع</button></div></form>`);
+    const f = sh.el.querySelector('form');
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = f.querySelector('.alert'); err.hidden = true;
+      try { await api('PUT', `/api/company/trips/${id}/info`, { durationMin: readDur(f), station: f.station.value, amenities: readAmen(f) }); sh.close(); toast('تم الحفظ'); route(); } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+    });
+  });
   const cancel = $('[data-cancel]', app);
   if (cancel) cancel.addEventListener('click', () => guard(async () => {
     if (!(await confirmSheet('إلغاء الرحلة؟ الحجوزات غير المدفوعة تُلغى، والمدفوعة تُرجعها إدارة رحلتي للركاب.', 'نعم، ألغِ الرحلة', true))) return;
@@ -380,6 +435,9 @@ async function viewNew(q = {}) {
         <label class="field">سعر التذكرة (جنيه)<input class="input ltr" name="price" inputmode="numeric" placeholder="مثال: 175000" required></label>
       </div>
       <label class="field">محطة القيام<input class="input" name="station" placeholder="مثال: الميناء البري" maxlength="80"></label>
+      ${durFields()}
+      <span class="muted small" style="margin-top:-6px">المدة بتحسب وقت الوصول المتوقع للمسافر، وبتسمح باقتراح رحلاتك كرحلات متصلة.</span>
+      ${amenFields(['ac'])}
       <label class="field">كرّر الرحلة يومياً<select class="input" name="repeat">
         <option value="0">لا، رحلة واحدة</option>${[6, 13, 29].map((n) => `<option value="${n}">لمدة ${n + 1} يوماً</option>`).join('')}</select></label>
       <div class="alert err" hidden></div>
@@ -395,7 +453,7 @@ async function viewNew(q = {}) {
       const price = Number(String(form.price.value).replace(/[^\d]/g, ''));
       const r = await api('POST', '/api/company/trips', {
         vehicleId: Number(form.vehicle.value), fromCityId: Number(form.from.value), toCityId: Number(form.to.value),
-        departAt: `${form.date.value}T${form.time.value}`, basePrice: price, station: form.station.value, repeatDays: Number(form.repeat.value),
+        departAt: `${form.date.value}T${form.time.value}`, basePrice: price, station: form.station.value, repeatDays: Number(form.repeat.value), durationMin: readDur(form), amenities: readAmen(form),
       });
       toast(r.skipped.length ? `حُفظت ${r.created.length} رحلة، وتُركت ${r.skipped.length} أيام لأن البص مشغول` : `تم حفظ ${r.created.length === 1 ? 'الرحلة' : r.created.length + ' رحلات'}`);
       location.hash = `#/?city=${form.from.value}`;
@@ -570,6 +628,96 @@ async function viewPayments() {
     </tbody></table></div>` : '<div class="card empty">ما في دفعات عمولة مسجلة بعد</div>');
 }
 
+// ---------- طلبات الإلغاء والاسترداد ----------
+const CR_TABS = [['pending', 'جديدة'], ['approved', 'تنتظر التحويل'], ['refunded', 'اترجعت'], ['rejected', 'مرفوضة'], ['', 'الكل']];
+async function viewCancels(q) {
+  loading('cancels', 'طلبات الإلغاء');
+  const status = q.status === undefined ? 'pending' : q.status;
+  const { requests } = await api('GET', `/api/company/cancel-requests${status ? `?status=${status}` : ''}`);
+  const badge = { pending: 'sun', approved: 'sun', refunded: 'ok', rejected: 'err' };
+  shell('cancels', 'طلبات الإلغاء والاسترداد', `
+    <div class="alert info"><span>المسافر بيطلب الإلغاء من تذكرته قبل التحرك. لو وافقت: الحجز بيتلغى والمقاعد بتتحرر وعمولة رحلتي بترجع لمحفظتك، وإنت بتحوّل المبلغ للمسافر مباشرة وتكتب رقم التحويل هنا.</span></div>
+    <nav class="status-tabs">${CR_TABS.map(([k, l]) => `<a href="#/cancels?status=${k}" ${k === status ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
+    ${requests.length ? requests.map((x) => `<article class="order-card ${x.status === 'pending' ? 'pending' : ''}">
+      <div class="row between wrap"><b>${esc(x.contactName)} · <span dir="ltr">${esc(x.ref)}</span></b><span class="badge ${badge[x.status]}">${esc(x.statusText)}</span></div>
+      <div class="facts">
+        <div class="fact"><span>الرحلة</span><b>${esc(x.route)} · ${esc(timeLabel(x.departAt))} ${esc(dateLabel(x.departAt.slice(0, 10), false))}</b></div>
+        <div class="fact"><span>المقاعد</span><b>${x.seats.join('، ')}</b></div>
+        <div class="fact"><span>قيمة التذاكر</span><b>${money(x.ticketsTotal)}</b></div>
+        <div class="fact"><span>رقم عملية الدفع</span><b dir="ltr" style="text-align:right">${esc(x.paymentRef || '—')}</b></div>
+        <div class="fact"><span>يرجع المبلغ على</span><b>${esc(x.refundTo)}</b></div>
+        <div class="fact"><span>جوال</span><b dir="ltr" style="text-align:right">${esc(x.contactPhone)}</b></div>
+        ${x.status === 'approved' || x.status === 'refunded' ? `<div class="fact"><span>المبلغ المسترد</span><b>${money(x.refundAmount)}</b></div>` : ''}
+        ${x.refundRef ? `<div class="fact"><span>رقم التحويل</span><b dir="ltr" style="text-align:right">${esc(x.refundRef)}</b></div>` : ''}
+      </div>
+      <div class="alert info"><span>سبب المسافر: ${esc(x.reason)}</span></div>
+      ${x.note ? `<span class="muted small">ملاحظتك: ${esc(x.note)}</span>` : ''}
+      <div class="row wrap">
+        ${x.status === 'pending' ? `<button class="btn sm" data-approve="${x.id}" data-max="${x.ticketsTotal}">موافقة وإلغاء الحجز</button><button class="btn danger sm" data-reject="${x.id}">رفض</button>` : ''}
+        ${x.status === 'approved' ? `<button class="btn sm" data-refunded="${x.id}">حوّلت المبلغ — سجّل رقم التحويل</button>` : ''}
+        <a class="btn soft sm" target="_blank" rel="noopener" href="https://wa.me/${esc(String(x.contactPhone).replace(/\D/g, ''))}">واتساب المسافر</a>
+      </div>
+    </article>`).join('') : '<div class="card empty">ما في طلبات هنا</div>'}`);
+  const form = (title, fields, onOk) => {
+    const sh = sheet(`<h2>${title}</h2><form class="stack" novalidate>${fields}<div class="alert err" hidden></div><div class="row"><button class="btn grow" type="submit">تأكيد</button><button class="btn soft" type="button" data-close>رجوع</button></div></form>`);
+    const f = sh.el.querySelector('form');
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault(); const err = f.querySelector('.alert'); err.hidden = true;
+      const btn = f.querySelector('button[type=submit]'); busy(btn, true);
+      try { await onOk(f); sh.close(); route(); } catch (ex) { err.textContent = ex.message; err.hidden = false; busy(btn, false); }
+    });
+  };
+  $$('[data-approve]', app).forEach((b) => b.addEventListener('click', () => form('موافقة على الإلغاء',
+    `<label class="field">المبلغ اللي بترجعه للمسافر (جنيه)<input class="input ltr" name="amount" inputmode="numeric" value="${b.dataset.max}"></label>
+     <span class="muted small">أقصى مبلغ ${money(Number(b.dataset.max))}. لو سياستك فيها خصم، اكتب المبلغ بعد الخصم.</span>
+     <label class="field">ملاحظة للمسافر (اختياري)<input class="input" name="note" maxlength="300" placeholder="مثلاً: خصم 10% حسب سياسة الإلغاء"></label>`,
+    async (f) => { await api('POST', `/api/company/cancel-requests/${b.dataset.approve}/decide`, { approve: true, refundAmount: Number(String(f.amount.value).replace(/[^\d]/g, '')), note: f.note.value }); toast('تمت الموافقة واتلغى الحجز'); })));
+  $$('[data-reject]', app).forEach((b) => b.addEventListener('click', () => form('رفض طلب الإلغاء',
+    '<label class="field">سبب الرفض (بيظهر للمسافر)<input class="input" name="note" maxlength="300" placeholder="مثلاً: الطلب بعد الموعد المسموح للإلغاء"></label>',
+    async (f) => { await api('POST', `/api/company/cancel-requests/${b.dataset.reject}/decide`, { approve: false, note: f.note.value }); toast('تم الرفض'); })));
+  $$('[data-refunded]', app).forEach((b) => b.addEventListener('click', () => form('تسجيل إرجاع المبلغ',
+    '<label class="field">رقم عملية التحويل للمسافر<input class="input ltr" name="ref" maxlength="60"></label>',
+    async (f) => { await api('POST', `/api/company/cancel-requests/${b.dataset.refunded}/refunded`, { refundRef: f.ref.value }); toast('تم — المسافر بيشوف رقم التحويل في تذكرته'); })));
+}
+
+// ---------- التقييمات ----------
+async function viewReviews() {
+  loading('reviews', 'التقييمات');
+  const { rating, reviews } = await api('GET', '/api/company/reviews');
+  const st = (n) => `<span class="stars">${'★'.repeat(n)}<span class="off">${'★'.repeat(5 - n)}</span></span>`;
+  shell('reviews', 'تقييمات المسافرين', `
+    <div class="grid4"><div class="stat"><span>متوسط التقييم</span><b>${rating.count ? rating.avg + ' / 5' : '—'}</b></div><div class="stat"><span>عدد التقييمات</span><b>${rating.count}</b></div></div>
+    <span class="muted small">التقييم بيكون فقط من مسافر ركب فعلاً (الكمساري مسح تذكرته أو الرحلة وصلت)، وبيظهر في نتائج البحث. ردّك بيظهر تحت التقييم.</span>
+    ${reviews.length ? reviews.map((v) => `<article class="card">
+      <div class="row between"><b>${esc(v.author || 'مسافر')}</b>${st(v.rating)}</div>
+      ${v.comment ? `<p style="margin:0">${esc(v.comment)}</p>` : ''}
+      <span class="muted small">${esc(v.fromCity)} ← ${esc(v.toCity)} · ${esc(dateLabel(new Date(v.at + 2 * 3600000).toISOString().slice(0, 10), false))}${v.hidden ? ' · <span class="badge gray">مخفي من الإدارة</span>' : ''}</span>
+      <form class="row" data-reply="${v.id}"><input class="input grow" name="reply" maxlength="400" placeholder="ردّك على المسافر" value="${esc(v.reply || '')}"><button class="btn soft sm" type="submit">${v.reply ? 'تعديل الرد' : 'رد'}</button></form>
+    </article>`).join('') : '<div class="card empty">لسه ما في تقييمات</div>'}`);
+  $$('[data-reply]', app).forEach((f) => f.addEventListener('submit', (e) => { e.preventDefault(); guard(async () => { await api('POST', `/api/company/reviews/${f.dataset.reply}/reply`, { reply: f.reply.value }); toast('تم حفظ الرد'); }); }));
+}
+
+// ---------- ملف الشركة والسياسات ----------
+async function viewProfile() {
+  loading('profile', 'ملف الشركة والسياسات');
+  const p = await api('GET', '/api/company/profile');
+  shell('profile', 'ملف الشركة والسياسات', `
+    <form class="card" style="max-width:720px" novalidate>
+      <span class="muted small">السياسات دي بتظهر للمسافر في صفحة تفاصيل الرحلة قبل ما يحجز، وفي تذكرته. كلما كانت واضحة، قلّت الخلافات والإلغاءات.</span>
+      <label class="field">نبذة عن الشركة<textarea class="input" name="about" maxlength="400" placeholder="مثلاً: سفريات منذ 1998، أسطول حديث مكيف">${esc(p.about)}</textarea></label>
+      <label class="field">سياسة الأمتعة<textarea class="input" name="baggage" maxlength="600" rows="3" placeholder="مثلاً: شنطة واحدة حتى 20 كيلو مجاناً، والزيادة 2,000 ج للكيلو">${esc(p.baggage)}</textarea></label>
+      <label class="field">سياسة الإلغاء والاسترداد<textarea class="input" name="cancel" maxlength="800" rows="4" placeholder="مثلاً: استرداد كامل قبل 24 ساعة من القيام، و50% قبل 6 ساعات، ولا استرداد بعدها">${esc(p.cancel)}</textarea></label>
+      <div class="alert err" hidden></div>
+      <button class="btn" type="submit">حفظ</button>
+    </form>`);
+  const f = $('form', app);
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('.alert', f); err.hidden = true;
+    try { await api('PUT', '/api/company/profile', { about: f.about.value, baggage: f.baggage.value, cancel: f.cancel.value }); toast('تم الحفظ'); } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+  });
+}
+
 function viewAccount() {
   shell('account', 'حساب الاستلام وكلمة المرور', '<div data-payment></div><div data-password></div>');
   mountPaymentForm($('[data-payment]', app));
@@ -583,7 +731,7 @@ function route() {
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
   if (path.startsWith('trip/')) { const id = Number(path.slice(5)); clearInterval(boardTimer); loading(`trip/${id}`, 'الرحلة'); guard(() => viewTrip(id)); return; }
-  const views = { '': () => viewTrips(q), orders: () => viewOrders(q), wallet: viewWallet, help: viewHelp, new: () => viewNew(q), vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount };
+  const views = { '': () => viewTrips(q), orders: () => viewOrders(q), wallet: viewWallet, help: viewHelp, new: () => viewNew(q), vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount, cancels: () => viewCancels(q), reviews: viewReviews, profile: viewProfile };
   guard(views[path] || views['']);
 }
 

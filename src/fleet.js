@@ -144,6 +144,8 @@ function tripBoard(companyId, tripId) {
       vehicle: t.vehicle, kind: t.kind, plate: t.plate, seatCount: t.seat_count,
       photo: t.photo ? `/api/vehicles/${t.vid}/photo?v=${encodeURIComponent(t.photo.slice(-12))}` : '',
       price: booking.priceFor(t).price, departed,
+      durationMin: t.duration_min || 0, amenities: require('./tripinfo').parseAmenities(t.amenities),
+      live: require('./journey').liveView(t),
     },
     counts: { free: t.seat_count - seats.length, unpaid: count('unpaid'), review: count('review'), paid: count('paid'), boarded: count('boarded') },
     missing: seats.filter((s) => s.missing).map((s) => s.seat),

@@ -4,6 +4,8 @@ const auth = require('../auth');
 const booking = require('../booking');
 const commerce = require('../commerce');
 const fleet = require('../fleet');
+const journey = require('../journey');
+const tripinfo = require('../tripinfo');
 const { ID_LABELS, bad, notFound, conflict, str, int, phone, isValidDate, isValidDateTime, sudanNow, addDays } = require('../util');
 
 const CO = { role: 'company' };
@@ -85,6 +87,8 @@ module.exports = function register(r) {
     const basePrice = int(body.basePrice, 'السعر', { min: 100, max: 100000000 });
     const station = typeof body.station === 'string' ? body.station.trim().slice(0, 80) : '';
     const repeatDays = body.repeatDays === undefined ? 0 : int(body.repeatDays, 'التكرار', { min: 0, max: 30 });
+    const durationMin = body.durationMin === undefined || body.durationMin === '' ? 0 : int(body.durationMin, 'مدة الرحلة', { min: 0, max: 72 * 60 });
+    const amenities = tripinfo.cleanAmenities(body.amenities);
     const d = db.get();
     const v = d.prepare('SELECT * FROM vehicles WHERE id = ? AND company_id = ? AND active = 1 AND deleted = 0').get(vehicleId, user.company_id);
     if (!v) throw notFound('البص غير موجود أو موقوف');
@@ -93,8 +97,8 @@ module.exports = function register(r) {
     if (departAt <= sudanNow().dateTime) throw bad('وقت القيام لازم يكون في المستقبل');
     if (departAt.slice(0, 10) > addDays(sudanNow().date, 90)) throw bad('أقصى مدة للجدولة 90 يوماً');
     return db.tx((tx) => {
-      const ins = tx.prepare(`INSERT INTO trips (company_id, vehicle_id, from_city_id, to_city_id, depart_at, depart_date, base_price, station, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      const ins = tx.prepare(`INSERT INTO trips (company_id, vehicle_id, from_city_id, to_city_id, depart_at, depart_date, base_price, station, created_at, duration_min, amenities)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       const clash = tx.prepare("SELECT 1 FROM trips WHERE vehicle_id = ? AND depart_date = ? AND status = 'scheduled'");
       const created = [];
       const skipped = [];
@@ -102,12 +106,46 @@ module.exports = function register(r) {
         const date = addDays(departAt.slice(0, 10), i);
         if (clash.get(vehicleId, date)) { skipped.push(date); continue; }
         const at = date + departAt.slice(10);
-        created.push(Number(ins.run(user.company_id, vehicleId, fromId, toId, at, date, basePrice, station, Date.now()).lastInsertRowid));
+        created.push(Number(ins.run(user.company_id, vehicleId, fromId, toId, at, date, basePrice, station, Date.now(), durationMin, amenities).lastInsertRowid));
       }
       if (!created.length) throw conflict('البص عنده رحلة في نفس اليوم');
       return { created, skipped };
     });
   });
+
+  // تعديل معلومات الرحلة (المدة، الخدمات، المحطة) — السعر والوقت ثابتين بعد النشر
+  r.put('/api/company/trips/:id/info', CO, ({ user, params, body }) => {
+    const t = ownTrip(user, int(params.id, 'الرحلة', { min: 1 }));
+    const durationMin = body.durationMin === undefined || body.durationMin === '' ? 0 : int(body.durationMin, 'مدة الرحلة', { min: 0, max: 72 * 60 });
+    const station = typeof body.station === 'string' ? body.station.trim().slice(0, 80) : t.station;
+    db.get().prepare('UPDATE trips SET duration_min = ?, amenities = ?, station = ? WHERE id = ?').run(durationMin, tripinfo.cleanAmenities(body.amenities), station, t.id);
+    db.audit(user.id, 'trip.info', { id: t.id, durationMin });
+    return { ok: true };
+  });
+  r.post('/api/company/trips/:id/status', CO, ({ user, params, body }) => journey.setStatus(user.company_id, user.id, int(params.id, 'الرحلة', { min: 1 }), body));
+  r.get('/api/company/amenities', CO, () => ({ amenities: Object.entries(tripinfo.AMENITIES).map(([key, label]) => ({ key, label })) }));
+
+  // ملف الشركة: نبذة وسياسات الأمتعة والإلغاء (تظهر للمسافر قبل الحجز)
+  r.get('/api/company/profile', CO, ({ user }) => {
+    const c = db.get().prepare('SELECT name, about, baggage_policy, cancel_policy FROM companies WHERE id = ?').get(user.company_id);
+    return { name: c.name, about: c.about, baggage: c.baggage_policy, cancel: c.cancel_policy, rating: tripinfo.rating(user.company_id) };
+  });
+  r.put('/api/company/profile', CO, ({ user, body }) => {
+    const t = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    db.get().prepare('UPDATE companies SET about = ?, baggage_policy = ?, cancel_policy = ? WHERE id = ?')
+      .run(t(body.about, 400), t(body.baggage, 600), t(body.cancel, 800), user.company_id);
+    db.audit(user.id, 'company.profile', '');
+    return { ok: true };
+  });
+
+  // التقييمات
+  r.get('/api/company/reviews', CO, ({ user }) => ({ rating: tripinfo.rating(user.company_id), reviews: journey.listReviews(user.company_id, { limit: 100 }) }));
+  r.post('/api/company/reviews/:id/reply', CO, ({ user, params, body }) => journey.replyReview(user.company_id, int(params.id, 'التقييم', { min: 1 }), body.reply));
+
+  // طلبات الإلغاء والاسترداد
+  r.get('/api/company/cancel-requests', CO, ({ user, query }) => ({ requests: journey.listCancelRequests(user.company_id, ['pending', 'approved', 'refunded', 'rejected'].includes(query.status) ? query.status : '') }));
+  r.post('/api/company/cancel-requests/:id/decide', CO, ({ user, params, body }) => journey.decideCancel(user.company_id, user.id, int(params.id, 'الطلب', { min: 1 }), body));
+  r.post('/api/company/cancel-requests/:id/refunded', CO, ({ user, params, body }) => journey.markRefunded(user.company_id, user.id, int(params.id, 'الطلب', { min: 1 }), body));
 
   r.post('/api/company/trips/:id/cancel', CO, ({ user, params }) => {
     const t = ownTrip(user, int(params.id, 'الرحلة', { min: 1 }));
@@ -130,7 +168,10 @@ module.exports = function register(r) {
     auth.rateLimit('alert:' + user.id, 30, 60 * 60000);
     return fleet.sendAlert(user.company_id, user.id, int(params.id, 'الرحلة', { min: 1 }), body.message);
   });
-  r.get('/api/company/alerts', CO, ({ user }) => ({ missing: fleet.missingTrips(user.company_id) }));
+  r.get('/api/company/alerts', CO, ({ user }) => ({
+    missing: fleet.missingTrips(user.company_id),
+    cancelPending: db.get().prepare("SELECT COUNT(*) AS n FROM cancel_requests WHERE company_id = ? AND status IN ('pending','approved')").get(user.company_id).n,
+  }));
 
   r.get('/api/company/trips/:id/passengers', CO, ({ user, params }) => {
     const t = ownTrip(user, int(params.id, 'الرحلة', { min: 1 }));

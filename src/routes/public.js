@@ -4,10 +4,15 @@ const auth = require('../auth');
 const booking = require('../booking');
 const config = require('../config');
 const assistant = require('../assistant');
+const journey = require('../journey');
 const { bad, str, int, phone, loginId, idDoc, isValidDate, sudanNow, addDays, HttpError } = require('../util');
 
 module.exports = function register(r) {
-  r.get('/api/health', () => ({ ok: true, time: sudanNow().dateTime }));
+  // فحص الصحة: يتأكد أن قاعدة البيانات تقرأ فعلاً (للمراقبة من Railway)
+  r.get('/api/health', () => {
+    const ok = db.get().prepare('SELECT 1 AS x').get().x === 1;
+    return { ok, time: sudanNow().dateTime, backup: require('../backup').lastBackup() };
+  });
 
   r.get('/api/cities', () => ({
     cities: db.get().prepare('SELECT id, name FROM cities WHERE active = 1 ORDER BY id').all(),
@@ -22,11 +27,17 @@ module.exports = function register(r) {
     if (!isValidDate(date)) throw bad('التاريخ غير صحيح');
     const today = sudanNow().date;
     if (date < today || date > addDays(today, 60)) throw bad('اختار تاريخاً خلال الشهرين القادمين');
-    return { trips: booking.searchTrips(from, to, date) };
+    const trips = booking.searchTrips(from, to, date);
+    // ما في رحلة مباشرة؟ نقترح رحلات متصلة بانتظار آمن
+    return { trips, connections: trips.some((t) => t.bookable && t.seatsLeft) ? [] : journey.connections(from, to, date) };
   });
 
   r.get('/api/vehicles/:id/photo', ({ params }) => require('../fleet').photoFile(int(params.id, 'البص', { min: 1 })));
-  r.get('/api/trips/:id', ({ params }) => ({ trip: booking.tripWithSeats(int(params.id, 'الرحلة', { min: 1 })) }));
+  r.get('/api/trips/:id', ({ params }) => ({ trip: journey.tripDetails(int(params.id, 'الرحلة', { min: 1 })) }));
+  r.get('/api/track/:token', ({ params, ip }) => {
+    auth.rateLimit('track:' + ip, 120, 10 * 60000);
+    return journey.trackByToken(params.token);
+  });
 
   r.post('/api/orders', ({ body, ip }) => {
     auth.rateLimit('order:' + ip, 20, 10 * 60000);
@@ -49,7 +60,8 @@ module.exports = function register(r) {
     for (const p of passengers) {
       if (p.companion) { p.phone = guardian.phone; p.idType = 'companion'; p.idNumber = guardian.idNumber; }
     }
-    return booking.createOrder({ tripId, passengers, contactName, contactPhone, forOther: Boolean(body.forOther) });
+    const idemKey = typeof body.idempotencyKey === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(body.idempotencyKey) ? body.idempotencyKey : null;
+    return booking.createOrder({ tripId, passengers, contactName, contactPhone, forOther: Boolean(body.forOther), idemKey });
   });
 
   r.post('/api/orders/:ref/receipt', { raw: true }, ({ params, body, req, ip, query }) => {
@@ -57,6 +69,21 @@ module.exports = function register(r) {
     const type = String(req.headers['content-type'] || '').split(';')[0].trim();
     if (!body.length) throw bad('ارفع صورة الإيصال');
     return booking.attachReceipt(String(params.ref).toUpperCase(), body, type, query.txn);
+  });
+
+  // إضافات التذكرة: الحالة والتتبع، التقييم، وطلب الإلغاء (برقم الحجز + الجوال)
+  const owner = (query, body = {}) => phone(body.phone || query.p, 'رقم الجوال');
+  r.get('/api/orders/:ref/extras', ({ params, query, ip }) => {
+    auth.rateLimit('lookup:' + ip, 60, 10 * 60000);
+    return journey.orderExtras(params.ref, owner(query));
+  });
+  r.post('/api/orders/:ref/review', ({ params, query, body, ip }) => {
+    auth.rateLimit('review:' + ip, 10, 60 * 60000);
+    return journey.addReview(params.ref, owner(query, body), body);
+  });
+  r.post('/api/orders/:ref/cancel-request', ({ params, query, body, ip }) => {
+    auth.rateLimit('cancelreq:' + ip, 10, 60 * 60000);
+    return journey.requestCancel(params.ref, owner(query, body), body);
   });
 
   r.get('/api/orders/:ref', ({ params, query, ip }) => {

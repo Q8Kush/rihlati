@@ -35,6 +35,10 @@ with sync_playwright() as p:
     pg.wait_for_selector('.trip-card')
     shot(pg, '02-trips')
     pg.click('a.trip-card >> nth=0')
+    pg.wait_for_selector('.timeline')  # صفحة تفاصيل الرحلة: الوصول المتوقع والسياسات والتقييمات
+    assert 'وصول متوقع' in pg.locator('.timeline').inner_text()
+    shot(pg, '02b-trip-details')
+    pg.click('.sticky-foot a.btn')
     pg.wait_for_selector('.seat-grid')
     assert pg.locator('.seat:disabled').count() >= 19, 'المقاعد المحجوزة لم تظهر'
     pg.click('.seat[data-seat="3"]')

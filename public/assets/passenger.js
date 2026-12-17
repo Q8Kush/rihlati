@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, companyName, mountChat, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
+  LOGO, ICONS, esc, api, vehicleName, sheet, companyName, mountChat, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -7,6 +7,21 @@ const MAX_SEATS = 6;
 let cities = [];
 let timers = [];
 const clearTimers = () => { timers.forEach((t) => clearInterval(t)); timers = []; };
+
+// ---------- مساعدات العرض ----------
+const durLabel = (m) => { if (!m) return ''; const h = Math.floor(m / 60), mm = m % 60; return [h ? `${h} س` : '', mm ? `${mm} د` : ''].filter(Boolean).join(' '); };
+const stars = (avg, size = 14) => {
+  const full = Math.round(avg || 0);
+  return `<span class="stars" aria-label="${avg ? `تقييم ${avg} من 5` : 'بدون تقييم'}" style="font-size:${size}px">${'★'.repeat(full)}<span class="off">${'★'.repeat(5 - full)}</span></span>`;
+};
+const ratingChip = (r) => (r && r.count ? `<span class="rating-chip">${stars(r.avg, 12)}<b>${r.avg}</b><span class="muted">(${r.count})</span></span>` : '<span class="muted small">جديدة — بدون تقييم بعد</span>');
+const arrivalLabel = (t) => (t.arriveAt ? `${timeLabel(t.arriveAt)}${t.arriveAt.slice(0, 10) !== t.departAt.slice(0, 10) ? ' (+1)' : ''}` : '');
+const OP_BADGE = { boarding: 'sun', departed: 'ok', delayed: 'err', arrived: 'gray', cancelled: 'err' };
+const shareUrl = (path) => `${location.origin}/${path}`;
+async function shareOrCopy(title, text, url) {
+  try { if (navigator.share) { await navigator.share({ title, text, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast('تم نسخ الرابط'); } catch { toast(url); }
+}
 
 // ---------- التخزين على الجهاز ----------
 const store = {
@@ -40,6 +55,8 @@ async function route() {
   try {
     if (!cities.length) cities = (await api('GET', '/api/cities')).cities;
     if (parts[0] === 'trips') return await viewTrips(q);
+    if (parts[0] === 'trip') return await viewTripDetails(Number(parts[1]), q);
+    if (parts[0] === 'track') return await viewTrack(parts[1]);
     if (parts[0] === 'seats') return await viewSeats(Number(parts[1]), q);
     if (parts[0] === 'book') return viewBook();
     if (parts[0] === 'order') return await viewOrder(parts[1], q.p);
@@ -190,34 +207,149 @@ async function viewTrips(q) {
     <main><div class="spinner" role="status" aria-label="جاري البحث"></div></main>
     ${bottomNav('home')}`;
 
-  const { trips } = await api('GET', `/api/trips?from=${from}&to=${to}&date=${date}`);
+  const { trips: all, connections } = await api('GET', `/api/trips?from=${from}&to=${to}&date=${date}`);
   const main = $('main', app);
-  if (!trips.length) {
-    main.innerHTML = `<div class="card empty"><b>ما في رحلات في هذا اليوم</b><span>جرّب يوماً آخر من الأيام فوق</span></div>`;
+  const other = q.other || 0;
+  if (!all.length) {
+    main.innerHTML = connections.length ? `
+      <div class="alert info"><span>ما في رحلة مباشرة من ${esc(cityName(from))} لـ${esc(cityName(to))} في اليوم دا. لقينا ليك رحلات متصلة بانتظار آمن (ساعة على الأقل):</span></div>
+      ${connections.map((c) => `<article class="card conn">
+        <div class="row between"><b>عبر ${esc(c.via)}</b><span class="price">${money(c.total)}</span></div>
+        <span class="muted small">الوصول المتوقع ${esc(timeLabel(c.arriveAt || c.legs[1].departAt))} · انتظار ${esc(durLabel(c.waitMin))} في ${esc(c.via)}</span>
+        ${c.legs.map((l, i) => `<a class="leg" href="#/trip/${l.id}?n=${n}&other=${other}">
+          <span class="leg-no">${i + 1}</span>
+          <span class="grow"><b>${esc(l.from)} ← ${esc(l.to)}</b><small>${esc(timeLabel(l.departAt))}${l.arriveAt ? ` ← ${esc(timeLabel(l.arriveAt))}` : ''} · ${esc(l.company)} · ${l.seatsLeft} مقعد</small></span>
+          <span class="small">${money(l.price)}</span></a>`).join('')}
+        <span class="muted small">احجز كل رحلة براها. نصيحتنا: احجز الأولى، وبعد ما تتأكد احجز الثانية.</span>
+      </article>`).join('')}`
+      : `<div class="card empty"><b>ما في رحلات في هذا اليوم</b><span>جرّب يوماً آخر من الأيام فوق</span></div>`;
     return;
   }
-  const minPrice = Math.min(...trips.filter((t) => t.bookable && t.seatsLeft >= n).map((t) => t.price));
-  main.innerHTML = `<span class="muted">${trips.length === 1 ? 'رحلة واحدة' : trips.length === 2 ? 'رحلتان' : trips.length + ' رحلات'}</span>` + trips.map((t) => {
+  // الفرز والتصفية
+  const sort = ['time', 'price', 'rating', 'fast'].includes(q.sort) ? q.sort : 'time';
+  const companies = [...new Map(all.map((t) => [t.companyId, t.company])).entries()];
+  const coFilter = companies.some(([id]) => String(id) === q.co) ? Number(q.co) : 0;
+  const trips = all.filter((t) => !coFilter || t.companyId === coFilter);
+  const okFirst = (a, b) => Number(b.bookable && b.seatsLeft >= n) - Number(a.bookable && a.seatsLeft >= n);
+  const cmp = {
+    time: (a, b) => a.departAt.localeCompare(b.departAt),
+    price: (a, b) => a.price - b.price,
+    rating: (a, b) => (b.rating.avg - a.rating.avg) || (b.rating.count - a.rating.count),
+    fast: (a, b) => (a.durationMin || 1e9) - (b.durationMin || 1e9),
+  }[sort];
+  if (sort !== 'time') trips.sort((a, b) => okFirst(a, b) || cmp(a, b));
+  const link = (extra) => `#/trips?${new URLSearchParams({ from, to, date, n, other, sort, ...(coFilter ? { co: coFilter } : {}), ...extra })}`;
+  const okTrips = trips.filter((t) => t.bookable && t.seatsLeft >= n);
+  const minPrice = okTrips.length ? Math.min(...okTrips.map((t) => t.price)) : 0;
+  main.innerHTML = `
+    <div class="sortbar">
+      <div class="chips" role="group" aria-label="ترتيب النتائج">${[['time', 'الأقرب موعداً'], ['price', 'الأرخص'], ['rating', 'الأعلى تقييماً'], ['fast', 'الأسرع']].map(([k, l]) => `<a class="chip" href="${link({ sort: k })}" aria-pressed="${k === sort}">${l}</a>`).join('')}</div>
+      ${companies.length > 1 ? `<select class="input" data-co aria-label="الشركة"><option value="">كل الشركات (${companies.length})</option>${companies.map(([id, name]) => `<option value="${id}" ${id === coFilter ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>` : ''}
+    </div>
+    <span class="muted">${trips.length === 1 ? 'رحلة واحدة' : trips.length === 2 ? 'رحلتان' : trips.length + ' رحلات'}</span>` + trips.map((t) => {
     const ok = t.bookable && t.seatsLeft >= n;
     const tag = !t.bookable ? '<span class="badge gray">مقفولة</span>'
       : t.seatsLeft === 0 ? '<span class="badge gray">مكتملة</span>'
         : t.seatsLeft < n ? `<span class="badge gray">باقي ${t.seatsLeft} فقط</span>`
           : t.price === minPrice ? '<span class="badge sun">الأرخص</span>' : '';
     const inner = `
-      <div class="row between"><b>${companyName(t.company, t.verified)}</b><span class="row" style="gap:6px">${t.featured && ok ? `<span class="featured-tag">${ICONS.star}مميّزة</span>` : ''}${tag}</span></div>
+      <div class="row between"><span class="stack" style="gap:2px"><b>${companyName(t.company, t.verified)}</b>${ratingChip(t.rating)}</span><span class="row" style="gap:6px">${t.featured && ok ? `<span class="featured-tag">${ICONS.star}مميّزة</span>` : ''}${tag}</span></div>
+      ${t.opStatus ? `<span class="badge ${OP_BADGE[t.opStatus] || ''}">${esc(t.opText)}</span>` : ''}
       <div class="trip-line">
         <div class="stack" style="gap:0"><span class="time">${esc(timeLabel(t.departAt))}</span><span class="muted small">${esc(t.station || 'محطة القيام')}</span></div>
-        <div class="path"><i></i><span></span><i class="end"></i></div>
-        <b>${esc(t.to)}</b>
+        <div class="path"><i></i><span>${t.durationMin ? `<em>${esc(durLabel(t.durationMin))}</em>` : ''}</span><i class="end"></i></div>
+        <div class="stack" style="gap:0;text-align:left">${t.arriveAt ? `<span class="time">${esc(arrivalLabel(t))}</span>` : ''}<b>${esc(t.to)}</b></div>
       </div>
+      ${t.amenities.length ? `<div class="amen">${t.amenities.map((a) => `<span>${esc(a.label)}</span>`).join('')}</div>` : ''}
       <div class="trip-foot">
         ${t.photo ? `<img class="trip-thumb" src="${esc(t.photo)}" alt="" loading="lazy">` : ''}<span class="seats-left grow ${t.seatsLeft <= 5 ? 'few' : ''}">${t.seatsLeft} مقعد فاضي · ${esc(vehicleName(t.kind, t.vehicle))}</span>
         <span class="price">${money(t.price)}</span>
       </div>
       ${t.surcharge ? `<span class="muted small">يشمل ${esc(t.surcharge.label)} (${t.surcharge.percent > 0 ? '+' : ''}${t.surcharge.percent}%)</span>` : ''}`;
-    return ok ? `<a class="trip-card ${t.featured ? 'is-featured' : ''}" href="#/seats/${t.id}?n=${n}&other=${q.other || 0}">${inner}</a>`
+    return ok ? `<a class="trip-card ${t.featured ? 'is-featured' : ''}" href="#/trip/${t.id}?n=${n}&other=${other}">${inner}</a>`
       : `<div class="trip-card full" aria-disabled="true">${inner}</div>`;
   }).join('');
+  const sel = $('[data-co]', main);
+  if (sel) sel.addEventListener('change', () => go(link({ co: sel.value })));
+}
+
+// ---------- تفاصيل الرحلة قبل اختيار المقاعد ----------
+async function viewTripDetails(id, q) {
+  const n = Math.min(MAX_SEATS, Math.max(1, Number(q.n) || 1));
+  app.innerHTML = `${topbar('تفاصيل الرحلة', '', '#/')}<main><div class="spinner" role="status" aria-label="جاري التحميل"></div></main>`;
+  const { trip: t } = await api('GET', `/api/trips/${id}`);
+  const ok = t.bookable && t.seatsLeft >= n;
+  const back = `#/trips?from=${cities.find((c) => c.name === t.from)?.id || ''}&to=${cities.find((c) => c.name === t.to)?.id || ''}&date=${t.departAt.slice(0, 10)}&n=${n}&other=${q.other || 0}`;
+  app.innerHTML = `${topbar(`${t.from} ← ${t.to}`, `${dateLabel(t.departAt.slice(0, 10))} · ${t.company}`, back)}
+    <main>
+      ${t.photo ? `<figure class="bus-photo"><img src="${esc(t.photo)}" alt="صورة ${esc(vehicleName(t.kind, t.vehicle))}"><figcaption>${esc(vehicleName(t.kind, t.vehicle))} · ${t.seatCount} مقعد</figcaption></figure>` : ''}
+      <section class="card">
+        <div class="row between"><b style="font-size:17px">${companyName(t.company, t.verified)}</b>${ratingChip(t.rating)}</div>
+        ${t.opStatus ? `<span class="badge ${OP_BADGE[t.opStatus] || ''}">${esc(t.opText)}</span>` : ''}
+        <ol class="timeline">
+          <li><b>${esc(timeLabel(t.departAt))}</b><span>${esc(t.from)}${t.station ? ` — ${esc(t.station)}` : ''}</span></li>
+          ${t.durationMin ? `<li class="mid"><span class="muted small">مدة الرحلة حوالي ${esc(durLabel(t.durationMin))}</span></li>` : ''}
+          <li><b>${t.arriveAt ? esc(arrivalLabel(t)) : '—'}</b><span>${esc(t.to)}${t.arriveAt ? ' (وصول متوقع)' : ''}</span></li>
+        </ol>
+        <div class="facts">
+          <div class="fact"><span>السعر للراكب</span><b>${money(t.price)}</b></div>
+          <div class="fact"><span>المقاعد الفاضية</span><b>${t.seatsLeft} من ${t.seatCount}</b></div>
+        </div>
+        ${t.surcharge ? `<span class="muted small">السعر يشمل ${esc(t.surcharge.label)} (${t.surcharge.percent > 0 ? '+' : ''}${t.surcharge.percent}%)</span>` : ''}
+      </section>
+      ${t.amenities.length ? `<section class="card"><h2>الخدمات</h2><div class="amen big">${t.amenities.map((a) => `<span>${esc(a.label)}</span>`).join('')}</div></section>` : ''}
+      <section class="card">
+        <h2>الأمتعة</h2><p class="policy">${t.policies.baggage ? esc(t.policies.baggage) : 'ما كتبت الشركة سياسة أمتعة. اسألها قبل السفر.'}</p>
+        <h2>الإلغاء والاسترداد</h2><p class="policy">${t.policies.cancel ? esc(t.policies.cancel) : 'تقدر تطلب الإلغاء من صفحة تذكرتك قبل تحرك الرحلة، والشركة تراجع الطلب وترجع ليك المبلغ مباشرة.'}</p>
+      </section>
+      <section class="card">
+        <div class="row between"><h2>آراء المسافرين</h2>${ratingChip(t.rating)}</div>
+        ${t.reviews.length ? t.reviews.map((r) => `<div class="review">
+          <div class="row between"><b>${esc(r.author || 'مسافر')}</b>${stars(r.rating, 13)}</div>
+          ${r.comment ? `<p>${esc(r.comment)}</p>` : ''}
+          <span class="muted small">${esc(r.fromCity)} ← ${esc(r.toCity)}</span>
+          ${r.reply ? `<div class="reply"><b>رد الشركة:</b> ${esc(r.reply)}</div>` : ''}
+        </div>`).join('') : '<span class="muted small">لسه ما في تقييمات. التقييم بيكون من مسافرين ركبوا فعلاً.</span>'}
+      </section>
+    </main>
+    <div class="sticky-foot"><div class="stack grow" style="gap:0"><span class="muted small">${n === 1 ? 'راكب واحد' : n + ' ركاب'}</span><b>${money(t.price * n)}</b></div>
+      ${ok ? `<a class="btn big" href="#/seats/${t.id}?n=${n}&other=${q.other || 0}">اختار المقاعد</a>` : `<button class="btn big" disabled>${t.bookable ? 'المقاعد ما بتكفي' : 'الحجز مقفول'}</button>`}</div>`;
+}
+
+// ---------- تتبع الرحلة (رابط يُشارك مع الأهل) ----------
+function liveCard(live, trip) {
+  const loc = live.location;
+  return `<section class="card live">
+    <div class="row between"><h2>حالة الرحلة</h2><span class="badge ${OP_BADGE[live.status] || ''}">${esc(live.statusText)}</span></div>
+    <div class="facts">
+      <div class="fact"><span>القيام</span><b>${esc(timeLabel(trip.departAt))}</b></div>
+      <div class="fact"><span>الوصول المتوقع</span><b>${live.arriveAt ? esc(timeLabel(live.arriveAt)) : 'غير محدد'}</b></div>
+    </div>
+    ${live.note ? `<div class="alert warn"><span>${esc(live.note)}</span></div>` : ''}
+    ${loc ? `<div class="loc ${loc.stale ? 'stale' : ''}">
+        <span>${loc.stale ? `⚠️ آخر موقع وصلنا قبل ${loc.ageMin} دقيقة — ممكن الاتصال انقطع في الطريق` : `📍 آخر موقع قبل ${loc.ageMin < 1 ? 'أقل من دقيقة' : loc.ageMin + ' دقيقة'}`}</span>
+        <a class="btn sm" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${loc.lat},${loc.lng}">افتح على الخريطة</a>
+      </div>`
+      : live.running ? '<span class="muted small">الموقع بيظهر هنا لما جوال الكمساري يرسله.</span>' : ''}
+    ${live.events.length ? `<ol class="events">${live.events.map((e) => `<li><b>${esc(e.text)}</b><span>${new Date(e.at).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' })}${e.note ? ` · ${esc(e.note)}` : ''}</span></li>`).join('')}</ol>` : ''}
+  </section>`;
+}
+
+async function viewTrack(token) {
+  app.innerHTML = `${topbar('تتبع الرحلة', '', '#/')}<main><div class="spinner" role="status" aria-label="جاري التحميل"></div></main>`;
+  const paint = async () => {
+    const d = await api('GET', `/api/track/${encodeURIComponent(token)}`);
+    const t = d.trip;
+    app.innerHTML = `${topbar('تتبع الرحلة', `${t.from} ← ${t.to} · ${dateLabel(t.departAt.slice(0, 10))}`, '#/')}
+      <main>
+        ${t.cancelled ? '<div class="alert err">ألغت الشركة هذه الرحلة.</div>' : ''}
+        <section class="card"><b>${esc(t.company)} · ${esc(vehicleName(t.kind, t.vehicle))}</b><span class="muted small">${esc(t.from)}${t.station ? ' — ' + esc(t.station) : ''} ← ${esc(t.to)}</span></section>
+        ${liveCard(d.live, t)}
+        <span class="muted small" style="text-align:center">الصفحة بتتحدّث كل 30 ثانية. ما بتعرض أي بيانات شخصية للركاب.</span>
+      </main>`;
+  };
+  await paint();
+  timers.push(setInterval(() => { if (!document.hidden) paint().catch(() => {}); }, 30000));
 }
 
 // ---------- 3. المقاعد ----------
@@ -361,6 +493,9 @@ function viewBook() {
             idType: form[`idType${i}`].value, idNumber: form[`idNumber${i}`].value,
           })),
       };
+      // مفتاح ثابت لنفس محاولة الحجز: لو النت قطع وأعدت الإرسال ما بيتعمل حجز تاني
+      if (!d.idem) { d.idem = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).replace(/[^A-Za-z0-9]/g, '').padEnd(24, '0'); draft.set(d); }
+      body.idempotencyKey = d.idem;
       const res = await api('POST', '/api/orders', body);
       store.set('rh_me', { name: form.contactName.value.trim(), phone: form.contactPhone.value.trim() });
       rememberOrder({ ref: res.ref, phone: form.contactPhone.value.trim(), from: t.from, to: t.to, departAt: t.departAt });
@@ -400,8 +535,10 @@ async function viewOrder(ref, phone) {
       ${box}
       ${t.cancelled ? '<div class="alert err">ألغت الشركة هذه الرحلة. سنتواصل معك لإرجاع المبلغ.</div>' : ''}
       <div class="card">${summaryRows(order)}</div>
+      <div class="stack" data-extras></div>
       ${['rejected', 'expired', 'cancelled'].includes(order.status) ? '<a class="btn block big" href="#/">احجز من جديد</a>' : ''}
     </main>${bottomNav('my')}`;
+  if (order.status === 'cancelled') mountExtras($('[data-extras]', app), order, phone);
   if (order.status === 'pending_review') {
     timers.push(setInterval(async () => {
       try {
@@ -540,11 +677,72 @@ function renderTickets(order, phone) {
           <span class="muted small" style="text-align:center">ما في كاميرا؟ قول الرمز للكمساري وبس</span>
           <a class="btn sun block" target="_blank" rel="noopener" href="${waLink(k.phone, ticketText(order, k, link))}">أرسل التذكرة على واتساب</a>
         </article>`).join('')}
-        <button class="btn block" style="background:rgba(255,255,255,.15);color:#fff" data-copy-link>نسخ رابط التذكرة</button>
+        <div class="row no-print"><button class="btn grow" style="background:rgba(255,255,255,.15);color:#fff" data-share-ticket>مشاركة رابط التذكرة</button><button class="btn" style="background:rgba(255,255,255,.15);color:#fff" data-print>طباعة</button></div>
+        <div class="stack no-print" data-extras></div>
       </main>
     </div>`;
-  $('[data-copy-link]', app).addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(link); toast('تم نسخ الرابط'); } catch { toast(link); }
+  $('[data-share-ticket]', app).addEventListener('click', () => shareOrCopy('تذكرة رحلتي', `تذكرة رحلتي: ${t.from} ← ${t.to} · ${dateLabel(t.departAt.slice(0, 10))} ${timeLabel(t.departAt)}`, link));
+  $('[data-print]', app).addEventListener('click', () => window.print());
+  mountExtras($('[data-extras]', app), order, phone);
+}
+
+// التتبع والمشاركة مع الأهل، السياسات، التقييم، وطلب الإلغاء
+async function mountExtras(box, order, phone) {
+  const t = order.trip;
+  let ex;
+  try { ex = await api('GET', `/api/orders/${encodeURIComponent(order.ref)}/extras?p=${encodeURIComponent(phone)}`); } catch { return; }
+  const trackLink = ex.trackToken ? shareUrl(`#/track/${ex.trackToken}`) : '';
+  const cr = ex.cancelRequest;
+  box.innerHTML = `
+    ${ex.live ? liveCard(ex.live, t) : ''}
+    ${trackLink ? `<section class="card"><h2>شارك الرحلة مع أهلك</h2><span class="muted small">رابط فيه حالة الرحلة وموقع البص أثناء الطريق ووقت الوصول المتوقع — بدون بياناتك الشخصية.</span>
+      <div class="row"><a class="btn grow" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`تابع رحلتي ${t.from} ← ${t.to} (${dateLabel(t.departAt.slice(0, 10))}):\n${trackLink}`)}">إرسال على واتساب</a><button class="btn soft" data-share-track>مشاركة</button></div></section>` : ''}
+    ${ex.amenities.length || ex.policies.baggage || ex.policies.cancel ? `<section class="card">
+      ${ex.amenities.length ? `<h2>الخدمات</h2><div class="amen big">${ex.amenities.map((a) => `<span>${esc(a)}</span>`).join('')}</div>` : ''}
+      ${ex.policies.baggage ? `<h2>الأمتعة</h2><p class="policy">${esc(ex.policies.baggage)}</p>` : ''}
+      ${ex.policies.cancel ? `<h2>الإلغاء والاسترداد</h2><p class="policy">${esc(ex.policies.cancel)}</p>` : ''}
+    </section>` : ''}
+    ${ex.canReview ? `<section class="card" data-review><h2>قيّم رحلتك</h2><span class="muted small">تقييمك بيساعد المسافرين يختاروا، وبيظهر باسمك الأول فقط.</span>
+      <div class="star-pick" role="radiogroup" aria-label="التقييم">${[1, 2, 3, 4, 5].map((i) => `<button type="button" role="radio" aria-checked="false" data-star="${i}" aria-label="${i} من 5">★</button>`).join('')}</div>
+      <label class="field">تعليقك (اختياري)<textarea class="input" name="comment" maxlength="500" placeholder="النضافة، المواعيد، التعامل…"></textarea></label>
+      <div class="alert err" hidden></div><button class="btn" data-send-review disabled>إرسال التقييم</button></section>` : ''}
+    ${ex.review ? `<section class="card"><h2>تقييمك</h2>${stars(ex.review.rating, 18)}${ex.review.comment ? `<p>${esc(ex.review.comment)}</p>` : ''}${ex.review.reply ? `<div class="reply"><b>رد الشركة:</b> ${esc(ex.review.reply)}</div>` : ''}</section>` : ''}
+    ${cr ? `<section class="card"><div class="row between"><h2>طلب الإلغاء</h2><span class="badge ${cr.status === 'rejected' ? 'err' : cr.status === 'refunded' ? 'ok' : 'sun'}">${esc({ pending: 'تحت المراجعة', approved: 'اتوافق — الشركة بترجع المبلغ', refunded: 'المبلغ اترجع', rejected: 'مرفوض' }[cr.status])}</span></div>
+      <span class="muted small">السبب: ${esc(cr.reason)}</span>
+      ${cr.status === 'approved' || cr.status === 'refunded' ? `<div class="facts"><div class="fact"><span>المبلغ المسترد</span><b>${money(cr.refundAmount)}</b></div>${cr.refundRef ? `<div class="fact"><span>رقم التحويل</span><b dir="ltr" style="text-align:right">${esc(cr.refundRef)}</b></div>` : ''}</div>` : ''}
+      ${cr.note ? `<div class="alert info"><span>${esc(cr.note)}</span></div>` : ''}</section>` : ''}
+    ${ex.canRequestCancel ? '<button class="btn block" style="background:rgba(255,255,255,.12);color:#fff" data-cancel-req>طلب إلغاء الحجز واسترداد المبلغ</button>' : ''}`;
+  const st = $('[data-share-track]', box);
+  if (st) st.addEventListener('click', () => shareOrCopy('تتبع رحلتي', `تابع رحلتي ${t.from} ← ${t.to}`, trackLink));
+  const rv = $('[data-review]', box);
+  if (rv) {
+    let rating = 0;
+    $$('[data-star]', rv).forEach((b) => b.addEventListener('click', () => {
+      rating = Number(b.dataset.star);
+      $$('[data-star]', rv).forEach((x) => { const on = Number(x.dataset.star) <= rating; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(Number(x.dataset.star) === rating)); });
+      $('[data-send-review]', rv).disabled = false;
+    }));
+    $('[data-send-review]', rv).addEventListener('click', async (e) => {
+      const err = $('.alert', rv); err.hidden = true; busy(e.currentTarget, true);
+      try { await api('POST', `/api/orders/${encodeURIComponent(order.ref)}/review?p=${encodeURIComponent(phone)}`, { rating, comment: $('[name=comment]', rv).value }); toast('شكراً على تقييمك'); mountExtras(box, order, phone); } catch (ex2) { err.textContent = ex2.message; err.hidden = false; busy(e.currentTarget, false); }
+    });
+  }
+  const cb = $('[data-cancel-req]', box);
+  if (cb) cb.addEventListener('click', () => {
+    const s = sheet(`<h2>طلب إلغاء الحجز</h2>
+      <span class="muted small">الشركة بتراجع طلبك حسب سياسة الإلغاء، ولو اتوافق بترجع ليك المبلغ مباشرة على الحساب اللي تكتبه. التذكرة بتفضل شغالة لحدي ما الشركة توافق.</span>
+      ${ex.policies.cancel ? `<div class="alert info"><span>${esc(ex.policies.cancel)}</span></div>` : ''}
+      <label class="field">سبب الإلغاء<textarea class="input" name="reason" maxlength="300"></textarea></label>
+      <label class="field">ترجّع الفلوس على (البنك ورقم الحساب أو المحفظة)<input class="input" name="refundTo" maxlength="120" placeholder="بنكك — 1234567"></label>
+      <div class="alert err" hidden></div>
+      <div class="row"><button class="btn danger grow" data-ok>إرسال الطلب</button><button class="btn soft" data-close>رجوع</button></div>`);
+    s.el.querySelector('[data-ok]').addEventListener('click', async (e) => {
+      const err = s.el.querySelector('.alert.err'); err.hidden = true; busy(e.currentTarget, true);
+      try {
+        await api('POST', `/api/orders/${encodeURIComponent(order.ref)}/cancel-request?p=${encodeURIComponent(phone)}`, { reason: s.el.querySelector('[name=reason]').value, refundTo: s.el.querySelector('[name=refundTo]').value });
+        s.close(); toast('وصل طلبك للشركة'); mountExtras(box, order, phone);
+      } catch (ex2) { err.textContent = ex2.message; err.hidden = false; busy(e.currentTarget, false); }
+    });
   });
 }
 

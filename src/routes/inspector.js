@@ -1,6 +1,8 @@
 'use strict';
 const db = require('../db');
+const auth = require('../auth');
 const fleet = require('../fleet');
+const journey = require('../journey');
 const { bad, notFound, int, sudanNow, addDays, ID_TYPES } = require('../util');
 
 const idLabel = (t) => ID_TYPES[t] || '';
@@ -38,7 +40,7 @@ module.exports = function register(r) {
       FROM tickets tk JOIN orders o ON o.id = tk.order_id
       WHERE tk.trip_id = ? AND tk.status = 'active' AND o.status = 'confirmed' ORDER BY tk.seat_no`).all(t.id);
     return {
-      trip: { id: t.id, from: t.from_city, to: t.to_city, departAt: t.depart_at, vehicle: t.vehicle, kind: t.kind, seatCount: t.seat_count, status: t.status },
+      trip: { id: t.id, from: t.from_city, to: t.to_city, departAt: t.depart_at, vehicle: t.vehicle, kind: t.kind, seatCount: t.seat_count, status: t.status, live: journey.liveView(t) },
       downloadedAt: Date.now(),
       tickets: tickets.map((k) => {
         const g = k.id_type === 'companion'
@@ -53,6 +55,18 @@ module.exports = function register(r) {
         };
       }),
     };
+  });
+
+  // حالة الرحلة والموقع من جوال الكمساري
+  r.post('/api/inspector/trips/:id/status', INS, ({ user, params, body }) => journey.setStatus(user.company_id, user.id, int(params.id, 'الرحلة', { min: 1 }), body));
+  r.post('/api/inspector/trips/:id/location', INS, ({ user, params, body }) => {
+    auth.rateLimit('loc:' + user.id, 240, 60 * 60000);
+    return journey.pushLocation(user.company_id, int(params.id, 'الرحلة', { min: 1 }), body);
+  });
+  r.get('/api/inspector/trips/:id/live', INS, ({ user, params }) => {
+    const t = db.get().prepare('SELECT * FROM trips WHERE id = ? AND company_id = ?').get(int(params.id, 'الرحلة', { min: 1 }), user.company_id);
+    if (!t) throw notFound('الرحلة غير موجودة');
+    return journey.liveView(t);
   });
 
   // التنبيهات: تنبيهات الإدارة + الرحلات اللي اتحركت وفيها ركاب دافعين ما صعدوا

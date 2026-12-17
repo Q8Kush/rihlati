@@ -6,7 +6,7 @@ import {
 const app = document.getElementById('app');
 let user;
 let pendingCount = 0;
-const NAV = [['', 'الرئيسية'], ['wallets', 'المحافظ والأرباح'], ['pricing', 'الأسعار وحساب رحلتي'], ['review', 'الإيصالات'], ['orders', 'كل الحجوزات'], ['companies', 'الشركات'], ['support', 'رسائل الدعم'], ['settings', 'الإعدادات']];
+const NAV = [['', 'الرئيسية'], ['wallets', 'المحافظ والأرباح'], ['pricing', 'الأسعار وحساب رحلتي'], ['review', 'الإيصالات'], ['orders', 'كل الحجوزات'], ['companies', 'الشركات'], ['support', 'رسائل الدعم'], ['reviews', 'التقييمات'], ['settings', 'الإعدادات']];
 const STATUS = { held: 'في انتظار الدفع', pending_review: 'نراجع الإيصال', confirmed: 'مؤكد', rejected: 'مرفوض', expired: 'انتهت المهلة', cancelled: 'ملغي' };
 
 function shell(active, title, body, actions = '') {
@@ -211,6 +211,24 @@ async function viewPricing() {
   });
 }
 
+// ---------- مراقبة التقييمات ----------
+async function viewReviews() {
+  loading('reviews', 'التقييمات');
+  const { reviews } = await api('GET', '/api/admin/reviews');
+  shell('reviews', 'تقييمات المسافرين', `
+    <span class="muted small">كل تقييم مربوط بحجز حقيقي ركب صاحبه. أخفِ التقييم المسيء أو اللي فيه بيانات شخصية — الإخفاء بيشيله من البحث ومن متوسط الشركة.</span>
+    ${reviews.length ? reviews.map((v) => `<article class="card ${v.hidden ? 'muted' : ''}">
+      <div class="row between wrap"><b>${esc(v.company)}</b><span class="stars">${'★'.repeat(v.rating)}<span class="off">${'★'.repeat(5 - v.rating)}</span></span></div>
+      ${v.comment ? `<p style="margin:0">${esc(v.comment)}</p>` : ''}
+      <span class="muted small">${esc(v.author || 'مسافر')} · ${esc(v.fromCity)} ← ${esc(v.toCity)} · حجز <span dir="ltr">${esc(v.ref)}</span></span>
+      ${v.reply ? `<span class="small">رد الشركة: ${esc(v.reply)}</span>` : ''}
+      <div class="row"><button class="btn ${v.hidden ? '' : 'danger'} sm" data-hide="${v.id}" data-to="${v.hidden ? 0 : 1}">${v.hidden ? 'إظهار' : 'إخفاء'}</button>${v.hidden ? '<span class="badge gray">مخفي</span>' : ''}</div>
+    </article>`).join('') : '<div class="card empty">لسه ما في تقييمات</div>'}`);
+  $$('[data-hide]', app).forEach((b) => b.addEventListener('click', () => guard(async () => {
+    await api('POST', `/api/admin/reviews/${b.dataset.hide}/hide`, { hidden: b.dataset.to === '1' }); toast('تم'); route();
+  })));
+}
+
 // ---------- رسائل الدعم ----------
 const EMP_NAME = { somaya: 'سمية', omar: 'عمر', samia: 'سامية', yahya: 'يحيى', khalid: 'خالد' };
 async function viewSupport(q) {
@@ -341,7 +359,7 @@ function route() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
-  const views = { '': viewHome, support: () => viewSupport(q), wallets: () => viewWallets(q), pricing: viewPricing, review: viewReview, orders: () => viewOrders(q), companies: viewCompanies, settlements: () => viewSettlements(q), settings: viewSettings };
+  const views = { '': viewHome, reviews: viewReviews, support: () => viewSupport(q), wallets: () => viewWallets(q), pricing: viewPricing, review: viewReview, orders: () => viewOrders(q), companies: viewCompanies, settlements: () => viewSettlements(q), settings: viewSettings };
   guard(views[path] || viewHome);
 }
 

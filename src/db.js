@@ -223,6 +223,79 @@ function migrate(d) {
   if (!vcols.has('plate')) d.exec("ALTER TABLE vehicles ADD COLUMN plate TEXT NOT NULL DEFAULT ''");
   if (!vcols.has('photo')) d.exec("ALTER TABLE vehicles ADD COLUMN photo TEXT NOT NULL DEFAULT ''");
   if (!vcols.has('deleted')) d.exec('ALTER TABLE vehicles ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0');
+  // معلومات الرحلة التشغيلية: المدة المتوقعة، الخدمات، حالة التشغيل، وآخر موقع
+  const tcols = new Set(d.prepare('PRAGMA table_info(trips)').all().map((c) => c.name));
+  const addT = (c, def) => { if (!tcols.has(c)) d.exec(`ALTER TABLE trips ADD COLUMN ${c} ${def}`); };
+  addT('duration_min', 'INTEGER NOT NULL DEFAULT 0');
+  addT('amenities', "TEXT NOT NULL DEFAULT ''");
+  addT('op_status', "TEXT NOT NULL DEFAULT ''");          // '' | boarding | departed | delayed | arrived
+  addT('delay_min', 'INTEGER NOT NULL DEFAULT 0');
+  addT('op_note', "TEXT NOT NULL DEFAULT ''");
+  addT('op_updated_at', 'INTEGER');
+  addT('departed_at', 'INTEGER');
+  addT('arrived_at', 'INTEGER');
+  addT('loc_lat', 'REAL');
+  addT('loc_lng', 'REAL');
+  addT('loc_acc', 'REAL');
+  addT('loc_at', 'INTEGER');
+  // سياسات الشركة الظاهرة للمسافر
+  const ccols2 = new Set(d.prepare('PRAGMA table_info(companies)').all().map((c) => c.name));
+  for (const c of ['baggage_policy', 'cancel_policy', 'about']) {
+    if (!ccols2.has(c)) d.exec(`ALTER TABLE companies ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+  }
+  // الحجز: مفتاح منع التكرار، ورمز تتبع يُشارك مع الأهل
+  const ocols2 = new Set(d.prepare('PRAGMA table_info(orders)').all().map((c) => c.name));
+  if (!ocols2.has('idem_key')) d.exec('ALTER TABLE orders ADD COLUMN idem_key TEXT');
+  if (!ocols2.has('track_token')) d.exec('ALTER TABLE orders ADD COLUMN track_token TEXT');
+  d.exec(`CREATE UNIQUE INDEX IF NOT EXISTS orders_idem ON orders (idem_key) WHERE idem_key IS NOT NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS orders_track ON orders (track_token) WHERE track_token IS NOT NULL;
+  CREATE TABLE IF NOT EXISTS trip_events (
+    id INTEGER PRIMARY KEY,
+    trip_id INTEGER NOT NULL REFERENCES trips(id),
+    status TEXT NOT NULL,
+    delay_min INTEGER NOT NULL DEFAULT 0,
+    note TEXT NOT NULL DEFAULT '',
+    user_id INTEGER REFERENCES users(id),
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS trip_events_trip ON trip_events (trip_id, id);
+  CREATE TABLE IF NOT EXISTS tracking_points (
+    id INTEGER PRIMARY KEY,
+    trip_id INTEGER NOT NULL REFERENCES trips(id),
+    lat REAL NOT NULL, lng REAL NOT NULL, acc REAL,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS tracking_trip ON tracking_points (trip_id, at);
+  CREATE TABLE IF NOT EXISTS reviews (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id),
+    trip_id INTEGER NOT NULL REFERENCES trips(id),
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    comment TEXT NOT NULL DEFAULT '',
+    author TEXT NOT NULL DEFAULT '',
+    hidden INTEGER NOT NULL DEFAULT 0,
+    reply TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS reviews_company ON reviews (company_id, hidden, created_at);
+  CREATE TABLE IF NOT EXISTS cancel_requests (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id),
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    reason TEXT NOT NULL,
+    refund_to TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','refunded','rejected')),
+    refund_amount INTEGER NOT NULL DEFAULT 0,
+    refund_ref TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER,
+    decided_by INTEGER REFERENCES users(id),
+    refunded_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS cancel_company ON cancel_requests (company_id, status);`);
+
   // تنبيهات الشركة للكمساري (مقاعد ما صعد ركابها بعد التحرك)
   d.exec(`CREATE TABLE IF NOT EXISTS trip_alerts (
     id INTEGER PRIMARY KEY,

@@ -58,3 +58,55 @@
 .bus-photo figcaption { padding: 8px 12px; font-size: 13px; font-weight: 600; }
 .trip-thumb { width: 64px; height: 44px; object-fit: cover; border-radius: 8px; flex: none; }
 .trip-foot { gap: 10px; }
+
+/* ---------- البحث: الفرز والتقييم والخدمات ---------- */
+.sortbar { display: flex; flex-direction: column; gap: 8px; }
+.sortbar .chips { flex-wrap: nowrap; overflow-x: auto; }
+.sortbar .chip { white-space: nowrap; }
+.sortbar select { min-height: 44px; }
+.stars { color: #F5B700; letter-spacing: 1px; line-height: 1; }
+.stars .off { color: #CBD5E1; }
+.rating-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.amen { display: flex; flex-wrap: wrap; gap: 6px; }
+.amen span { font-size: 11px; background: var(--bg); border-radius: 999px; padding: 3px 9px; color: var(--ink); }
+.amen.big span { font-size: 13px; padding: 6px 12px; }
+.trip-line .path span { position: relative; }
+.trip-line .path em { position: absolute; inset-inline: 0; top: -18px; text-align: center; font-style: normal; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.trip-line .time { font-size: 18px; }
+
+/* الرحلات المتصلة */
+.conn { gap: 10px; }
+.leg { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--bg); text-decoration: none; color: inherit; }
+.leg small { display: block; color: var(--muted); font-size: 12px; }
+.leg-no { width: 26px; height: 26px; border-radius: 50%; background: var(--nile); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; flex: none; }
+
+/* تفاصيل الرحلة */
+.timeline { list-style: none; margin: 4px 0; padding: 0 18px 0 0; border-inline-start: 0; position: relative; display: flex; flex-direction: column; gap: 10px; }
+.timeline::before { content: ''; position: absolute; inset-inline-start: 5px; top: 8px; bottom: 8px; border-inline-start: 2px dashed #9CC3DD; }
+.timeline li { position: relative; display: flex; gap: 10px; align-items: baseline; }
+.timeline li::before { content: ''; position: absolute; inset-inline-start: -18px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--nile); }
+.timeline li:last-child::before { background: var(--sun); }
+.timeline li.mid::before { width: 0; height: 0; }
+.timeline b { font-size: 17px; min-width: 64px; }
+.policy { margin: 0 0 6px; white-space: pre-line; line-height: 1.8; font-size: 14px; }
+.review { border-top: 1px solid var(--line, #E2E8F0); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.review p { margin: 0; font-size: 14px; line-height: 1.7; }
+.reply { background: var(--bg); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+
+/* الحالة والتتبع */
+.loc { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; background: var(--ok-bg); border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+.loc.stale { background: var(--sun-soft); }
+.events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.events li { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; border-bottom: 1px dashed #E2E8F0; padding-bottom: 6px; }
+.events li span { color: var(--muted); }
+.star-pick { display: flex; gap: 6px; direction: ltr; justify-content: center; }
+.star-pick button { font-size: 34px; line-height: 1; background: none; border: 0; color: #CBD5E1; cursor: pointer; min-width: 44px; min-height: 44px; }
+.star-pick button.on { color: #F5B700; }
+
+/* طباعة التذكرة */
+@media print {
+  body { background: #fff !important; }
+  .app-ticket { background: #fff !important; min-height: 0 !important; }
+  .topbar, .no-print, .btn, .drawer, .mobile-bar, .help-fab, .menu-btn { display: none !important; }
+  .ticket { box-shadow: none !important; border: 1px solid #94A3B8; break-inside: avoid; margin-bottom: 12px; }
+}

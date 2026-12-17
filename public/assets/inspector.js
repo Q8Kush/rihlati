@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, dateLabel, timeLabel, clockLabel, sudanNowDT, $, $$, renderLogin, logout, sheet, registerSW,
+  LOGO, ICONS, esc, api, vehicleName, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, confirmSheet, busy, dateLabel, timeLabel, clockLabel, sudanNowDT, $, $$, renderLogin, logout, sheet, registerSW,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -157,6 +157,44 @@ async function viewTrips() {
   }).join('') + '</div>';
 }
 
+// ---------- مشاركة الموقع أثناء الطريق ----------
+// تشتغل بعد «تحركنا» وتقيف عند «وصلنا». بترسل نقطة كل دقيقة تقريباً (الخادم يقبل نقطة كل 20 ثانية كحد أقصى)
+const gps = { tripId: null, watch: null, lastSent: 0, lastError: '', lastFix: 0 };
+function gpsKey(id) { return 'rh_ins_gps_' + id; }
+function startGps(tripId) {
+  if (!('geolocation' in navigator)) { gps.lastError = 'الجوال ما بيدعم تحديد الموقع'; return; }
+  if (gps.watch !== null && gps.tripId === tripId) return;
+  stopGps(false);
+  gps.tripId = tripId;
+  ls.set(gpsKey(tripId), 1);
+  gps.watch = navigator.geolocation.watchPosition(async (pos) => {
+    gps.lastFix = Date.now(); gps.lastError = '';
+    if (Date.now() - gps.lastSent < 55000 || !navigator.onLine) return;
+    gps.lastSent = Date.now();
+    try {
+      await api('POST', `/api/inspector/trips/${tripId}/location`, { lat: +pos.coords.latitude.toFixed(6), lng: +pos.coords.longitude.toFixed(6), acc: Math.round(pos.coords.accuracy || 0) });
+    } catch (e) {
+      if (e.code === 'not_running') stopGps();
+      gps.lastError = e.message;
+    }
+    paintGps();
+  }, (err) => { gps.lastError = err.code === 1 ? 'اسمح للتطبيق باستخدام الموقع من إعدادات الجوال' : 'ما قدرنا نحدد الموقع — اتأكد إن الـ GPS شغال'; paintGps(); },
+  { enableHighAccuracy: true, maximumAge: 30000, timeout: 60000 });
+}
+function stopGps(clear = true) {
+  if (gps.watch !== null) navigator.geolocation.clearWatch(gps.watch);
+  if (clear && gps.tripId) ls.del(gpsKey(gps.tripId));
+  gps.watch = null; gps.tripId = null;
+}
+function paintGps() {
+  const el = $('[data-gps]');
+  if (!el) return;
+  el.onclick = (e) => { if (e.target.closest('[data-gps-start]')) { startGps(Number(el.dataset.trip)); paintGps(); } };
+  el.innerHTML = gps.watch !== null
+    ? `<span class="badge ok">📍 الموقع بيتشارك مع الركاب وأهلهم</span><span class="muted small">${gps.lastSent ? 'آخر إرسال ' + esc(clockLabel(gps.lastSent)) : 'في انتظار أول موقع…'} — خلي التطبيق مفتوح أثناء الطريق</span>${gps.lastError ? `<span class="small" style="color:#FCA5A5">${esc(gps.lastError)}</span>` : ''}`
+    : `<span class="muted small">مشاركة الموقع متوقفة</span><button type="button" class="btn sun sm" data-gps-start>شغّل مشاركة الموقع</button>${gps.lastError ? `<span class="small" style="color:#FCA5A5">${esc(gps.lastError)}</span>` : ''}`;
+}
+
 // ---------- شاشة الرحلة ----------
 async function viewTrip(tripId) {
   let m = ls.get(mKey(tripId), null);
@@ -175,7 +213,67 @@ async function viewTrip(tripId) {
       return;
     }
   }
+  // استئناف مشاركة الموقع لو الرحلة لسه في الطريق
+  const lv = m.trip.live;
+  if (lv && lv.running && ls.get(gpsKey(tripId), 0)) startGps(tripId);
+  if (lv && !lv.running && gps.tripId === tripId) stopGps();
   render();
+
+  function opsHTML(trip) {
+    const live = trip.live || { status: '', statusText: 'مجدولة', running: false };
+    if (trip.status === 'cancelled') return '';
+    const arrived = live.status === 'arrived';
+    const departed = Boolean(live.departedAt);
+    return `<section class="card ops">
+      <div class="row between"><b>تشغيل الرحلة</b><span class="badge ${arrived ? 'gray' : live.status === 'delayed' ? 'err' : departed ? 'ok' : live.status === 'boarding' ? 'sun' : ''}">${esc(live.statusText)}</span></div>
+      ${arrived ? '<span class="muted small">الرحلة وصلت ✓ ووقفت مشاركة الموقع.</span>' : `
+      <div class="ops-btns">
+        ${!departed ? `<button class="btn soft" data-op="boarding" ${live.status === 'boarding' ? 'disabled' : ''}>بدأ الصعود</button><button class="btn sun" data-op="departed">تحركنا</button>` : '<button class="btn sun" data-op="arrived">وصلنا</button>'}
+        <button class="btn soft" data-op="delayed">تأخير</button>
+      </div>
+      ${departed ? `<div class="stack" data-gps data-trip="${tripId}" style="gap:4px"></div>` : '<span class="muted small">لما تضغط «تحركنا» بيبدأ إرسال موقع البص للركاب وأهلهم، وبيقيف لما تضغط «وصلنا».</span>'}`}
+    </section>`;
+  }
+  function bindOps() {
+    $$('[data-op]', app).forEach((b) => b.addEventListener('click', async () => {
+      const status = b.dataset.op;
+      if (!navigator.onLine) { toast('تغيير حالة الرحلة محتاج إنترنت', 'err'); return; }
+      let body = { status };
+      if (status === 'delayed') {
+        const v = await askDelay();
+        if (!v) return;
+        body = { ...body, ...v };
+      }
+      if (status === 'arrived' && !(await confirmSheet('تأكيد: الرحلة وصلت المحطة الأخيرة؟ مشاركة الموقع بتقيف.', 'نعم، وصلنا'))) return;
+      busy(b, true);
+      try {
+        await api('POST', `/api/inspector/trips/${tripId}/status`, body);
+        m.trip.live = await api('GET', `/api/inspector/trips/${tripId}/live`);
+        ls.set(mKey(tripId), m);
+        if (status === 'departed') startGps(tripId);
+        if (status === 'arrived') stopGps();
+        toast({ boarding: 'بدأ الصعود', departed: 'سجّلنا التحرك — الموقع بيتشارك الآن', delayed: 'وصل التأخير للركاب', arrived: 'الرحلة وصلت ✓' }[status]);
+        render();
+      } catch (e) { toast(e.message, 'err'); busy(b, false); }
+    }));
+  }
+  function askDelay() {
+    return new Promise((resolve) => {
+      const s = sheet(`<h2>تأخير الرحلة</h2>
+        <div class="chips">${[15, 30, 45, 60, 90, 120].map((x) => `<button type="button" class="chip" data-min="${x}">${x} دقيقة</button>`).join('')}</div>
+        <label class="field">أو اكتب الدقائق<input class="input ltr" name="min" inputmode="numeric" placeholder="30"></label>
+        <label class="field">السبب (بيظهر للركاب)<input class="input" name="note" maxlength="200" placeholder="عطل بسيط، زحمة، انتظار ركاب…"></label>
+        <div class="row"><button class="btn grow" data-ok>إرسال</button><button class="btn soft" data-close>رجوع</button></div>`);
+      const inp = s.el.querySelector('[name=min]');
+      s.el.querySelectorAll('[data-min]').forEach((c) => c.addEventListener('click', () => { inp.value = c.dataset.min; }));
+      s.el.querySelector('[data-close]').addEventListener('click', () => resolve(null));
+      s.el.querySelector('[data-ok]').addEventListener('click', () => {
+        const v = Number(String(inp.value).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+        if (!Number.isInteger(v) || v < 5) { toast('اكتب الدقائق (5 أو أكتر)', 'err'); return; }
+        s.close(); resolve({ delayMin: v, note: s.el.querySelector('[name=note]').value });
+      });
+    });
+  }
 
   function render() {
     const total = m.tickets.length;
@@ -189,6 +287,7 @@ async function viewTrip(tripId) {
         ${m.trip.status === 'cancelled' ? '<div class="alert err">هذه الرحلة ملغية</div>' : ''}
         <div class="counter"><div><span class="muted">صعد</span><div><b>${boarded}</b> <span class="muted">من ${total}</span></div></div>
           <span class="muted small">${m.trip.seatCount} مقعد في البص</span></div>
+        ${opsHTML(m.trip)}
         <button class="scan-btn" data-scan>${ICONS.scan}امسح QR</button>
         <div class="or">أو اكتب رمز الكمساري</div>
         <form class="stack" data-code novalidate>
@@ -204,6 +303,8 @@ async function viewTrip(tripId) {
       </main>`;
     paintNet();
     paintAlerts();
+    paintGps();
+    bindOps();
     const form = $('[data-code]', app);
     form.code.addEventListener('input', () => { form.code.value = form.code.value.toUpperCase().replace(/[^A-Z0-9٠-٩]/g, ''); });
     form.addEventListener('submit', (e) => {

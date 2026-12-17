@@ -192,6 +192,16 @@ module.exports = function register(r) {
   });
 
   // ---------- رسائل حوّلها الموظفون الإلكترونيون ----------
+  // مراقبة التقييمات: إخفاء المسيء أو المزيف
+  r.get('/api/admin/reviews', ADMIN, () => ({
+    reviews: db.get().prepare(`SELECT r.id, r.rating, r.comment, r.author, r.reply, r.hidden, r.created_at AS at, c.name AS company,
+        fc.name AS fromCity, tc.name AS toCity, o.ref
+      FROM reviews r JOIN companies c ON c.id = r.company_id JOIN trips t ON t.id = r.trip_id JOIN orders o ON o.id = r.order_id
+      JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id ORDER BY r.created_at DESC LIMIT 300`).all()
+      .map((x) => ({ ...x, hidden: Boolean(x.hidden) })),
+  }));
+  r.post('/api/admin/reviews/:id/hide', ADMIN, ({ user, params, body }) => require('../journey').hideReview(user.id, int(params.id, 'التقييم', { min: 1 }), Boolean(body.hidden)));
+
   r.get('/api/admin/support', ADMIN, ({ query }) => ({
     tickets: db.get().prepare(`SELECT id, employee, name, phone, audience, message, transcript, status, created_at AS at FROM support_tickets
       WHERE status = ? ORDER BY id DESC LIMIT 100`).all(query.status === 'closed' ? 'closed' : 'open'),

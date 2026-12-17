@@ -112,6 +112,7 @@ function start() {
     try { db.get().prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now()); } catch (e) { console.error('sessions', e); }
   }, 30000);
   timer.unref();
+  require('./src/backup').schedule();
   server.listen(config.port, () => console.log(`رحلتي يعمل على المنفذ ${config.port}`));
   const shutdown = () => { server.close(() => { db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };
   process.on('SIGTERM', shutdown);
