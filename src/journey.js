@@ -286,3 +286,36 @@ module.exports = {
   setStatus, pushLocation, liveView, trackByToken, orderExtras, addReview, listReviews, replyReview, hideReview,
   requestCancel, listCancelRequests, decideCancel, markRefunded, tripDetails, connections, CR_AR,
 };
+
+// ---------- بلاغات الرحلة (الكمساري ← الشركة) ----------
+const REPORT_KINDS = { passenger: 'مشكلة راكب', vehicle: 'عطل في البص', safety: 'حادث أو سلامة', delay: 'تأخير', other: 'أخرى' };
+function addReport(companyId, userId, tripId, body) {
+  const kind = String(body.kind || '');
+  if (!REPORT_KINDS[kind]) throw bad('اختار نوع البلاغ');
+  const note = typeof body.note === 'string' ? body.note.trim().slice(0, 600) : '';
+  if (note.length < 3) throw bad('اكتب تفاصيل البلاغ');
+  companyTrip(companyId, tripId);
+  const id = db.get().prepare('INSERT INTO trip_reports (trip_id, company_id, user_id, kind, note, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(tripId, companyId, userId, kind, note, Date.now()).lastInsertRowid;
+  db.audit(userId, 'trip.report', { tripId, kind });
+  return { id: Number(id) };
+}
+function listReports(companyId, { tripId = null, status = '' } = {}) {
+  const where = ['r.company_id = ?'];
+  const args = [companyId];
+  if (tripId) { where.push('r.trip_id = ?'); args.push(tripId); }
+  if (status) { where.push('r.status = ?'); args.push(status); }
+  return db.get().prepare(`SELECT r.id, r.trip_id AS tripId, r.kind, r.note, r.status, r.reply, r.created_at AS at, r.closed_at AS closedAt, u.name AS byName,
+      fc.name AS fromCity, tc.name AS toCity, t.depart_at AS departAt
+    FROM trip_reports r JOIN trips t ON t.id = r.trip_id LEFT JOIN users u ON u.id = r.user_id
+    JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
+    WHERE ${where.join(' AND ')} ORDER BY r.status = 'closed', r.id DESC LIMIT 200`).all(...args)
+    .map((r) => ({ ...r, kindText: REPORT_KINDS[r.kind] }));
+}
+function closeReport(companyId, userId, id, reply) {
+  const res = db.get().prepare("UPDATE trip_reports SET status = 'closed', closed_at = ?, closed_by = ?, reply = ? WHERE id = ? AND company_id = ? AND status = 'open'")
+    .run(Date.now(), userId, typeof reply === 'string' ? reply.trim().slice(0, 300) : '', id, companyId);
+  if (!res.changes) throw notFound('البلاغ غير موجود أو مغلق');
+  return { ok: true };
+}
+Object.assign(module.exports, { REPORT_KINDS, addReport, listReports, closeReport });

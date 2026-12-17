@@ -1,5 +1,5 @@
 // أدوات مشتركة لكل أقسام رحلتي
-export const LOGO = (bg = '#0369A1', mark = '#FFFFFF', pin = '#F5B700') =>
+export const LOGO = (bg = '#102C46', mark = '#FFFFFF', pin = '#D6AE65') =>
   `<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="20" fill="${bg}"/><path d="M14 62 q 10 -10 20 0 t 20 0 t 20 0" fill="none" stroke="${mark}" stroke-width="6" stroke-linecap="round"/><path d="M44 18 c -9 0 -14 7 -14 13 c 0 9 14 21 14 21 s 14 -12 14 -21 c 0 -6 -5 -13 -14 -13 z" fill="${pin}"/><circle cx="44" cy="31" r="5" fill="${bg}"/></svg>`;
 
 export const ICONS = {
@@ -21,7 +21,7 @@ export const ICONS = {
   wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2M7 6V4h10v2"/></svg>',
   chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
-  arrow: '<svg viewBox="0 0 44 18" aria-hidden="true"><path d="M42 9H4M10 3L4 9l6 6" fill="none" stroke="#F5B700" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  arrow: '<svg viewBox="0 0 44 18" aria-hidden="true"><path d="M42 9H4M10 3L4 9l6 6" fill="none" stroke="#D6AE65" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
 // تهريب النصوص قبل وضعها في الصفحة (حماية من حقن الأكواد)
@@ -473,4 +473,94 @@ export function mountInstall(el, { appName = 'رحلتي', className = 'install-
 
 export function registerSW() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+// ---------- رسوم بيانية SVG خفيفة (بدون مكتبات) ----------
+const shortNum = (n) => (Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + ' مليون' : Math.abs(n) >= 1e3 ? Math.round(n / 1e3) + ' ألف' : String(Math.round(n)));
+const dayShort = (d) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
+// series: [{ name, color, data: [{d, v}] }] — تاريخ على المحور الأفقي (من اليمين لليسار في العربي)
+export function lineChart(series, { height = 220, money: isMoney = false, area = true } = {}) {
+  const W = 640, H = height, P = { t: 14, r: 62, b: 26, l: 12 };
+  const n = series[0]?.data.length || 0;
+  if (!n) return '<div class="empty">ما في بيانات في الفترة دي</div>';
+  const max = Math.max(1, ...series.flatMap((s) => s.data.map((p) => p.v)));
+  const nice = (() => { const e = 10 ** Math.floor(Math.log10(max)); return Math.ceil(max / e) * e; })();
+  const x = (i) => W - P.r - (n === 1 ? (W - P.r - P.l) / 2 : (i * (W - P.r - P.l)) / (n - 1));
+  const y = (v) => P.t + (H - P.t - P.b) * (1 - v / nice);
+  const ticks = [0, 0.5, 1].map((f) => nice * f);
+  const step = Math.max(1, Math.ceil(n / 7));
+  const total = series.map((s) => s.data.reduce((a, p) => a + p.v, 0));
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(series.map((s, i) => `${s.name}: المجموع ${total[i]}`).join('، '))}">
+    ${ticks.map((t) => `<line class="grid" x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}"/><text class="axis" x="${W - P.r + 6}" y="${y(t) + 4}" text-anchor="start">${isMoney ? shortNum(t) : shortNum(t)}</text>`).join('')}
+    ${series[0].data.map((p, i) => (i % step === 0 || i === n - 1 ? `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="middle">${dayShort(p.d)}</text>` : '')).join('')}
+    ${series.map((s) => {
+      const pts = s.data.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+      const gid = 'g' + Math.random().toString(36).slice(2, 8);
+      return `${area ? `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".22"/><stop offset="1" stop-color="${s.color}" stop-opacity="0"/></linearGradient></defs>
+        <polygon fill="url(#${gid})" points="${x(0)},${y(0)} ${pts} ${x(n - 1)},${y(0)}"/>` : ''}
+        <polyline fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${pts}"/>
+        ${s.data.map((p, i) => (p.v ? `<circle cx="${x(i)}" cy="${y(p.v)}" r="${n > 40 ? 0 : 3}" fill="#fff" stroke="${s.color}" stroke-width="2"><title>${dayShort(p.d)}: ${p.v.toLocaleString('en-US')}</title></circle>` : '')).join('')}`;
+    }).join('')}
+  </svg>`;
+}
+export function barChart(data, { height = 220, color = 'var(--primary)', money: isMoney = false } = {}) {
+  const W = 640, H = height, P = { t: 18, r: 62, b: 26, l: 12 };
+  const n = data.length;
+  if (!n) return '<div class="empty">ما في بيانات في الفترة دي</div>';
+  const max = Math.max(1, ...data.map((p) => p.v));
+  const slot = (W - P.r - P.l) / n, bw = Math.max(3, Math.min(28, slot * 0.6));
+  const x = (i) => W - P.r - slot * i - slot / 2;
+  const y = (v) => P.t + (H - P.t - P.b) * (1 - v / max);
+  const step = Math.max(1, Math.ceil(n / 7));
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="رسم أعمدة">
+    <line class="grid" x1="${P.l}" x2="${W - P.r}" y1="${y(0)}" y2="${y(0)}"/>
+    <text class="axis" x="${W - P.r + 6}" y="${y(max) + 4}">${shortNum(max)}</text>
+    ${data.map((p, i) => `<rect x="${x(i) - bw / 2}" y="${y(p.v)}" width="${bw}" height="${Math.max(0, y(0) - y(p.v))}" rx="3" fill="${color}"><title>${dayShort(p.d)}: ${isMoney ? money(p.v) : p.v}</title></rect>
+      ${i % step === 0 || i === n - 1 ? `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="middle">${dayShort(p.d)}</text>` : ''}`).join('')}
+  </svg>`;
+}
+export function donut(parts, { size = 150, label = '' } = {}) {
+  const total = parts.reduce((a, p) => a + p.v, 0);
+  const R = 56, C = 2 * Math.PI * R;
+  let off = 0;
+  const arcs = total ? parts.filter((p) => p.v).map((p) => { const len = (p.v / total) * C; const a = `<circle r="${R}" cx="75" cy="75" fill="none" stroke="${p.color}" stroke-width="18" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 75 75)"><title>${esc(p.name)}: ${p.v}</title></circle>`; off += len; return a; }).join('') : '';
+  return `<div class="row" style="gap:16px;align-items:center;flex-wrap:wrap">
+    <svg viewBox="0 0 150 150" width="${size}" height="${size}" role="img" aria-label="${esc(parts.map((p) => `${p.name} ${p.v}`).join('، '))}">
+      <circle r="${R}" cx="75" cy="75" fill="none" stroke="#EDF1F6" stroke-width="18"/>${arcs}
+      <text x="75" y="72" text-anchor="middle" font-size="22" font-weight="800" fill="#1E293B" font-family="Tajawal, sans-serif">${total}</text>
+      <text x="75" y="94" text-anchor="middle" font-size="11" fill="#64748B" font-family="Tajawal, sans-serif">${esc(label)}</text>
+    </svg>
+    <div class="stack" style="gap:6px;font-size:13px">${parts.map((p) => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${p.color};margin-inline-end:6px"></i>${esc(p.name)} <b>${p.v}</b>${total ? ` <span class="muted">(${Math.round((p.v / total) * 100)}%)</span>` : ''}</span>`).join('')}</div>
+  </div>`;
+}
+export function kpi({ label, value, sub = '', delta = null, icon = '', tone = '', href = '' }) {
+  const tag = href ? 'a' : 'div';
+  const d = delta === null || delta === undefined ? '' : `<span class="delta ${delta >= 0 ? 'up' : 'down'}" dir="ltr">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}%</span>`;
+  return `<${tag} class="kpi ${tone}" ${href ? `href="${href}"` : ''}>${icon ? `<span class="k-ico">${icon}</span>` : ''}<span class="k-label">${esc(label)}</span><span class="k-val">${value}</span><span class="k-sub">${d} ${sub}</span></${tag}>`;
+}
+export const KICONS = {
+  users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.6c1.9.7 3.1 2.5 3.5 5.4"/></svg>',
+  bus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3" width="17" height="14" rx="3"/><path d="M3.5 11h17M7 17v3M17 17v3"/><circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/></svg>',
+  ticket: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8a2 2 0 0 0 0 4v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4a2 2 0 0 0 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"/><path d="M14 4v14" stroke-dasharray="2 2"/></svg>',
+  money: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v5M18 9.5v5"/></svg>',
+  building: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18"/><path d="M8 7h4M8 11h4M8 15h4"/></svg>',
+  route: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>',
+  pulse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.3"/></svg>',
+  seat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4h7a2 2 0 0 1 2 2v7H7z"/><path d="M5 13h14v3H5zM7 16v4M17 16v4"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.3 8-8 9-4.7-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>',
+  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>',
+};
+// تنزيل ملف من الخادم (CSV) مع إرسال جلسة الدخول
+export async function download(url, fallbackName) {
+  const res = await fetch(url, { headers: { 'x-requested-with': 'rihlati' }, credentials: 'same-origin' });
+  if (!res.ok) { let m = 'تعذر التنزيل'; try { m = (await res.json()).error || m; } catch { /* */ } throw new Error(m); }
+  const blob = await res.blob();
+  const name = (/filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '') || [])[1] || fallbackName;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }

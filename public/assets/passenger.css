@@ -110,3 +110,21 @@
   .topbar, .no-print, .btn, .drawer, .mobile-bar, .help-fab, .menu-btn { display: none !important; }
   .ticket { box-shadow: none !important; border: 1px solid #94A3B8; break-inside: avoid; margin-bottom: 12px; }
 }
+
+/* الرئيسية */
+.hero { background: linear-gradient(160deg, var(--navy) 0%, #143A5C 60%, #0F5E6A 100%); }
+.hero h1 { font-size: 26px; font-weight: 800; }
+.popular { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pop { background: var(--surface); border-radius: var(--radius-lg); padding: 12px; text-decoration: none; color: var(--ink); display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); border-top: 3px solid var(--teal); }
+.pop b { font-size: 14px; }
+.pop-price { font-weight: 800; color: var(--navy); font-size: 14px; margin-top: 4px; }
+.why { display: grid; gap: 10px; }
+.why > div { background: var(--surface); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; border: 1px solid #E8EDF3; }
+.why b { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--navy); }
+.why b svg { color: var(--teal); }
+.why span { font-size: 13px; color: var(--muted); }
+.trip-card.upcoming { border: 1.5px solid var(--teal); background: linear-gradient(180deg, #F1FAF9, #fff); }
+.seg.full { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.seg.full a { justify-content: center; min-height: 42px; }
+.lift { padding-bottom: 96px; }
+.seg .n { font-size: 12px; margin-inline-start: 4px; color: var(--muted); }

@@ -296,6 +296,22 @@ function migrate(d) {
   );
   CREATE INDEX IF NOT EXISTS cancel_company ON cancel_requests (company_id, status);`);
 
+  // بلاغات الرحلة من الكمساري (تأخير، راكب، عطل، سلامة)
+  d.exec(`CREATE TABLE IF NOT EXISTS trip_reports (
+    id INTEGER PRIMARY KEY,
+    trip_id INTEGER NOT NULL REFERENCES trips(id),
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    user_id INTEGER REFERENCES users(id),
+    kind TEXT NOT NULL CHECK (kind IN ('passenger','vehicle','safety','delay','other')),
+    note TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
+    created_at INTEGER NOT NULL,
+    closed_at INTEGER,
+    closed_by INTEGER REFERENCES users(id),
+    reply TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS trip_reports_company ON trip_reports (company_id, status, created_at);`);
+
   // تنبيهات الشركة للكمساري (مقاعد ما صعد ركابها بعد التحرك)
   d.exec(`CREATE TABLE IF NOT EXISTS trip_alerts (
     id INTEGER PRIMARY KEY,

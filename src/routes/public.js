@@ -71,6 +71,46 @@ module.exports = function register(r) {
     return booking.attachReceipt(String(params.ref).toUpperCase(), body, type, query.txn);
   });
 
+  // حجوزاتي: حالة كل الحجوزات المحفوظة على الجهاز دفعة واحدة (رقم الحجز + الجوال)
+  r.post('/api/orders/lookup', ({ body, ip }) => {
+    auth.rateLimit('mylookup:' + ip, 40, 10 * 60000);
+    const items = Array.isArray(body.items) ? body.items.slice(0, 30) : [];
+    booking.expireHolds();
+    const d = db.get();
+    const out = [];
+    for (const it of items) {
+      let ph;
+      try { ph = phone(it && it.phone, 'الجوال'); } catch { continue; }
+      const o = d.prepare(`SELECT o.id, o.ref, o.status, o.total, o.contact_phone, t.depart_at, t.status AS trip_status, t.arrived_at, t.op_status, t.delay_min, t.departed_at,
+          c.name AS company, fc.name AS from_city, tc.name AS to_city, (SELECT COUNT(*) FROM tickets WHERE order_id = o.id) AS seats
+        FROM orders o JOIN trips t ON t.id = o.trip_id JOIN companies c ON c.id = t.company_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
+        WHERE o.ref = ?`).get(String(it.ref || '').toUpperCase().slice(0, 20));
+      if (!o) continue;
+      const owns = o.contact_phone === ph || d.prepare('SELECT 1 FROM tickets WHERE order_id = ? AND passenger_phone = ?').get(o.id, ph);
+      if (!owns) continue;
+      out.push({
+        ref: o.ref, status: o.status, opStatus: o.trip_status === 'cancelled' ? 'cancelled' : o.op_status, statusText: booking.STATUS_AR[o.status], total: o.total, seats: o.seats, company: o.company,
+        from: o.from_city, to: o.to_city, departAt: o.depart_at, tripCancelled: o.trip_status === 'cancelled', arrived: Boolean(o.arrived_at),
+        opText: require('../tripinfo').opStatus({ status: o.trip_status, op_status: o.op_status, delay_min: o.delay_min, departed_at: o.departed_at }).text,
+      });
+    }
+    return { orders: out };
+  });
+
+  // مسارات شائعة للصفحة الرئيسية: الأكثر حجزاً، مع أقرب رحلة وأقل سعر (بيانات حقيقية)
+  r.get('/api/popular', () => {
+    const now = sudanNow().dateTime;
+    const d = db.get();
+    const rows = d.prepare(`SELECT t.from_city_id AS fromId, t.to_city_id AS toId, fc.name AS fromName, tc.name AS toName,
+        MIN(t.base_price) AS minPrice, MIN(t.depart_at) AS next, COUNT(DISTINCT t.id) AS trips,
+        (SELECT COUNT(*) FROM tickets tk JOIN orders o ON o.id = tk.order_id JOIN trips t2 ON t2.id = tk.trip_id
+          WHERE t2.from_city_id = t.from_city_id AND t2.to_city_id = t.to_city_id AND o.status = 'confirmed' AND o.created_at > ?) AS booked
+      FROM trips t JOIN companies c ON c.id = t.company_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
+      WHERE t.status = 'scheduled' AND c.active = 1 AND t.depart_at > ? AND t.departed_at IS NULL AND t.depart_date <= ?
+      GROUP BY t.from_city_id, t.to_city_id ORDER BY booked DESC, trips DESC LIMIT 6`).all(Date.now() - 60 * 86400000, now, addDays(sudanNow().date, 14));
+    return { routes: rows };
+  });
+
   // إضافات التذكرة: الحالة والتتبع، التقييم، وطلب الإلغاء (برقم الحجز + الجوال)
   const owner = (query, body = {}) => phone(body.phone || query.p, 'رقم الجوال');
   r.get('/api/orders/:ref/extras', ({ params, query, ip }) => {
@@ -119,7 +159,11 @@ module.exports = function register(r) {
     auth.rateLimit('login-ip:' + ctx.ip, 30, 15 * 60000);
     auth.rateLimit('login-phone:' + p, 8, 15 * 60000);
     const user = auth.login(p, String(ctx.body.password || ''));
-    if (!user) throw new HttpError(401, 'رقم الهاتف أو كلمة المرور غير صحيحة', 'bad_credentials');
+    if (!user) {
+      // محاولة دخول فاشلة: تُسجَّل بمعرف مخفي جزئياً لمتابعة الأمان
+      db.audit(null, 'auth.fail', `${String(p).slice(0, 3)}•••${String(p).slice(-3)} · ${ctx.ip}`);
+      throw new HttpError(401, 'رقم الهاتف أو كلمة المرور غير صحيحة', 'bad_credentials');
+    }
     if (user.company_id) {
       const c = db.get().prepare('SELECT active FROM companies WHERE id = ?').get(user.company_id);
       if (!c || !c.active) throw new HttpError(403, 'حساب الشركة موقوف، تواصل مع إدارة رحلتي', 'company_inactive');

@@ -127,14 +127,16 @@ async function pollAlerts() {
 }
 
 // ---------- قائمة الرحلات ----------
-async function viewTrips() {
+async function viewTrips(tab = 'today') {
   app.innerHTML = `
-    <header class="topbar"><span class="brand">${LOGO('#F5B700', '#0B1F33', '#FFFFFF')}<span style="color:var(--sun)">المشرف</span></span>
-      <div class="title"><small>${esc(user.company || '')}</small><b>${esc(user.name)}</b></div>
+    <header class="topbar"><span class="brand">${LOGO('#0F9D94', '#FFFFFF', '#D6AE65')}<span>الكمساري</span></span>
+      <div class="title" style="text-align:left"><small>${esc(user.company || '')}</small><b>${esc(user.name)}</b></div>
       ${menuButton()}</header>
     <div class="netbar"></div><div class="stack" data-alerts style="padding:8px 12px 0"></div>
-    <main><div data-install></div><h1 class="section-title" style="font-size:17px;margin:0">اختار الرحلة</h1><div data-list><div class="spinner"></div></div></main>`;
-  mountInstall($('[data-install]', app), { appName: 'المشرف', className: 'btn sun block' });
+    <main><div data-install></div>
+      <nav class="ins-tabs" aria-label="رحلاتي" data-tabs></nav>
+      <div data-list><div class="skeleton"></div><div class="skeleton" style="margin-top:10px"></div></div></main>`;
+  mountInstall($('[data-install]', app), { appName: 'الكمساري', className: 'btn sun block' });
   paintNet();
   let trips;
   try {
@@ -145,14 +147,29 @@ async function viewTrips() {
     trips = ls.get('rh_ins_trips', []);
   }
   paintAlerts();
+  const today = sudanNowDT().slice(0, 10);
+  const groups = {
+    today: trips.filter((t) => t.departAt.slice(0, 10) === today && !t.arrived),
+    upcoming: trips.filter((t) => t.departAt.slice(0, 10) > today),
+    done: trips.filter((t) => t.arrived || t.departAt.slice(0, 10) < today).reverse(),
+  };
+  // رحلة اتحركت أمس وما وصلت لسه: تظهر في «اليوم»
+  for (const t of trips) if (t.departAt.slice(0, 10) < today && t.departed && !t.arrived) { groups.today.unshift(t); groups.done = groups.done.filter((x) => x.id !== t.id); }
+  if (!groups[tab]) tab = 'today';
+  $('[data-tabs]', app).innerHTML = [['today', 'اليوم'], ['upcoming', 'القادمة'], ['done', 'المكتملة']].map(([k, l]) => `<a href="#/?tab=${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}<span class="n">${groups[k].length}</span></a>`).join('');
   const list = $('[data-list]', app);
-  if (!trips.length) { list.innerHTML = '<div class="card empty">ما في رحلات لشركتك اليوم أو بكرة</div>'; return; }
-  list.innerHTML = '<div class="stack">' + trips.map((t) => {
+  const items = groups[tab];
+  if (!items.length) { list.innerHTML = `<div class="card empty">${{ today: 'ما في رحلات ليك اليوم', upcoming: 'ما في رحلات قادمة خلال الأسبوع', done: 'ما في رحلات مكتملة' }[tab]}</div>`; return; }
+  list.innerHTML = '<div class="stack">' + items.map((t) => {
     const saved = ls.get(mKey(t.id), null);
-    return `<a class="trip-pick" href="#/trip/${t.id}">
-      <div class="row between"><b>${esc(t.from)} ← ${esc(t.to)}</b>${saved ? '<span class="badge ok">محفوظة للعمل بدون نت</span>' : ''}</div>
-      <span class="muted">${esc(dateLabel(t.departAt.slice(0, 10)))} · ${esc(timeLabel(t.departAt))} · ${esc(vehicleName(t.kind, t.vehicle))}</span>
-      <span class="muted">صعد ${t.boarded} من ${t.confirmed} حجز مؤكد</span>
+    const pct = t.confirmed ? Math.round((t.boarded / t.confirmed) * 100) : 0;
+    const tone = t.arrived ? 'done' : t.opStatus === 'delayed' ? 'late' : '';
+    return `<a class="trip-pick ${tone}" href="#/trip/${t.id}">
+      <div class="row between"><span class="t-time">${esc(timeLabel(t.departAt))}</span><span class="pill ${t.arrived ? 'gray' : t.opStatus === 'delayed' ? 'err' : t.departed ? 'ok' : t.opStatus === 'boarding' ? 'warn' : 'info'}">${esc(t.opText || 'مجدولة')}</span></div>
+      <b>${esc(t.from)} ← ${esc(t.to)}</b>
+      <span class="muted">${esc(dateLabel(t.departAt.slice(0, 10)))} · ${esc(vehicleName(t.kind, t.vehicle))}${t.station ? ' · ' + esc(t.station) : ''}${t.arriveAt ? ` · الوصول ${esc(timeLabel(t.arriveAt))}` : ''}</span>
+      <div class="row"><div class="progress grow"><span style="width:${pct}%"></span></div><b class="small">صعد ${t.boarded} من ${t.confirmed}</b></div>
+      ${saved ? '<span class="small" style="color:#15803D;font-weight:700">✓ محفوظة للعمل بدون نت</span>' : ''}
     </a>`;
   }).join('') + '</div>';
 }
@@ -191,8 +208,8 @@ function paintGps() {
   if (!el) return;
   el.onclick = (e) => { if (e.target.closest('[data-gps-start]')) { startGps(Number(el.dataset.trip)); paintGps(); } };
   el.innerHTML = gps.watch !== null
-    ? `<span class="badge ok">📍 الموقع بيتشارك مع الركاب وأهلهم</span><span class="muted small">${gps.lastSent ? 'آخر إرسال ' + esc(clockLabel(gps.lastSent)) : 'في انتظار أول موقع…'} — خلي التطبيق مفتوح أثناء الطريق</span>${gps.lastError ? `<span class="small" style="color:#FCA5A5">${esc(gps.lastError)}</span>` : ''}`
-    : `<span class="muted small">مشاركة الموقع متوقفة</span><button type="button" class="btn sun sm" data-gps-start>شغّل مشاركة الموقع</button>${gps.lastError ? `<span class="small" style="color:#FCA5A5">${esc(gps.lastError)}</span>` : ''}`;
+    ? `<span class="badge ok">📍 الموقع بيتشارك مع الركاب وأهلهم</span><span class="muted small">${gps.lastSent ? 'آخر إرسال ' + esc(clockLabel(gps.lastSent)) : 'في انتظار أول موقع…'} — خلي التطبيق مفتوح أثناء الطريق</span>${gps.lastError ? `<span class="small" style="color:#B42318">${esc(gps.lastError)}</span>` : ''}`
+    : `<span class="muted small">مشاركة الموقع متوقفة</span><button type="button" class="btn sun sm" data-gps-start>شغّل مشاركة الموقع</button>${gps.lastError ? `<span class="small" style="color:#B42318">${esc(gps.lastError)}</span>` : ''}`;
 }
 
 // ---------- شاشة الرحلة ----------
@@ -218,6 +235,63 @@ async function viewTrip(tripId) {
   if (lv && lv.running && ls.get(gpsKey(tripId), 0)) startGps(tripId);
   if (lv && !lv.running && gps.tripId === tripId) stopGps();
   render();
+
+  function paintPax() {
+    const q = ($('[data-q]', app)?.value || '').trim().toUpperCase();
+    const f = $('[data-f]', app)?.value || '';
+    const rows = m.tickets.filter((k) => (!f || (f === 'ok' ? k.boardedAt : !k.boardedAt))
+      && (!q || String(k.seat) === q || k.name.toUpperCase().includes(q) || (k.ref || '').includes(q)));
+    $('[data-pax]', app).innerHTML = rows.map((k) => `<div class="pax ${k.boardedAt ? 'done' : ''}"><span class="seatno">${k.seat}</span>
+      <span>${esc(k.name)}<br><span class="muted small">${k.companion ? 'مرافق مع ' + esc(k.guardian) : `${esc(k.idType)} <span dir="ltr">${esc(k.idNumber)}</span>`}${k.ref ? ` · حجز <span dir="ltr">${esc(k.ref)}</span>` : ''}</span></span>
+      <span class="small">${k.boardedAt ? `<span class="ok-tag">✓ ${esc(clockLabel(k.boardedAt))}</span>` : `<button class="btn soft sm" data-manual="${k.id}">تحقق يدوي</button>`}</span></div>`).join('') || '<div class="empty">لا يوجد ركاب مطابقون</div>';
+    $$('[data-manual]', app).forEach((b) => b.addEventListener('click', async () => {
+      const k = m.tickets.find((x) => x.id === Number(b.dataset.manual));
+      // التحقق اليدوي: نطلب رمز الكمساري من الراكب حتى ما يصعد أحد بدون تذكرة
+      const s2 = sheet(`<h2>تحقق يدوي — مقعد ${k.seat}</h2><span class="muted">اطلب من ${esc(k.name)} «رمز الكمساري» المكتوب في تذكرته وطابق الإثبات.</span>
+        <input class="code-input" maxlength="5" data-mc placeholder="A0000" autocapitalize="characters" aria-label="رمز الكمساري">
+        <div class="row"><button class="btn grow" data-ok>تأكيد الصعود</button><button class="btn soft" data-close>رجوع</button></div>`);
+      const inp = s2.el.querySelector('[data-mc]');
+      inp.addEventListener('input', () => { inp.value = inp.value.toUpperCase().replace(/[^A-Z0-9٠-٩]/g, ''); });
+      s2.el.querySelector('[data-ok]').addEventListener('click', () => {
+        if (normalizeCode(inp.value) !== k.code) { toast('الرمز غير مطابق لهذه التذكرة', 'err'); return; }
+        s2.close(); check(k);
+      });
+    }));
+  }
+  function completionHTML(boarded, total) {
+    const left = m.tickets.filter((k) => !k.boardedAt);
+    return `<div class="summary-box"><b style="font-size:17px">✓ الرحلة وصلت — ملخص الإنهاء</b>
+      <div class="facts"><div class="fact"><span>صعدوا</span><b>${boarded}</b></div><div class="fact"><span>ما صعدوا</span><b>${total - boarded}</b></div>
+      <div class="fact"><span>وقت الوصول</span><b>${m.trip.live.arrivedAt ? esc(clockLabel(m.trip.live.arrivedAt)) : '—'}</b></div></div>
+      ${left.length ? `<span class="small">المقاعد اللي ما صعد ركابها: <b>${left.map((k) => k.seat).join('، ')}</b> — لو في سبب، أرسل بلاغ للشركة.</span>` : '<span class="small">كل الركاب صعدوا 👍</span>'}</div>`;
+  }
+  async function loadReports() {
+    const box = $('[data-reports]', app);
+    if (!box || !navigator.onLine) return;
+    try {
+      const { reports } = await api('GET', `/api/inspector/trips/${tripId}/reports`);
+      box.innerHTML = reports.length ? `<section class="card"><b>بلاغاتك في الرحلة</b>${reports.map((x) => `<div class="small"><span class="pill ${x.status === 'open' ? 'warn' : 'gray'}">${esc(x.kindText)}</span> ${esc(x.note)}${x.reply ? `<br><span class="muted">رد الشركة: ${esc(x.reply)}</span>` : ''}</div>`).join('')}</section>` : '';
+    } catch { /* */ }
+  }
+  function reportSheet() {
+    const kinds = [['delay', '⏱ تأخير'], ['passenger', '🧍 مشكلة راكب'], ['vehicle', '🔧 عطل في البص'], ['safety', '⚠️ حادث أو سلامة'], ['other', '📝 أخرى']];
+    const s2 = sheet(`<h2>بلاغ للشركة</h2>
+      <div class="big-actions" role="radiogroup" aria-label="نوع البلاغ">${kinds.map(([k, l]) => `<button type="button" class="btn soft" role="radio" aria-checked="false" data-k="${k}">${l}</button>`).join('')}</div>
+      <label class="field">التفاصيل<textarea class="input" name="note" maxlength="600" placeholder="اكتب شنو حصل، والمقعد لو في راكب"></textarea></label>
+      <div class="row"><button class="btn grow" data-ok disabled>إرسال البلاغ</button><button class="btn soft" data-close>رجوع</button></div>`);
+    let kind = '';
+    s2.el.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => {
+      kind = b.dataset.k;
+      s2.el.querySelectorAll('[data-k]').forEach((x) => { const on = x === b; x.className = on ? 'btn' : 'btn soft'; x.setAttribute('aria-checked', String(on)); });
+      s2.el.querySelector('[data-ok]').disabled = false;
+    }));
+    s2.el.querySelector('[data-ok]').addEventListener('click', async (e) => {
+      if (!navigator.onLine) { toast('البلاغ محتاج إنترنت — جرّب بعد شوية', 'err'); return; }
+      busy(e.currentTarget, true);
+      try { await api('POST', `/api/inspector/trips/${tripId}/report`, { kind, note: s2.el.querySelector('[name=note]').value }); s2.close(); toast('وصل البلاغ للشركة'); loadReports(); }
+      catch (ex) { toast(ex.message, 'err'); busy(e.currentTarget, false); }
+    });
+  }
 
   function opsHTML(trip) {
     const live = trip.live || { status: '', statusText: 'مجدولة', running: false };
@@ -285,8 +359,13 @@ async function viewTrip(tripId) {
       <div class="netbar"></div><div class="stack" data-alerts style="padding:8px 12px 0"></div>
       <main>
         ${m.trip.status === 'cancelled' ? '<div class="alert err">هذه الرحلة ملغية</div>' : ''}
-        <div class="counter"><div><span class="muted">صعد</span><div><b>${boarded}</b> <span class="muted">من ${total}</span></div></div>
-          <span class="muted small">${m.trip.seatCount} مقعد في البص</span></div>
+        <div class="counter">
+          <div class="c-ok"><span>صعد</span><b>${boarded}</b></div>
+          <div class="c-wait"><span>باقي</span><b>${total - boarded}</b></div>
+          <div><span>الحجوزات</span><b>${total}</b></div>
+        </div>
+        <div class="progress" aria-label="تقدم الصعود ${total ? Math.round((boarded / total) * 100) : 0}%"><span style="width:${total ? Math.round((boarded / total) * 100) : 0}%"></span></div>
+        ${m.trip.live && m.trip.live.status === 'arrived' ? completionHTML(boarded, total) : ''}
         ${opsHTML(m.trip)}
         <button class="scan-btn" data-scan>${ICONS.scan}امسح QR</button>
         <div class="or">أو اكتب رمز الكمساري</div>
@@ -295,16 +374,28 @@ async function viewTrip(tripId) {
           <button class="btn sun block big" type="submit">تحقق</button>
         </form>
         <div data-result aria-live="assertive"></div>
-        <details class="card"><summary style="cursor:pointer;font-weight:700;min-height:28px">قائمة الركاب (${total})</summary>
-          <div>${m.tickets.map((k) => `<div class="pax ${k.boardedAt ? 'done' : ''}"><span class="seatno">${k.seat}</span>
-            <span>${esc(k.name)}<br><span class="muted small">${k.companion ? 'مرافق مع ' + esc(k.guardian) : `${esc(k.idType)} <span dir="ltr">${esc(k.idNumber)}</span>`} · <span dir="ltr">${esc(k.code)}</span></span></span>
-            <span class="small">${k.boardedAt ? '✓ ' + esc(clockLabel(k.boardedAt)) : ''}</span></div>`).join('') || '<div class="empty">ما في حجوزات مؤكدة</div>'}</div>
-        </details>
+        <section class="card" data-manifest>
+          <div class="row between"><b>كشف الركاب</b><span class="muted small">${total} راكب</span></div>
+          <div class="filter-row"><input class="input grow" type="search" data-q placeholder="ابحث بالاسم أو المقعد أو رقم الحجز" aria-label="بحث في الكشف">
+            <select class="input" data-f style="width:auto" aria-label="تصفية"><option value="">الكل</option><option value="wait">لسه</option><option value="ok">صعدوا</option></select></div>
+          <div data-pax></div>
+        </section>
+        <div class="big-actions">
+          <button class="btn soft" data-report>📋 بلاغ عن مشكلة</button>
+          <button class="btn soft" data-refresh>تحديث الكشف</button>
+        </div>
+        <div data-reports></div>
       </main>`;
     paintNet();
     paintAlerts();
     paintGps();
     bindOps();
+    paintPax();
+    $('[data-q]', app).addEventListener('input', paintPax);
+    $('[data-f]', app).addEventListener('change', paintPax);
+    $('[data-report]', app).addEventListener('click', reportSheet);
+    $('[data-refresh]', app).addEventListener('click', () => viewTrip(tripId));
+    loadReports();
     const form = $('[data-code]', app);
     form.code.addEventListener('input', () => { form.code.value = form.code.value.toUpperCase().replace(/[^A-Z0-9٠-٩]/g, ''); });
     form.addEventListener('submit', (e) => {
@@ -382,7 +473,7 @@ async function openCamera(onText) {
 function router() {
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
   if (parts[0] === 'trip' && Number(parts[1])) viewTrip(Number(parts[1]));
-  else viewTrips();
+  else viewTrips(new URLSearchParams((location.hash.split('?')[1]) || '').get('tab') || 'today');
 }
 
 async function boot() {
@@ -392,17 +483,17 @@ async function boot() {
   }
   if (!me || me.role !== 'inspector') {
     ls.del('rh_ins_user');
-    renderLogin(app, { role: 'inspector', title: 'دخول المشرف', logo: LOGO('#F5B700', '#0B1F33', '#FFFFFF'), onSuccess: () => location.reload() });
+    renderLogin(app, { role: 'inspector', title: 'دخول الكمساري', logo: LOGO('#0F9D94', '#FFFFFF', '#D6AE65'), onSuccess: () => location.reload() });
     app.querySelector('.login').insertAdjacentHTML('beforeend', '<div data-install></div>');
-    mountInstall(app.querySelector('.login [data-install]'), { appName: 'المشرف', className: 'btn soft block' });
+    mountInstall(app.querySelector('.login [data-install]'), { appName: 'الكمساري', className: 'btn soft block' });
     return;
   }
   user = me;
   ls.set('rh_ins_user', me);
   const items = [{ href: '#/', label: 'رحلات اليوم', icon: ICONS.bus }];
-  if (canOfferInstall()) items.push({ label: 'تنزيل التطبيق', icon: ICONS.download, attrs: 'data-install-open="المشرف" data-drawer-close' });
+  if (canOfferInstall()) items.push({ label: 'تنزيل التطبيق', icon: ICONS.download, attrs: 'data-install-open="الكمساري" data-drawer-close' });
   items.push({ label: 'خروج', icon: ICONS.logout, attrs: 'data-ins-logout data-drawer-close' });
-  document.body.insertAdjacentHTML('beforeend', drawerHTML(items, `المشرف · ${me.name}`, LOGO('#F5B700', '#0B1F33', '#FFFFFF')));
+  document.body.insertAdjacentHTML('beforeend', drawerHTML(items, `الكمساري · ${me.name}`, LOGO('#0F9D94', '#FFFFFF', '#D6AE65')));
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-ins-logout]')) return;
     if (queue.all().length) { toast('في صعود لم يُرسل بعد، اتصل بالإنترنت أولاً', 'err'); return; }

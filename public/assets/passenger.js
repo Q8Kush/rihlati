@@ -60,7 +60,7 @@ async function route() {
     if (parts[0] === 'seats') return await viewSeats(Number(parts[1]), q);
     if (parts[0] === 'book') return viewBook();
     if (parts[0] === 'order') return await viewOrder(parts[1], q.p);
-    if (parts[0] === 'my') return viewMine();
+    if (parts[0] === 'my') return viewMine(q.tab || 'up');
     if (parts[0] === 'help') return viewHelp();
     return viewSearch();
   } catch (err) {
@@ -90,7 +90,7 @@ function renderDrawer() {
     { href: '#/help', label: 'تحدث معنا (سمية وفريقها)', icon: ICONS.chat, current: active === 'help' },
   ];
   if (canOfferInstall()) items.push({ label: 'تنزيل التطبيق', icon: ICONS.download, attrs: 'data-install-open="رحلتي" data-drawer-close' });
-  document.body.insertAdjacentHTML('beforeend', drawerHTML(items, 'رحلتي', LOGO('#FFFFFF', '#0369A1', '#F5B700')));
+  document.body.insertAdjacentHTML('beforeend', drawerHTML(items, 'رحلتي', LOGO('#FFFFFF', '#102C46', '#D6AE65')));
 }
 const cityOptions = (sel) => cities.map((c) => `<option value="${c.id}" ${c.id === Number(sel) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
 
@@ -105,10 +105,10 @@ function viewSearch() {
   app.innerHTML = `
     <div class="hero">
       <div class="row between" style="padding: 12px 0 6px">
-        <a class="brand" href="#/">${LOGO('#FFFFFF', '#0369A1', '#F5B700')}<span>رحلتي</span></a>
+        <a class="brand" href="#/">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}<span>رحلتي</span></a>
         <span class="row" style="gap:8px"><span data-install></span>${menuButton()}</span>
       </div>
-      <p>احجز مقعدك في البص من موبايلك</p>
+      <p>${greeting()}</p>
       <h1>وين ماشي؟</h1>
     </div>
     <main class="lift">
@@ -145,12 +145,19 @@ function viewSearch() {
         <div class="alert err" hidden></div>
         <button class="btn sun block big" type="submit">ابحث عن رحلة</button>
       </form>
-      ${recentList()}
+      <div data-upcoming></div>
+      <section data-popular></section>
+      <section class="why">
+        <div><b>${ICONS.check.replace('<svg', '<svg width="20" height="20"')}مقاعد مضمونة</b><span>المقعد ما بيتباع مرتين، وتذكرتك فيها QR ورمز للكمساري</span></div>
+        <div><b>${ICONS.check.replace('<svg', '<svg width="20" height="20"')}تدفع للشركة مباشرة</b><span>بتحوّل لحساب شركة النقل نفسها وترفع الإيصال</span></div>
+        <div><b>${ICONS.check.replace('<svg', '<svg width="20" height="20"')}تابع رحلتك</b><span>حالة الرحلة ووقت الوصول، وشاركها مع أهلك</span></div>
+      </section>
     </main>
     <a class="help-fab" href="#/help">${ICONS.chat}تحدث معنا</a>
     ${bottomNav('home')}`;
 
   mountInstall($('[data-install]', app));
+  loadHomeExtras();
   const form = $('#search');
   $('.swap', form).addEventListener('click', () => {
     const a = form.from.value; form.from.value = form.to.value; form.to.value = a;
@@ -177,6 +184,39 @@ function viewSearch() {
     store.set('rh_last', { from: Number(form.from.value), to: Number(form.to.value) });
     go(`#/trips?from=${form.from.value}&to=${form.to.value}&date=${state.date}&n=${state.n}&other=${form.other.checked ? 1 : 0}`);
   });
+}
+
+function greeting() {
+  const h = new Date(Date.now() + 2 * 3600000).getUTCHours();
+  const name = String(store.get('rh_me', {}).name || '').trim().split(/\s+/)[0];
+  return `${h < 12 ? 'صباح الخير' : 'مساء الخير'}${name ? '، ' + esc(name) : ''} 👋`;
+}
+// الرئيسية: أقرب حجز قادم بحالته الحقيقية + مسارات شائعة من بيانات المنصة
+async function loadHomeExtras() {
+  const mine = store.get('rh_mine', []).filter((o) => o.departAt >= sudanToday()).slice(0, 5);
+  const up = $('[data-upcoming]', app);
+  if (mine.length && up) {
+    try {
+      const { orders } = await api('POST', '/api/orders/lookup', { items: mine.map((o) => ({ ref: o.ref, phone: o.phone })) });
+      const next = orders.filter((o) => ['held', 'pending_review', 'confirmed'].includes(o.status) && !o.tripCancelled && !o.arrived).sort((a, b) => a.departAt.localeCompare(b.departAt))[0];
+      if (next && $('[data-upcoming]', app)) {
+        const m = mine.find((x) => x.ref === next.ref);
+        $('[data-upcoming]', app).innerHTML = `<h2 class="section-title">رحلتك القادمة</h2>
+          <a class="trip-card upcoming" href="#/order/${encodeURIComponent(next.ref)}?p=${encodeURIComponent(m.phone)}">
+            <div class="row between"><b>${esc(next.from)} ← ${esc(next.to)}</b><span class="badge ${next.status !== 'confirmed' ? 'sun' : next.opStatus === 'delayed' ? 'err' : 'ok'}">${esc(next.status === 'confirmed' ? next.opText : next.statusText)}</span></div>
+            <span class="muted">${esc(dateLabel(next.departAt.slice(0, 10)))} · ${esc(timeLabel(next.departAt))} · ${esc(next.company)} · ${next.seats === 1 ? 'مقعد واحد' : next.seats + ' مقاعد'}</span>
+            <span class="small" style="color:var(--teal-dark);font-weight:700">${next.status === 'held' ? 'أكمل الدفع ←' : next.status === 'confirmed' ? 'افتح التذكرة ←' : 'نراجع إيصالك ←'}</span>
+          </a>`;
+      }
+    } catch { /* بدون نت: نخليها فاضية */ }
+  }
+  try {
+    const { routes } = await api('GET', '/api/popular');
+    const box = $('[data-popular]', app);
+    if (!routes.length || !box) return;
+    box.innerHTML = `<h2 class="section-title">مسارات شائعة</h2><div class="popular">${routes.map((x) => `<a class="pop" href="#/trips?from=${x.fromId}&to=${x.toId}&date=${x.next.slice(0, 10)}&n=1&other=0">
+      <b>${esc(x.fromName)} ← ${esc(x.toName)}</b><span class="muted small">أقرب رحلة ${esc(dateLabel(x.next.slice(0, 10), false))} ${esc(timeLabel(x.next))}</span><span class="pop-price">من ${money(x.minPrice)}</span></a>`).join('')}</div>`;
+  } catch { /* */ }
 }
 
 function recentList() {
@@ -653,7 +693,7 @@ function renderTickets(order, phone) {
       <header class="topbar" style="position:static">
         <a class="icon-btn" href="#/" aria-label="الرئيسية">${ICONS.close}</a>
         <div class="title" style="text-align:center"><b>${order.tickets.length > 1 ? 'تذاكرك جاهزة' : 'تذكرتك جاهزة'}</b></div>
-        <span class="brand">${LOGO('#FFFFFF', '#0369A1', '#F5B700')}</span>
+        <span class="brand">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}</span>
       </header>
       <main>
         ${t.cancelled ? '<div class="alert err">ألغت الشركة هذه الرحلة. سنتواصل معك لإرجاع المبلغ.</div>' : ''}
@@ -762,11 +802,13 @@ function viewHelp() {
 }
 
 // ---------- حجوزاتي ----------
-function viewMine() {
+async function viewMine(tab = 'up') {
   const mine = store.get('rh_mine', []);
+  const tabs = [['up', 'القادمة'], ['past', 'السابقة'], ['cancel', 'الملغية']];
   app.innerHTML = `${topbar('حجوزاتي', 'الحجوزات المحفوظة على هذا الموبايل')}
     <main>
-      ${mine.length ? mine.map(orderRow).join('') : '<div class="card empty">ما عندك حجوزات على هذا الموبايل</div>'}
+      ${mine.length ? `<nav class="seg full" aria-label="حجوزاتي">${tabs.map(([k, l]) => `<a href="#/my?tab=${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}<span class="n" data-n="${k}"></span></a>`).join('')}</nav>
+      <div data-list><div class="skeleton"></div></div>` : '<div class="card empty"><b>ما عندك حجوزات على هذا الموبايل</b><span>لما تحجز، حجزك بيتحفظ هنا تلقائياً. لو حجزت من جوال تاني، ابحث عنه برقم الحجز تحت.</span><a class="btn sun" href="#/">احجز رحلة</a></div>'}
       <h2 class="section-title">ابحث عن حجز</h2>
       <form class="card" id="find" novalidate>
         <label class="field">رقم الحجز<input class="input ltr" name="ref" autocapitalize="characters" required></label>
@@ -781,6 +823,28 @@ function viewMine() {
     if (!ref || !f.phone.value.trim()) { toast('اكتب رقم الحجز ورقم الهاتف', 'err'); return; }
     go(`#/order/${encodeURIComponent(ref)}?p=${encodeURIComponent(f.phone.value.trim())}`);
   });
+  if (!mine.length) return;
+  let orders = [];
+  try { orders = (await api('POST', '/api/orders/lookup', { items: mine.map((o) => ({ ref: o.ref, phone: o.phone })) })).orders; }
+  catch { orders = mine.map((o) => ({ ...o, status: 'unknown', statusText: 'بدون إنترنت' })); }
+  const now = new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 16);
+  const bad = (o) => ['cancelled', 'rejected', 'expired'].includes(o.status) || o.tripCancelled;
+  const groups = {
+    up: orders.filter((o) => !bad(o) && !o.arrived && o.departAt >= now.slice(0, 10)).sort((a, b) => a.departAt.localeCompare(b.departAt)),
+    past: orders.filter((o) => !bad(o) && (o.arrived || o.departAt < now.slice(0, 10))),
+    cancel: orders.filter(bad),
+  };
+  for (const [k, v] of Object.entries(groups)) { const el = $(`[data-n="${k}"]`, app); if (el) el.textContent = v.length ? ` ${v.length}` : ''; }
+  const phoneOf = (ref) => (mine.find((m) => m.ref === ref) || {}).phone || '';
+  const cls = { confirmed: 'ok', held: 'sun', pending_review: 'sun' };
+  const list = groups[tab] || groups.up;
+  $('[data-list]', app).innerHTML = list.length ? list.map((o) => `<a class="trip-card" href="#/order/${encodeURIComponent(o.ref)}?p=${encodeURIComponent(phoneOf(o.ref))}">
+      <div class="row between"><b>${esc(o.from)} ← ${esc(o.to)}</b><span class="badge ${o.tripCancelled || (o.status === 'confirmed' && o.opStatus === 'delayed' && tab !== 'past') ? 'err' : cls[o.status] || 'gray'}">${esc(o.tripCancelled ? 'الرحلة ملغية' : o.status === 'confirmed' && tab !== 'past' ? o.opText : o.statusText)}</span></div>
+      <span class="muted">${esc(dateLabel(o.departAt.slice(0, 10)))} · ${esc(timeLabel(o.departAt))}${o.company ? ' · ' + esc(o.company) : ''}</span>
+      <div class="row between"><span class="muted small" dir="ltr">${esc(o.ref)}</span>${o.total ? `<b class="small">${money(o.total)}</b>` : ''}</div>
+      ${tab === 'up' && o.status === 'held' ? '<span class="small" style="color:var(--gold-ink);font-weight:700">⏳ أكمل الدفع قبل ما تنتهي المهلة</span>' : ''}
+      ${tab === 'past' && o.status === 'confirmed' ? '<span class="small" style="color:var(--teal-dark);font-weight:700">قيّم رحلتك ←</span>' : ''}
+    </a>`).join('') : `<div class="card empty">${{ up: 'ما عندك رحلات قادمة', past: 'ما في رحلات سابقة', cancel: 'ما في حجوزات ملغية' }[tab]}</div>`;
 }
 
 async function navigate() { await route(); renderDrawer(); }

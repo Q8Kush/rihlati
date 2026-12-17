@@ -3,6 +3,7 @@ const db = require('../db');
 const auth = require('../auth');
 const fleet = require('../fleet');
 const journey = require('../journey');
+const tripinfo = require('../tripinfo');
 const { bad, notFound, int, sudanNow, addDays, ID_TYPES } = require('../util');
 
 const idLabel = (t) => ID_TYPES[t] || '';
@@ -14,17 +15,19 @@ module.exports = function register(r) {
   r.get('/api/inspector/trips', INS, ({ user }) => {
     const today = sudanNow().date;
     const rows = db.get().prepare(`
-      SELECT t.id, t.depart_at, t.station, v.label AS vehicle, v.kind, v.seat_count, fc.name AS from_city, tc.name AS to_city,
+      SELECT t.id, t.depart_at, t.depart_date, t.station, t.status, t.op_status, t.delay_min, t.departed_at, t.arrived_at, t.duration_min, v.label AS vehicle, v.kind, v.seat_count, fc.name AS from_city, tc.name AS to_city,
         (SELECT COUNT(*) FROM tickets tk JOIN orders o ON o.id = tk.order_id WHERE tk.trip_id = t.id AND tk.status = 'active' AND o.status = 'confirmed') AS confirmed,
         (SELECT COUNT(*) FROM tickets tk WHERE tk.trip_id = t.id AND tk.boarded_at IS NOT NULL) AS boarded
       FROM trips t JOIN vehicles v ON v.id = t.vehicle_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
       WHERE t.company_id = ? AND t.status = 'scheduled' AND t.depart_date BETWEEN ? AND ?
-      ORDER BY t.depart_at`).all(user.company_id, addDays(today, -1), addDays(today, 2));
+      ORDER BY t.depart_at`).all(user.company_id, addDays(today, -2), addDays(today, 7));
     return {
       today,
       trips: rows.map((t) => ({
         id: t.id, departAt: t.depart_at, station: t.station, vehicle: t.vehicle, kind: t.kind, seatCount: t.seat_count,
         from: t.from_city, to: t.to_city, confirmed: t.confirmed, boarded: t.boarded,
+        date: t.depart_date, opStatus: t.op_status, opText: tripinfo.opStatus(t).text, delayMin: t.delay_min,
+        departed: Boolean(t.departed_at), arrived: Boolean(t.arrived_at), arriveAt: tripinfo.arrival(t),
       })),
     };
   });
@@ -36,7 +39,7 @@ module.exports = function register(r) {
       FROM trips t JOIN vehicles v ON v.id = t.vehicle_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
       WHERE t.id = ? AND t.company_id = ?`).get(id, user.company_id);
     if (!t) throw notFound('الرحلة غير موجودة');
-    const tickets = db.get().prepare(`SELECT tk.id, tk.order_id, tk.seat_no, tk.passenger_name, tk.id_type, tk.id_number, tk.code, tk.qr_token, tk.boarded_at
+    const tickets = db.get().prepare(`SELECT tk.id, tk.order_id, o.ref, tk.seat_no, tk.passenger_name, tk.id_type, tk.id_number, tk.code, tk.qr_token, tk.boarded_at
       FROM tickets tk JOIN orders o ON o.id = tk.order_id
       WHERE tk.trip_id = ? AND tk.status = 'active' AND o.status = 'confirmed' ORDER BY tk.seat_no`).all(t.id);
     return {
@@ -51,7 +54,7 @@ module.exports = function register(r) {
           companion: k.id_type === 'companion',
           guardian: g ? `${g.passenger_name} (مقعد ${g.seat_no})` : '',
           idType: g ? idLabel(g.id_type) : idLabel(k.id_type), idNumber: k.id_number,
-          code: k.code, qr: k.qr_token, boardedAt: k.boarded_at,
+          code: k.code, qr: k.qr_token, boardedAt: k.boarded_at, ref: k.ref,
         };
       }),
     };
@@ -68,6 +71,13 @@ module.exports = function register(r) {
     if (!t) throw notFound('الرحلة غير موجودة');
     return journey.liveView(t);
   });
+
+  // بلاغات الرحلة
+  r.post('/api/inspector/trips/:id/report', INS, ({ user, params, body }) => {
+    auth.rateLimit('report:' + user.id, 30, 60 * 60000);
+    return journey.addReport(user.company_id, user.id, int(params.id, 'الرحلة', { min: 1 }), body);
+  });
+  r.get('/api/inspector/trips/:id/reports', INS, ({ user, params }) => ({ reports: journey.listReports(user.company_id, { tripId: int(params.id, 'الرحلة', { min: 1 }) }) }));
 
   // التنبيهات: تنبيهات الإدارة + الرحلات اللي اتحركت وفيها ركاب دافعين ما صعدوا
   r.get('/api/inspector/alerts', INS, ({ user }) => fleet.inspectorAlerts(user.company_id));

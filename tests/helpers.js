@@ -49,6 +49,7 @@ function client(base) {
     put: (u, b) => call('PUT', u, b),
     patch: (u, b) => call('PATCH', u, b),
     del: (u) => call('DELETE', u),
+    cookie: () => cookie,
     async login(phone, password) {
       const r = await call('POST', '/api/auth/login', { phone, password });
       if (r.status !== 200) throw new Error('login failed: ' + JSON.stringify(r.data));

@@ -32,6 +32,24 @@ function settlementRows(day) {
 }
 
 module.exports = function register(r) {
+  // ---------- التحليلات والتشغيل ----------
+  const analytics = require('../analytics');
+  r.get('/api/admin/overview', ADMIN, ({ query }) => analytics.adminOverview(query));
+  r.get('/api/admin/trips', ADMIN, ({ query }) => analytics.listTrips(query));
+  r.get('/api/admin/trips/:id/board', ADMIN, ({ params }) => {
+    const t = db.get().prepare('SELECT company_id FROM trips WHERE id = ?').get(int(params.id, 'الرحلة', { min: 1 }));
+    if (!t) throw new (require('../util').HttpError)(404, 'الرحلة غير موجودة');
+    return require('../fleet').tripBoard(t.company_id, int(params.id, 'الرحلة', { min: 1 }));
+  });
+  r.get('/api/admin/passengers', ADMIN, ({ query }) => analytics.passengers(query));
+  r.get('/api/admin/passengers/:phone', ADMIN, ({ params }) => analytics.passengerDetail(decodeURIComponent(params.phone)));
+  r.get('/api/admin/reports', ADMIN, ({ query }) => analytics.reports(query));
+  r.get('/api/admin/export/:type', ADMIN, ({ params, query }) => analytics.exportCsv(params.type, query));
+  r.get('/api/admin/audit', ADMIN, ({ query }) => analytics.auditLog(query));
+  r.get('/api/admin/system', ADMIN, () => analytics.system());
+  r.post('/api/admin/system/backup', ADMIN, ({ user }) => { const b = require('../backup').runBackup(); db.audit(user.id, 'system.backup', b.ok ? 'ok' : 'fail'); return b; });
+  r.get('/api/admin/cancel-requests', ADMIN, ({ query }) => ({ requests: analytics.allCancelRequests(['pending', 'approved', 'refunded', 'rejected'].includes(query.status) ? query.status : '') }));
+
   r.get('/api/admin/dashboard', ADMIN, () => {
     booking.expireHolds();
     const d = db.get();
@@ -69,7 +87,18 @@ module.exports = function register(r) {
       SELECT c.*, (SELECT COUNT(*) FROM vehicles v WHERE v.company_id = c.id AND v.active = 1) AS vehicles,
              (SELECT name || ' · ' || phone FROM users u WHERE u.company_id = c.id AND u.role = 'company' ORDER BY id LIMIT 1) AS owner
       FROM companies c ORDER BY c.name`).all()
-      .map((c) => ({ id: c.id, name: c.name, phone: c.phone, commissionPct: c.commission_pct, active: Boolean(c.active), vehicles: c.vehicles, owner: c.owner, payReady: Boolean(c.pay_account) })),
+      .map((c) => {
+        const st = commerce.companyStatus(c.id);
+        const rt = require('../tripinfo').rating(c.id);
+        const now = sudanNow().dateTime;
+        return {
+          id: c.id, name: c.name, phone: c.phone, commissionPct: c.commission_pct, active: Boolean(c.active), vehicles: c.vehicles, owner: c.owner, payReady: Boolean(c.pay_account),
+          verified: Boolean(st && st.verified), bookable: Boolean(st && st.bookable), reasons: (st && st.reasons) || [], rating: rt.avg, ratingCount: rt.count,
+          upcomingTrips: db.get().prepare("SELECT COUNT(*) AS n FROM trips WHERE company_id = ? AND status = 'scheduled' AND depart_at > ?").get(c.id, now).n,
+          tickets30: db.get().prepare("SELECT COUNT(*) AS n FROM tickets tk JOIN orders o ON o.id = tk.order_id JOIN trips t ON t.id = tk.trip_id WHERE t.company_id = ? AND o.status = 'confirmed' AND o.created_at > ?").get(c.id, Date.now() - 30 * 86400000).n,
+          hasPolicies: Boolean(c.cancel_policy || c.baggage_policy), createdAt: c.created_at,
+        };
+      }),
   }));
 
   r.post('/api/admin/companies', ADMIN, ({ body, user }) => {

@@ -125,6 +125,15 @@ module.exports = function register(r) {
   r.post('/api/company/trips/:id/status', CO, ({ user, params, body }) => journey.setStatus(user.company_id, user.id, int(params.id, 'الرحلة', { min: 1 }), body));
   r.get('/api/company/amenities', CO, () => ({ amenities: Object.entries(tripinfo.AMENITIES).map(([key, label]) => ({ key, label })) }));
 
+  // ---------- لوحة القيادة والتقارير ----------
+  const analytics = require('../analytics');
+  r.get('/api/company/overview', CO, ({ user, query }) => analytics.companyOverview(user.company_id, query));
+  r.get('/api/company/reports', CO, ({ user, query }) => analytics.reports(query, user.company_id));
+  r.get('/api/company/export/:type', CO, ({ user, params, query }) => analytics.exportCsv(params.type, query, user.company_id));
+  r.get('/api/company/passengers', CO, ({ user, query }) => analytics.companyPassengers(user.company_id, query));
+  r.get('/api/company/incidents', CO, ({ user, query }) => ({ reports: journey.listReports(user.company_id, { status: ['open', 'closed'].includes(query.status) ? query.status : '', tripId: Number(query.trip) || null }) }));
+  r.post('/api/company/incidents/:id/close', CO, ({ user, params, body }) => journey.closeReport(user.company_id, user.id, int(params.id, 'البلاغ', { min: 1 }), body.reply));
+
   // ملف الشركة: نبذة وسياسات الأمتعة والإلغاء (تظهر للمسافر قبل الحجز)
   r.get('/api/company/profile', CO, ({ user }) => {
     const c = db.get().prepare('SELECT name, about, baggage_policy, cancel_policy FROM companies WHERE id = ?').get(user.company_id);
@@ -171,6 +180,7 @@ module.exports = function register(r) {
   r.get('/api/company/alerts', CO, ({ user }) => ({
     missing: fleet.missingTrips(user.company_id),
     cancelPending: db.get().prepare("SELECT COUNT(*) AS n FROM cancel_requests WHERE company_id = ? AND status IN ('pending','approved')").get(user.company_id).n,
+    openIncidents: db.get().prepare("SELECT COUNT(*) AS n FROM trip_reports WHERE company_id = ? AND status = 'open'").get(user.company_id).n,
   }));
 
   r.get('/api/company/trips/:id/passengers', CO, ({ user, params }) => {
