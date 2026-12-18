@@ -9,7 +9,7 @@ let user;
 const NAV = [
   ['نظرة عامة', [['', 'لوحة القيادة', 'pulse']]],
   ['العمليات', [['trips', 'الرحلات', 'bus'], ['orders', 'الحجوزات والتذاكر', 'ticket'], ['review', 'الإيصالات', 'shield'], ['cancels', 'الإلغاء والاسترداد', 'x']]],
-  ['العملاء والشركاء', [['passengers', 'المسافرون', 'users'], ['companies', 'شركات النقل', 'building'], ['reviews', 'التقييمات', 'star'], ['support', 'الدعم', 'alert']]],
+  ['العملاء والشركاء', [['passengers', 'المسافرون', 'users'], ['companies', 'شركات النقل', 'building'], ['reviews', 'التقييمات', 'star'], ['community', 'مجتمع رحلتي', 'users'], ['support', 'الدعم', 'alert']]],
   ['المال والتقارير', [['wallets', 'المالية والمحافظ', 'money'], ['reports', 'التقارير والتحليلات', 'route']]],
   ['النظام', [['pricing', 'الأسعار وحساب رحلتي', 'money'], ['audit', 'سجل العمليات والأمان', 'shield'], ['system', 'حالة النظام', 'pulse'], ['settings', 'الإعدادات', 'seat']]],
 ];
@@ -481,6 +481,45 @@ async function viewPricing() {
   });
 }
 
+// ---------- إشراف مجتمع رحلتي ----------
+async function viewCommunity(q) {
+  loading('community', 'مجتمع رحلتي');
+  const status = ['visible', 'hidden'].includes(q.status) ? q.status : 'all';
+  const { posts } = await api('GET', `/api/admin/community?status=${status}`);
+  const when = (ms) => new Date(ms + 2 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
+  shell('community', 'مجتمع رحلتي', `
+    <span class="muted small">اقتراحات وآراء المسافرين. ثبّت المفيد، ردّ رسمياً باسم «فريق رحلتي»، وأخفِ المسيء أو اللي فيه أرقام وبيانات شخصية.</span>
+    <nav class="seg">${[['all', 'الكل'], ['visible', 'الظاهرة'], ['hidden', 'المخفية']].map(([k, l]) => `<a href="#/community?status=${k}" ${k === status ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
+    ${posts.length ? posts.map((p) => `<article class="card ${p.hidden ? 'muted' : ''}" data-p="${p.id}">
+      <div class="row between wrap"><b>${esc(p.author)}</b><span class="row"><span class="badge">${esc(p.kindText)}</span>${p.pinned ? '<span class="badge sun">مثبّت</span>' : ''}${p.hidden ? '<span class="badge gray">مخفي</span>' : ''}</span></div>
+      <p style="margin:0;white-space:pre-line">${esc(p.body)}</p>
+      <span class="muted small">${esc(when(p.createdAt))} · ❤️ ${p.likes} · 💬 ${p.comments}</span>
+      ${p.allComments.length ? `<div class="stack" style="gap:6px">${p.allComments.map((c) => `<div class="row between wrap" style="background:var(--bg);border-radius:10px;padding:6px 10px">
+        <span class="small ${c.hidden ? 'muted' : ''}"><b>${esc(c.author)}${c.official ? ' ✓' : ''}:</b> ${esc(c.body)}</span>
+        <button class="btn ${c.hidden ? '' : 'danger'} sm" data-chide="${c.id}" data-to="${c.hidden ? 0 : 1}">${c.hidden ? 'إظهار' : 'إخفاء'}</button></div>`).join('')}</div>` : ''}
+      <div class="row wrap">
+        <button class="btn sm" data-reply>رد رسمي</button>
+        <button class="btn soft sm" data-pin data-to="${p.pinned ? 0 : 1}">${p.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
+        <button class="btn ${p.hidden ? '' : 'danger'} sm" data-hide data-to="${p.hidden ? 0 : 1}">${p.hidden ? 'إظهار' : 'إخفاء'}</button>
+      </div>
+    </article>`).join('') : '<div class="card empty">ما في منشورات</div>'}`);
+  $$('[data-p]', app).forEach((card) => {
+    const id = card.dataset.p;
+    $('[data-hide]', card).addEventListener('click', (e) => guard(async () => { await api('POST', `/api/admin/community/${id}/hide`, { hidden: e.currentTarget.dataset.to === '1' }); toast('تم'); route(); }));
+    $('[data-pin]', card).addEventListener('click', (e) => guard(async () => { await api('POST', `/api/admin/community/${id}/pin`, { pinned: e.currentTarget.dataset.to === '1' }); toast('تم'); route(); }));
+    $('[data-reply]', card).addEventListener('click', () => {
+      const sh = sheet(`<h2>رد فريق رحلتي</h2><span class="muted small">الرد بيظهر تحت المنشور باسم «فريق رحلتي» لكل المسافرين.</span>
+        <label class="field">الرد<textarea class="input" name="body" maxlength="600" rows="4"></textarea></label>
+        <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>نشر الرد</button><button class="btn soft" data-close>رجوع</button></div>`);
+      sh.el.querySelector('[data-ok]').addEventListener('click', async () => {
+        try { await api('POST', `/api/admin/community/${id}/reply`, { body: sh.el.querySelector('[name=body]').value }); sh.close(); toast('اتنشر الرد'); route(); }
+        catch (ex) { const er = sh.el.querySelector('.alert'); er.textContent = ex.message; er.hidden = false; }
+      });
+    });
+  });
+  $$('[data-chide]', app).forEach((b) => b.addEventListener('click', () => guard(async () => { await api('POST', `/api/admin/community/comments/${b.dataset.chide}/hide`, { hidden: b.dataset.to === '1' }); toast('تم'); route(); })));
+}
+
 // ---------- مراقبة التقييمات ----------
 async function viewReviews() {
   loading('reviews', 'التقييمات');
@@ -641,7 +680,7 @@ function route() {
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
   if (path.startsWith('trip/')) { guard(() => viewTrip(Number(path.slice(5)))); return; }
-  const views = { '': () => viewHome(q), trips: () => viewTrips(q), passengers: () => viewPassengers(q), cancels: () => viewCancels(q), reports: () => viewReports(q), audit: () => viewAudit(q), system: viewSystem, reviews: viewReviews, support: () => viewSupport(q), wallets: () => viewWallets(q), pricing: viewPricing, review: viewReview, orders: () => viewOrders(q), companies: viewCompanies, settlements: () => viewSettlements(q), settings: viewSettings };
+  const views = { '': () => viewHome(q), trips: () => viewTrips(q), passengers: () => viewPassengers(q), cancels: () => viewCancels(q), reports: () => viewReports(q), audit: () => viewAudit(q), system: viewSystem, reviews: viewReviews, community: () => viewCommunity(q), support: () => viewSupport(q), wallets: () => viewWallets(q), pricing: viewPricing, review: viewReview, orders: () => viewOrders(q), companies: viewCompanies, settlements: () => viewSettlements(q), settings: viewSettings };
   guard(views[path] || (() => viewHome(q)));
 }
 

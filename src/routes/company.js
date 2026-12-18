@@ -6,6 +6,7 @@ const commerce = require('../commerce');
 const fleet = require('../fleet');
 const journey = require('../journey');
 const tripinfo = require('../tripinfo');
+const extras = require('../extras');
 const { ID_LABELS, bad, notFound, conflict, HttpError, str, int, phone, isValidDate, isValidDateTime, sudanNow, addDays } = require('../util');
 
 const CO = { role: 'company' };
@@ -137,8 +138,26 @@ module.exports = function register(r) {
   // ملف الشركة: نبذة وسياسات الأمتعة والإلغاء (تظهر للمسافر قبل الحجز)
   r.get('/api/company/profile', CO, ({ user }) => {
     const c = db.get().prepare('SELECT name, about, baggage_policy, cancel_policy FROM companies WHERE id = ?').get(user.company_id);
-    return { name: c.name, about: c.about, baggage: c.baggage_policy, cancel: c.cancel_policy, rating: tripinfo.rating(user.company_id) };
+    return { name: c.name, about: c.about, baggage: c.baggage_policy, cancel: c.cancel_policy, rating: tripinfo.rating(user.company_id), brand: extras.brandFor(user.company_id), palette: extras.PALETTE };
   });
+  // هوية التذكرة: لون الشركة ووقت الحضور قبل القيام، والشعار
+  r.put('/api/company/brand', CO, ({ user, body }) => {
+    const b = extras.setBrand(user.company_id, { color: body.color, checkinMin: body.checkinMin });
+    db.audit(user.id, 'company.brand', '');
+    return { brand: b };
+  });
+  r.post('/api/company/logo', { role: 'company', raw: true }, ({ user, body, req }) => {
+    auth.rateLimit('logo:' + user.id, 20, 60 * 60000);
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim();
+    return { brand: extras.setLogo(user.company_id, body, type) };
+  });
+  r.delete('/api/company/logo', CO, ({ user }) => ({ brand: extras.removeLogo(user.company_id) }));
+
+  // قائمة الوجبات والمشروبات اللي يطلبها المسافر مع التذكرة
+  r.get('/api/company/menu', CO, ({ user }) => ({ items: extras.listMenu(user.company_id, { all: true }), categories: extras.CATEGORIES }));
+  r.post('/api/company/menu', CO, ({ user, body }) => extras.createItem(user.company_id, body));
+  r.put('/api/company/menu/:id', CO, ({ user, params, body }) => extras.updateItem(user.company_id, int(params.id, 'الصنف', { min: 1 }), body));
+  r.delete('/api/company/menu/:id', CO, ({ user, params }) => extras.deleteItem(user.company_id, int(params.id, 'الصنف', { min: 1 })));
   r.put('/api/company/profile', CO, ({ user, body }) => {
     const t = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
     db.get().prepare('UPDATE companies SET about = ?, baggage_policy = ?, cancel_policy = ? WHERE id = ?')

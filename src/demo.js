@@ -23,6 +23,18 @@ function setDemoPayment(companyId) {
     .run(companyId);
 }
 
+// هوية التذكرة وقائمة وجبات تجريبية (مرة واحدة)
+function setDemoExtras(companyId) {
+  const d = db.get();
+  d.prepare("UPDATE companies SET brand_color = '#C62828', checkin_min = 60 WHERE id = ? AND brand_color = ''").run(companyId);
+  d.prepare("UPDATE vehicles SET plate = 'خ ' || (1200 + id) WHERE company_id = ? AND plate = ''").run(companyId);
+  if (!d.prepare('SELECT 1 FROM menu_items WHERE company_id = ?').get(companyId)) {
+    const ins = d.prepare('INSERT INTO menu_items (company_id, name, category, price, created_at) VALUES (?, ?, ?, ?, ?)');
+    for (const [n, c, p] of [['سندوتش فول', 'meal', 3000], ['وجبة فراخ مع رز', 'meal', 9000], ['شاي حليب', 'hot', 1000], ['قهوة', 'hot', 1500],
+      ['مياه صحة', 'cold', 1000], ['عصير كركدي', 'cold', 1500], ['بسكويت', 'snack', 1000], ['تسالي', 'snack', 1000]]) ins.run(companyId, n, c, p, Date.now());
+  }
+}
+
 function ensureDemo(password) {
   if (!password || password.length < 10) return false;
   const d = db.get();
@@ -30,6 +42,7 @@ function ensureDemo(password) {
   if (existing) {
     if (!existing.pay_account) setDemoPayment(existing.id);
     setDemoWallet(existing.id);
+    setDemoExtras(existing.id);
     return false;
   }
   const hash = auth.hashPassword(password);
@@ -55,6 +68,7 @@ function ensureDemo(password) {
   const demoId = d.prepare('SELECT id FROM companies WHERE name = ?').get(DEMO_COMPANY).id;
   setDemoPayment(demoId);
   setDemoWallet(demoId);
+  setDemoExtras(demoId);
   console.log('تم إنشاء الحسابات التجريبية.');
   return true;
 }

@@ -333,6 +333,68 @@ function migrate(d) {
     ack_by INTEGER REFERENCES users(id)
   );
   CREATE INDEX IF NOT EXISTS trip_alerts_open ON trip_alerts (company_id, ack_at);`);
+
+  // هوية الشركة على التذكرة: اللون والشعار ووقت الحضور قبل القيام (بالدقائق)
+  const ccols3 = new Set(d.prepare('PRAGMA table_info(companies)').all().map((c) => c.name));
+  if (!ccols3.has('brand_color')) d.exec("ALTER TABLE companies ADD COLUMN brand_color TEXT NOT NULL DEFAULT ''");
+  if (!ccols3.has('logo')) d.exec("ALTER TABLE companies ADD COLUMN logo TEXT NOT NULL DEFAULT ''");
+  if (!ccols3.has('checkin_min')) d.exec('ALTER TABLE companies ADD COLUMN checkin_min INTEGER NOT NULL DEFAULT 60');
+
+  // الوجبات والمشروبات والسناكات: قائمة كل شركة، وما يطلبه المسافر مع الحجز (بسعره وقت الطلب)
+  d.exec(`CREATE TABLE IF NOT EXISTS menu_items (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    name TEXT NOT NULL,
+    category TEXT NOT NULL CHECK (category IN ('meal','hot','cold','snack')),
+    price INTEGER NOT NULL CHECK (price > 0),
+    active INTEGER NOT NULL DEFAULT 1,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS menu_company ON menu_items (company_id, deleted, active);
+  CREATE TABLE IF NOT EXISTS order_items (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES orders(id),
+    item_id INTEGER NOT NULL REFERENCES menu_items(id),
+    name TEXT NOT NULL,
+    price INTEGER NOT NULL CHECK (price > 0),
+    qty INTEGER NOT NULL CHECK (qty BETWEEN 1 AND 10)
+  );
+  CREATE INDEX IF NOT EXISTS order_items_order ON order_items (order_id);`);
+  const ocols3 = new Set(d.prepare('PRAGMA table_info(orders)').all().map((c) => c.name));
+  if (!ocols3.has('items_total')) d.exec('ALTER TABLE orders ADD COLUMN items_total INTEGER NOT NULL DEFAULT 0');
+
+  // مجتمع رحلتي: اقتراحات وآراء المسافرين، الإعجابات، والتعليقات (مع إشراف الإدارة)
+  d.exec(`CREATE TABLE IF NOT EXISTS posts (
+    id INTEGER PRIMARY KEY,
+    author TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'suggestion' CHECK (kind IN ('suggestion','praise','complaint','question')),
+    body TEXT NOT NULL,
+    likes INTEGER NOT NULL DEFAULT 0,
+    comments INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    device_hash TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS posts_feed ON posts (hidden, pinned, created_at);
+  CREATE TABLE IF NOT EXISTS post_comments (
+    id INTEGER PRIMARY KEY,
+    post_id INTEGER NOT NULL REFERENCES posts(id),
+    author TEXT NOT NULL,
+    body TEXT NOT NULL,
+    official INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    device_hash TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS post_comments_post ON post_comments (post_id, hidden, id);
+  CREATE TABLE IF NOT EXISTS post_likes (
+    post_id INTEGER NOT NULL REFERENCES posts(id),
+    device_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (post_id, device_hash)
+  );`);
 }
 
 function open(file = config.dbFile) {

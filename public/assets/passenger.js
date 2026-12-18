@@ -16,6 +16,12 @@ const stars = (avg, size = 14) => {
 };
 const ratingChip = (r) => (r && r.count ? `<span class="rating-chip">${stars(r.avg, 12)}<b>${r.avg}</b><span class="muted">(${r.count})</span></span>` : '<span class="muted small">جديدة — بدون تقييم بعد</span>');
 const arrivalLabel = (t) => (t.arriveAt ? `${timeLabel(t.arriveAt)}${t.arriveAt.slice(0, 10) !== t.departAt.slice(0, 10) ? ' (+1)' : ''}` : '');
+// شعار الشركة، أو أول حرف من اسمها بلونها
+const coBadge = (name, logo, color, size = 40) => (logo
+  ? `<img class="co-badge" src="${esc(logo)}" alt="" width="${size}" height="${size}" loading="lazy" style="--brand:${esc(color)}">`
+  : `<span class="co-badge" style="--brand:${esc(color)};width:${size}px;height:${size}px">${esc(String(name || '؟').replace(/^(شركة|باصات|بصات)\s+/, '').trim().charAt(0))}</span>`);
+// وقت الحضور = القيام ناقص دقائق الحضور اللي تحددها الشركة
+const minusMinutes = (dt, m) => new Date(Date.parse(dt + ':00Z') - m * 60000).toISOString().slice(0, 16);
 const OP_BADGE = { boarding: 'sun', departed: 'ok', delayed: 'err', arrived: 'gray', cancelled: 'err' };
 const shareUrl = (path) => `${location.origin}/${path}`;
 async function shareOrCopy(title, text, url) {
@@ -37,6 +43,25 @@ function rememberOrder(o) {
   mine.unshift(o);
   store.set('rh_mine', mine.slice(0, 30));
 }
+// معرف عشوائي للجهاز (للإعجاب والنشر في المجتمع بدون حساب)
+function deviceId() {
+  let id = store.get('rh_dev', '');
+  if (!/^[A-Za-z0-9]{16,64}$/.test(id)) {
+    const a = new Uint8Array(16); crypto.getRandomValues(a);
+    id = Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
+    store.set('rh_dev', id);
+  }
+  return id;
+}
+const TAB = {
+  community: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="8" r="3.6"/><circle cx="17" cy="9" r="2.8"/><path d="M2.5 19.5c.6-3.6 3.2-5.6 6.5-5.6s5.9 2 6.5 5.6zM15.6 14.2c2.9-.2 5.2 1.6 5.9 5.3h-4.4c-.2-2.2-.7-3.9-1.5-5.3z"/></svg>',
+  tickets: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5V10a2 2 0 0 0 0 4v3.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5V14a2 2 0 0 0 0-4z"/><path d="M12 7v1.6M12 11.2v1.6M12 15.4V17" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3h12a3 3 0 0 1 3 3v10a2 2 0 0 1-1.5 1.9V20a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1v-2H8v2a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1v-2.1A2 2 0 0 1 3 16V6a3 3 0 0 1 3-3z"/><rect x="5.5" y="6" width="13" height="5.5" rx="1" fill="#fff"/><circle cx="7.5" cy="14.5" r="1.3" fill="#fff"/><circle cx="16.5" cy="14.5" r="1.3" fill="#fff"/></svg>',
+  support: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-4.5 3.5V17H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M7 8.5h10M7 12h7" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h12M4 12h12M4 17h12"/><circle cx="20" cy="7" r=".6" fill="currentColor"/><circle cx="20" cy="12" r=".6" fill="currentColor"/><circle cx="20" cy="17" r=".6" fill="currentColor"/></svg>',
+  heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/></svg>',
+  comment: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-4.5 3.5V17H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></svg>',
+};
 const cityName = (id) => (cities.find((c) => c.id === Number(id)) || {}).name || '';
 
 // ---------- التوجيه ----------
@@ -62,6 +87,8 @@ async function route() {
     if (parts[0] === 'order') return await viewOrder(parts[1], q.p);
     if (parts[0] === 'my') return viewMine(q.tab || 'up');
     if (parts[0] === 'help') return viewHelp();
+    if (parts[0] === 'community') return await viewCommunity(q);
+    if (parts[0] === 'more') return viewMore();
     return viewSearch();
   } catch (err) {
     app.innerHTML = `${topbar('رحلتي', '', '#/')}<main><div class="alert err">${esc(err.message)}</div>
@@ -77,17 +104,21 @@ function topbar(title, sub = '', back = '') {
     ${menuButton()}
   </header>`;
 }
-// القائمة الجانبية للمسافر: واحدة خارج الصفحة، تتحدث مع كل انتقال
+// الشريط السفلي: خمسة أقسام، و«حجز» في النص بارز
 let navActive = '';
-function bottomNav(active) { navActive = active; return ''; }
+function bottomNav(active) {
+  navActive = active;
+  const tabs = [['community', '#/community', 'المجتمع'], ['tickets', '#/my', 'التذاكر'], ['book', '#/', 'حجز'], ['support', '#/help', 'الدعم'], ['more', '#/more', 'المزيد']];
+  return `<div class="tabbar-space" aria-hidden="true"></div><nav class="tabbar" aria-label="الأقسام">${tabs.map(([k, href, label]) => `<a href="${href}" class="${k === 'book' ? 'tab-main' : ''}" ${k === active ? 'aria-current="page"' : ''}>${TAB[k]}<span>${label}</span></a>`).join('')}</nav>`;
+}
 function renderDrawer() {
   document.querySelectorAll('body > .drawer, body > .drawer-backdrop').forEach((x) => x.remove());
   const active = navActive;
   const items = [
-    { href: '#/', label: 'الرئيسية — احجز رحلة', icon: ICONS.home, current: active === 'home' },
-    { href: '#/my', label: 'حجوزاتي وتذاكري', icon: ICONS.ticket, current: active === 'my' },
-    { href: '#/my', label: 'ابحث عن حجز برقمه', icon: ICONS.search },
-    { href: '#/help', label: 'تحدث معنا (سمية وفريقها)', icon: ICONS.chat, current: active === 'help' },
+    { href: '#/', label: 'الرئيسية — احجز رحلة', icon: ICONS.home, current: active === 'book' },
+    { href: '#/my', label: 'حجوزاتي وتذاكري', icon: ICONS.ticket, current: active === 'tickets' },
+    { href: '#/community', label: 'مجتمع رحلتي', icon: ICONS.users || ICONS.chat, current: active === 'community' },
+    { href: '#/help', label: 'تحدث معنا (سمية وفريقها)', icon: ICONS.chat, current: active === 'support' },
   ];
   if (canOfferInstall()) items.push({ label: 'تنزيل التطبيق', icon: ICONS.download, attrs: 'data-install-open="رحلتي" data-drawer-close' });
   document.body.insertAdjacentHTML('beforeend', drawerHTML(items, 'رحلتي', LOGO('#FFFFFF', '#102C46', '#D6AE65')));
@@ -118,6 +149,7 @@ function viewSearch() {
           <label class="place"><span class="dot to"></span><span class="grow"><span class="lbl">إلى</span><select name="to" aria-label="إلى">${cityOptions(state.to)}</select></span></label>
           <button type="button" class="swap" aria-label="بدّل الاتجاه">${ICONS.swap}</button>
         </div>
+        <label class="place co-pick"><span class="co-dot" data-co-dot></span><span class="grow"><span class="lbl">الحافلة (الشركة)</span><select name="co" aria-label="الشركة"><option value="">كل الشركات</option></select></span><span class="co-price" data-co-price hidden></span></label>
         <div class="stack">
           <span class="small" style="font-weight:700">تاريخ السفر</span>
           <div class="chips" role="group" aria-label="تاريخ السفر">
@@ -153,14 +185,37 @@ function viewSearch() {
         <div><b>${ICONS.check.replace('<svg', '<svg width="20" height="20"')}تابع رحلتك</b><span>حالة الرحلة ووقت الوصول، وشاركها مع أهلك</span></div>
       </section>
     </main>
-    <a class="help-fab" href="#/help">${ICONS.chat}تحدث معنا</a>
-    ${bottomNav('home')}`;
+    ${bottomNav('book')}`;
 
   mountInstall($('[data-install]', app));
   loadHomeExtras();
   const form = $('#search');
+  // الشركات اللي شغالة على المسار، بأقل سعر عند كل واحدة
+  let coList = [];
+  const paintCo = () => {
+    const c = coList.find((x) => String(x.id) === form.co.value);
+    const price = $('[data-co-price]', form);
+    $('[data-co-dot]', form).style.background = c ? c.color : '';
+    price.hidden = !c; if (c) price.textContent = `من ${money(c.minPrice)}`;
+  };
+  const loadCo = async () => {
+    form.co.innerHTML = '<option value="">كل الشركات</option>';
+    coList = [];
+    paintCo();
+    if (form.from.value === form.to.value) return;
+    try {
+      const r = await api('GET', `/api/route-companies?from=${form.from.value}&to=${form.to.value}`);
+      coList = r.companies;
+      form.co.innerHTML = `<option value="">${coList.length ? `كل الشركات (${coList.length})` : 'ما في شركات على المسار دا حالياً'}</option>${coList.map((c) => `<option value="${c.id}">${esc(c.name)} — من ${money(c.minPrice)}</option>`).join('')}`;
+    } catch { /* بدون نت */ }
+  };
+  form.co.addEventListener('change', paintCo);
+  form.from.addEventListener('change', loadCo);
+  form.to.addEventListener('change', loadCo);
+  loadCo();
   $('.swap', form).addEventListener('click', () => {
     const a = form.from.value; form.from.value = form.to.value; form.to.value = a;
+    loadCo();
   });
   $$('[data-date]', form).forEach((b) => b.addEventListener('click', () => {
     state.date = b.dataset.date;
@@ -182,7 +237,7 @@ function viewSearch() {
     const err = $('.alert', form);
     if (form.from.value === form.to.value) { err.textContent = 'اختار مدينتين مختلفتين'; err.hidden = false; return; }
     store.set('rh_last', { from: Number(form.from.value), to: Number(form.to.value) });
-    go(`#/trips?from=${form.from.value}&to=${form.to.value}&date=${state.date}&n=${state.n}&other=${form.other.checked ? 1 : 0}`);
+    go(`#/trips?from=${form.from.value}&to=${form.to.value}&date=${state.date}&n=${state.n}&other=${form.other.checked ? 1 : 0}${form.co.value ? `&co=${form.co.value}` : ''}`);
   });
 }
 
@@ -238,14 +293,14 @@ async function viewTrips(q) {
   const date = q.date || sudanToday();
   const today = sudanToday();
   const days = Array.from({ length: 7 }, (_, i) => addDays(date < addDays(today, 3) ? today : addDays(date, -3), i)).filter((d) => d >= today);
-  const qs = (d) => `#/trips?from=${from}&to=${to}&date=${d}&n=${n}&other=${q.other || 0}`;
+  const qs = (d) => `#/trips?from=${from}&to=${to}&date=${d}&n=${n}&other=${q.other || 0}${q.co ? `&co=${encodeURIComponent(q.co)}` : ''}`;
 
   app.innerHTML = `${topbar(`${cityName(from)} ← ${cityName(to)}`, `${dateLabel(date)} · ${n === 1 ? 'راكب واحد' : n + ' ركاب'}`, '#/')}
     <div style="background:var(--nile);padding:0 16px 14px"><div class="chips" role="group" aria-label="اليوم">
       ${days.map((d) => `<a class="chip" href="${qs(d)}" aria-pressed="${d === date}" style="${d === date ? 'background:var(--sun);border-color:var(--sun);color:var(--ink)' : 'background:rgba(255,255,255,.12);border-color:transparent;color:#fff'}">${esc(dateLabel(d).split(' ')[0])}<small>${esc(dateLabel(d, false))}</small></a>`).join('')}
     </div></div>
     <main><div class="spinner" role="status" aria-label="جاري البحث"></div></main>
-    ${bottomNav('home')}`;
+    ${bottomNav('book')}`;
 
   const { trips: all, connections } = await api('GET', `/api/trips?from=${from}&to=${to}&date=${date}`);
   const main = $('main', app);
@@ -293,7 +348,7 @@ async function viewTrips(q) {
         : t.seatsLeft < n ? `<span class="badge gray">باقي ${t.seatsLeft} فقط</span>`
           : t.price === minPrice ? '<span class="badge sun">الأرخص</span>' : '';
     const inner = `
-      <div class="row between"><span class="stack" style="gap:2px"><b>${companyName(t.company, t.verified)}</b>${ratingChip(t.rating)}</span><span class="row" style="gap:6px">${t.featured && ok ? `<span class="featured-tag">${ICONS.star}مميّزة</span>` : ''}${tag}</span></div>
+      <div class="row between"><span class="row" style="gap:10px">${coBadge(t.company, t.companyLogo, t.companyColor)}<span class="stack" style="gap:2px"><b>${companyName(t.company, t.verified)}</b>${ratingChip(t.rating)}</span></span><span class="row" style="gap:6px">${t.featured && ok ? `<span class="featured-tag">${ICONS.star}مميّزة</span>` : ''}${tag}</span></div>
       ${t.opStatus ? `<span class="badge ${OP_BADGE[t.opStatus] || ''}">${esc(t.opText)}</span>` : ''}
       <div class="trip-line">
         <div class="stack" style="gap:0"><span class="time">${esc(timeLabel(t.departAt))}</span><span class="muted small">${esc(t.station || 'محطة القيام')}</span></div>
@@ -302,12 +357,12 @@ async function viewTrips(q) {
       </div>
       ${t.amenities.length ? `<div class="amen">${t.amenities.map((a) => `<span>${esc(a.label)}</span>`).join('')}</div>` : ''}
       <div class="trip-foot">
-        ${t.photo ? `<img class="trip-thumb" src="${esc(t.photo)}" alt="" loading="lazy">` : ''}<span class="seats-left grow ${t.seatsLeft <= 5 ? 'few' : ''}">${t.seatsLeft} مقعد فاضي · ${esc(vehicleName(t.kind, t.vehicle))}</span>
+        ${t.photo ? `<img class="trip-thumb" src="${esc(t.photo)}" alt="" loading="lazy">` : ''}<span class="stack grow" style="gap:2px"><span class="seats-left ${t.seatsLeft <= 5 ? 'few' : ''}">${t.seatsLeft} مقعد فاضي · ${esc(vehicleName(t.kind, t.vehicle))}</span>${t.plate ? `<span class="plate-chip">لوحة ${esc(t.plate)}</span>` : ''}</span>
         <span class="price">${money(t.price)}</span>
       </div>
       ${t.surcharge ? `<span class="muted small">يشمل ${esc(t.surcharge.label)} (${t.surcharge.percent > 0 ? '+' : ''}${t.surcharge.percent}%)</span>` : ''}`;
-    return ok ? `<a class="trip-card ${t.featured ? 'is-featured' : ''}" href="#/trip/${t.id}?n=${n}&other=${other}">${inner}</a>`
-      : `<div class="trip-card full" aria-disabled="true">${inner}</div>`;
+    return ok ? `<a class="trip-card brand-edge ${t.featured ? 'is-featured' : ''}" style="--brand:${esc(t.companyColor)}" href="#/trip/${t.id}?n=${n}&other=${other}">${inner}</a>`
+      : `<div class="trip-card brand-edge full" style="--brand:${esc(t.companyColor)}" aria-disabled="true">${inner}</div>`;
   }).join('');
   const sel = $('[data-co]', main);
   if (sel) sel.addEventListener('change', () => go(link({ co: sel.value })));
@@ -322,7 +377,7 @@ async function viewTripDetails(id, q) {
   const back = `#/trips?from=${cities.find((c) => c.name === t.from)?.id || ''}&to=${cities.find((c) => c.name === t.to)?.id || ''}&date=${t.departAt.slice(0, 10)}&n=${n}&other=${q.other || 0}`;
   app.innerHTML = `${topbar(`${t.from} ← ${t.to}`, `${dateLabel(t.departAt.slice(0, 10))} · ${t.company}`, back)}
     <main>
-      ${t.photo ? `<figure class="bus-photo"><img src="${esc(t.photo)}" alt="صورة ${esc(vehicleName(t.kind, t.vehicle))}"><figcaption>${esc(vehicleName(t.kind, t.vehicle))} · ${t.seatCount} مقعد</figcaption></figure>` : ''}
+      ${t.photo ? `<figure class="bus-photo"><img src="${esc(t.photo)}" alt="صورة ${esc(vehicleName(t.kind, t.vehicle))}"><figcaption><span>${esc(vehicleName(t.kind, t.vehicle))} · ${t.seatCount} مقعد</span>${t.plate ? `<span class="plate-chip">لوحة ${esc(t.plate)}</span>` : ''}</figcaption></figure>` : ''}
       <section class="card">
         <div class="row between"><b style="font-size:17px">${companyName(t.company, t.verified)}</b>${ratingChip(t.rating)}</div>
         ${t.opStatus ? `<span class="badge ${OP_BADGE[t.opStatus] || ''}">${esc(t.opText)}</span>` : ''}
@@ -334,7 +389,10 @@ async function viewTripDetails(id, q) {
         <div class="facts">
           <div class="fact"><span>السعر للراكب</span><b>${money(t.price)}</b></div>
           <div class="fact"><span>المقاعد الفاضية</span><b>${t.seatsLeft} من ${t.seatCount}</b></div>
+          <div class="fact"><span>${t.kind === 'train' ? 'القطار' : 'البص'}</span><b>${esc(t.vehicle)}${t.plate ? ` · ${esc(t.plate)}` : ''}</b></div>
+          <div class="fact"><span>الحضور للمحطة</span><b>${esc(timeLabel(minusMinutes(t.departAt, t.checkinMin)))}</b></div>
         </div>
+        ${t.menu && t.menu.length ? `<div class="alert info"><span>🍽️ تقدر تطلب وجبات ومشروبات مع التذكرة (${t.menu.length} صنف) — تستلمها في ${t.kind === 'train' ? 'القطار' : 'البص'}</span></div>` : ''}
         ${t.surcharge ? `<span class="muted small">السعر يشمل ${esc(t.surcharge.label)} (${t.surcharge.percent > 0 ? '+' : ''}${t.surcharge.percent}%)</span>` : ''}
       </section>
       ${t.amenities.length ? `<section class="card"><h2>الخدمات</h2><div class="amen big">${t.amenities.map((a) => `<span>${esc(a.label)}</span>`).join('')}</div></section>` : ''}
@@ -415,7 +473,7 @@ async function viewSeats(tripId, q) {
 
   app.innerHTML = `${topbar('اختار مقعدك', `${trip.company} · ${timeLabel(trip.departAt)} · ${dateLabel(trip.departAt.slice(0, 10))}`, `#/trips?from=${cities.find((c) => c.name === trip.from)?.id}&to=${cities.find((c) => c.name === trip.to)?.id}&date=${trip.departAt.slice(0, 10)}&n=${n}&other=${q.other || 0}`)}
     <main>
-      ${trip.photo ? `<figure class="bus-photo"><img src="${esc(trip.photo)}" alt="صورة ${esc(vehicleName(trip.kind, trip.vehicle))}"><figcaption>${esc(vehicleName(trip.kind, trip.vehicle))} · ${esc(trip.company)}</figcaption></figure>` : ''}
+      ${trip.photo ? `<figure class="bus-photo"><img src="${esc(trip.photo)}" alt="صورة ${esc(vehicleName(trip.kind, trip.vehicle))}"><figcaption><span>${esc(vehicleName(trip.kind, trip.vehicle))} · ${esc(trip.company)}</span>${trip.plate ? `<span class="plate-chip">لوحة ${esc(trip.plate)}</span>` : ''}</figcaption></figure>` : trip.plate ? `<div class="alert info"><span>${esc(vehicleName(trip.kind, trip.vehicle))} · رقم اللوحة <b>${esc(trip.plate)}</b></span></div>` : ''}
       <div class="alert info">${n === 1 ? 'اختار مقعداً واحداً' : `اختار ${n} مقاعد`} من المقاعد البيضاء</div>
       <div class="legend"><span><i class="free"></i>فاضي</span><span><i class="taken"></i>محجوز</span><span><i class="mine"></i>مقعدك</span></div>
       <div class="bus">
@@ -485,10 +543,12 @@ function viewBook() {
             <span class="muted small">يطابقه الكمساري مع الإثبات عند الصعود</span>
             </div>
           </div>`).join('')}
+        ${menuCard(t.menu || [])}
         <div class="alert err" hidden></div>
         <div class="card flat"><div class="row between"><span>${d.seats.length} × ${money(t.price)}</span><b>${money(t.price * d.seats.length)}</b></div>
           ${d.other ? `<div class="row between"><span>رسوم خدمة «احجز لأهلك» (${d.seats.length} × ${money(t.familyFee)})</span><b>${money(t.familyFee * d.seats.length)}</b></div>` : ''}
-          <div class="row between"><span>المجموع</span><b class="price">${money(t.price * d.seats.length + (d.other ? t.familyFee * d.seats.length : 0))}</b></div>
+          <div class="row between" data-items-row hidden><span>الوجبات والمشروبات</span><b data-items-sum></b></div>
+          <div class="row between"><span>المجموع</span><b class="price" data-grand>${money(t.price * d.seats.length + (d.other ? t.familyFee * d.seats.length : 0))}</b></div>
           <button class="btn block big" type="submit">احجز وادفع</button>
           <span class="muted small">بعد الضغط يُحجز لك المقعد مؤقتاً حتى ترسل إيصال التحويل</span>
         </div>
@@ -496,6 +556,28 @@ function viewBook() {
     </main>`;
 
   const form = $('#book');
+  // الوجبات: الكمية لكل صنف، والمجموع يتحدث مباشرة
+  const qty = new Map((d.items || []).map((x) => [x.itemId, x.qty]));
+  const base = t.price * d.seats.length + (d.other ? t.familyFee * d.seats.length : 0);
+  const paintMenu = () => {
+    let sum = 0;
+    for (const it of t.menu || []) {
+      const n2 = qty.get(it.id) || 0;
+      sum += n2 * it.price;
+      const el = $(`[data-mi-n="${it.id}"]`, form);
+      if (el) { el.textContent = n2; el.closest('.mi').classList.toggle('on', n2 > 0); }
+    }
+    $('[data-items-row]', form).hidden = !sum;
+    $('[data-items-sum]', form).textContent = money(sum);
+    $('[data-grand]', form).textContent = money(base + sum);
+    d.items = [...qty].filter(([, v]) => v > 0).map(([itemId, q2]) => ({ itemId, qty: q2 }));
+  };
+  $$('[data-mi]', form).forEach((b) => b.addEventListener('click', () => {
+    const id = Number(b.dataset.mi);
+    qty.set(id, Math.min(10, Math.max(0, (qty.get(id) || 0) + Number(b.dataset.step))));
+    paintMenu();
+  }));
+  paintMenu();
   $$('[data-companion]', form).forEach((cb) => cb.addEventListener('change', () => {
     $(`[data-idblock="${cb.dataset.companion}"]`, form).hidden = cb.checked;
   }));
@@ -526,6 +608,7 @@ function viewBook() {
         contactName: form.contactName.value,
         contactPhone: form.contactPhone.value,
         forOther: d.other,
+        items: d.items || [],
         passengers: d.seats.map((s, i) => (isCompanion(i)
           ? { seatNo: s, name: form[`name${i}`].value, companion: true }
           : {
@@ -550,6 +633,20 @@ function viewBook() {
       err.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } finally { busy(btn, false); }
   });
+}
+
+function menuCard(menu) {
+  if (!menu.length) return '';
+  const groups = [];
+  for (const it of menu) { let g = groups.find((x) => x.k === it.category); if (!g) groups.push(g = { k: it.category, label: it.categoryText, items: [] }); g.items.push(it); }
+  const ICON = { meal: '🍱', hot: '☕', cold: '🥤', snack: '🍪' };
+  return `<div class="card menu-card">
+    <div class="row between"><h2>وجبات ومشروبات للرحلة</h2><span class="badge">اختياري</span></div>
+    <span class="muted small">اطلبها هسي مع التذكرة وتدفعها مع المبلغ، والشركة بتسلّمها ليك في الرحلة</span>
+    ${groups.map((g) => `<div class="mi-group"><b class="small">${ICON[g.k] || ''} ${esc(g.label)}</b>
+      ${g.items.map((it) => `<div class="mi"><span class="grow"><b>${esc(it.name)}</b><small>${money(it.price)}</small></span>
+        <span class="stepper sm"><button type="button" class="icon-btn light" data-mi="${it.id}" data-step="-1" aria-label="أنقص ${esc(it.name)}">−</button><b data-mi-n="${it.id}">0</b><button type="button" class="icon-btn light" data-mi="${it.id}" data-step="1" aria-label="زِد ${esc(it.name)}">+</button></span></div>`).join('')}</div>`).join('')}
+  </div>`;
 }
 
 // ---------- 5. الحجز: الدفع أو التذكرة ----------
@@ -577,7 +674,7 @@ async function viewOrder(ref, phone) {
       <div class="card">${summaryRows(order)}</div>
       <div class="stack" data-extras></div>
       ${['rejected', 'expired', 'cancelled'].includes(order.status) ? '<a class="btn block big" href="#/">احجز من جديد</a>' : ''}
-    </main>${bottomNav('my')}`;
+    </main>${bottomNav('tickets')}`;
   if (order.status === 'cancelled') mountExtras($('[data-extras]', app), order, phone);
   if (order.status === 'pending_review') {
     timers.push(setInterval(async () => {
@@ -594,6 +691,7 @@ function summaryRows(order) {
     <div class="row between"><span class="muted">القيام</span><b>${esc(timeLabel(order.trip.departAt))} · ${esc(order.trip.station || '')}</b></div>
     ${order.tickets.map((k) => `<div class="row between"><span class="muted">مقعد ${k.seatNo}</span><span style="text-align:left"><b>${esc(k.name)}</b>${k.idText ? `<br><span class="muted small">${esc(k.idText)}</span>` : ''}</span></div>`).join('')}
     ${order.familyFee ? `<div class="row between"><span class="muted">رسوم «احجز لأهلك»</span><b>${money(order.familyFee)}</b></div>` : ''}
+    ${(order.items || []).length ? `<div class="row between"><span class="muted">الوجبات والمشروبات</span><span style="text-align:left"><b>${money(order.itemsTotal)}</b><br><span class="muted small">${esc(order.items.map((i) => `${i.qty} ${i.name}`).join('، '))}</span></span></div>` : ''}
     <div class="row between"><span class="muted">المجموع</span><b class="price">${money(order.total)}</b></div>
     <div class="row between"><span class="muted">رقم الحجز</span><b dir="ltr">${esc(order.ref)}</b></div>
     ${order.paymentRef ? `<div class="row between"><span class="muted">رقم العملية</span><b dir="ltr">${esc(order.paymentRef)}</b></div>` : ''}`;
@@ -685,6 +783,56 @@ async function compressImage(file) {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('fail'))), 'image/jpeg', 0.82));
 }
 
+const BUS_ART = '<svg class="bt-bus-art" viewBox="0 0 120 56" aria-hidden="true"><rect x="4" y="6" width="108" height="38" rx="9" fill="#fff"/><rect x="12" y="13" width="16" height="13" rx="2" fill="currentColor" opacity=".85"/><rect x="32" y="13" width="16" height="13" rx="2" fill="currentColor" opacity=".85"/><rect x="52" y="13" width="16" height="13" rx="2" fill="currentColor" opacity=".85"/><rect x="72" y="13" width="16" height="13" rx="2" fill="currentColor" opacity=".85"/><path d="M92 13h12a4 4 0 0 1 4 4v14H92z" fill="currentColor" opacity=".85"/><rect x="4" y="32" width="108" height="4" fill="currentColor" opacity=".25"/><circle cx="28" cy="45" r="7" fill="#1f2937"/><circle cx="28" cy="45" r="3" fill="#cbd5e1"/><circle cx="90" cy="45" r="7" fill="#1f2937"/><circle cx="90" cy="45" r="3" fill="#cbd5e1"/></svg>';
+const TI = {
+  user: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c.8-4 4-6 8-6s7.2 2 8 6z"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 2v2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2zM5 9h14v10H5z"/></svg>',
+  seat: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 3h8a2 2 0 0 1 2 2v7H5V5a2 2 0 0 1 2-2zM3 11h2v5h14v-5h2v7h-2v3h-2v-3H7v3H5v-3H3z"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2" stroke-linecap="round"/></svg>',
+  money: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 3v2.1c1.8.3 3.2 1.4 3.4 3.4h-2.2c-.1-1-.9-1.6-2.2-1.6-1.4 0-2.1.6-2.1 1.4 0 .8.6 1.2 2.6 1.7 2.5.6 4.1 1.5 4.1 3.7 0 1.9-1.4 3-3.6 3.3V21h-2v-2c-2.1-.3-3.7-1.6-3.8-3.7h2.2c.1 1.2 1 1.9 2.6 1.9 1.6 0 2.3-.7 2.3-1.5 0-.9-.6-1.3-2.7-1.8C9.4 13.3 8 12.4 8 10.4c0-1.7 1.3-2.9 3-3.2V3z"/></svg>',
+  plate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="2.5" y="6.5" width="19" height="11" rx="2"/><path d="M6 12h3M11 12h7" stroke-linecap="round"/></svg>',
+};
+// التذكرة بهوية الشركة: لونها وشعارها وصورة البص — وتظل فيها هوية رحلتي ورمز الكمساري
+function brandTicket(order, k, phone) {
+  const t = order.trip;
+  const color = t.color || '#102C46';
+  const coShort = String(t.company || '').replace(/^(شركة|باصات|بصات)\s+/, '').trim();
+  const row = (icon, label, value, cls = '') => `<div class="bt-row ${cls}"><span class="bt-ic">${icon}</span><span class="bt-l">${label}</span><b class="bt-v">${value}</b></div>`;
+  const checkin = timeLabel(minusMinutes(t.departAt, t.checkinMin ?? 60));
+  return `<article class="bticket" style="--brand:${esc(color)}" aria-label="تذكرة ${esc(t.company)} — مقعد ${k.seatNo}">
+    <div class="bt-side">
+      <div class="bt-co">${t.logo ? `<img src="${esc(t.logo)}" alt="شعار ${esc(t.company)}">` : `<span class="bt-co-pre">${t.kind === 'train' ? 'قطارات' : 'باصات'}</span><b>${esc(coShort || t.company)}</b>`}</div>
+      <div class="bt-bus">${t.photo ? `<img src="${esc(t.photo)}" alt="صورة ${esc(vehicleName(t.kind, t.vehicle))}">` : BUS_ART}</div>
+      <span class="bt-veh">${esc(vehicleName(t.kind, t.vehicle))}</span>
+    </div>
+    <div class="bt-main">
+      <header class="bt-head">
+        <span class="bt-brand">${LOGO('#102C46', '#FFFFFF', '#D6AE65')}<span>رحلتي</span></span>
+        <span class="bt-title"><b>تذكرة إلكترونية</b><small>${companyName(t.company, t.verified)}</small></span>
+      </header>
+      <div class="bt-grid">
+        ${row(TI.user, 'الاسم', esc(k.name), 'wide')}
+        ${row(TI.pin, 'الوجهة', `${esc(t.from)} ← ${esc(t.to)}`, 'wide')}
+        ${row(TI.cal, 'التاريخ', esc(dateLabel(t.departAt.slice(0, 10))))}
+        ${row(TI.seat, 'المقعد', `<span class="bt-seat">${k.seatNo}</span>`)}
+        ${row(TI.clock, 'الحضور', esc(checkin))}
+        ${row(TI.clock, 'القيام', esc(timeLabel(t.departAt)))}
+        ${row(TI.money, 'قيمة التذكرة', money(k.price))}
+        ${row(TI.plate, 'رقم اللوحة', t.plate ? esc(t.plate) : '<span class="muted">يرسل يوم الرحلة</span>')}
+        ${row(TI.phone, 'الهاتف', `<span dir="ltr">${esc(k.phone)}</span>`)}
+        ${t.station ? row(TI.pin, 'المحطة', esc(t.station)) : ''}
+      </div>
+      <div class="bt-status ${k.boarded ? 'boarded' : ''}"><span>الحجز:</span><b>${k.boarded ? 'صعد الراكب ✓' : 'تم الدفع ✓'}</b>${k.idText ? `<small>${esc(k.idText)}</small>` : ''}</div>
+      <div class="bt-foot">
+        <div class="qr bt-qr">${k.qrSvg || ''}</div>
+        <div class="bt-code"><small>رمز الكمساري</small><b>${esc(k.code)}</b><span class="bt-ref" dir="ltr">${esc(order.ref)}</span></div>
+      </div>
+    </div>
+  </article>`;
+}
+
 function renderTickets(order, phone) {
   const t = order.trip;
   const link = `${location.origin}/#/order/${order.ref}?p=${encodeURIComponent(phone)}`;
@@ -697,26 +845,10 @@ function renderTickets(order, phone) {
       </header>
       <main>
         ${t.cancelled ? '<div class="alert err">ألغت الشركة هذه الرحلة. سنتواصل معك لإرجاع المبلغ.</div>' : ''}
-        ${order.tickets.map((k) => `
-        <article class="ticket" aria-label="تذكرة مقعد ${k.seatNo}">
-          <div class="alert ok">${ICONS.check.replace('<svg', '<svg width="18" height="18"')}<span>${k.boarded ? 'صعد الراكب' : 'تم تأكيد الدفع'}</span></div>
-          <div class="route">
-            <div><span class="muted small">من</span><b>${esc(t.from)}</b></div>
-            ${ICONS.arrow}
-            <div style="text-align:left"><span class="muted small">إلى</span><b>${esc(t.to)}</b></div>
-          </div>
-          <div class="meta">
-            <div><span>التاريخ</span><b>${esc(dateLabel(t.departAt.slice(0, 10)))}</b></div>
-            <div><span>القيام</span><b>${esc(timeLabel(t.departAt))}</b></div>
-            <div><span>المقعد</span><b style="color:var(--nile);font-size:16px">${k.seatNo}</b></div>
-          </div>
-          <span class="muted small">${companyName(t.company, t.verified)} · ${esc(vehicleName(t.kind, t.vehicle))}${t.station ? ' · ' + esc(t.station) : ''} · ${esc(k.name)}${k.idText ? ' · ' + esc(k.idText) : ''}</span>
-          <div class="cut"></div>
-          <div class="qr">${k.qrSvg || ''}</div>
-          <div class="kcode"><small>رمز الكمساري</small><b>${esc(k.code)}</b></div>
-          <span class="muted small" style="text-align:center">ما في كاميرا؟ قول الرمز للكمساري وبس</span>
-          <a class="btn sun block" target="_blank" rel="noopener" href="${waLink(k.phone, ticketText(order, k, link))}">أرسل التذكرة على واتساب</a>
-        </article>`).join('')}
+        ${order.tickets.map((k) => `<div class="stack">${brandTicket(order, k, phone)}
+          <span class="muted small no-print" style="text-align:center;color:#CFE3F0">ما في كاميرا؟ قول الرمز للكمساري وبس</span>
+          <a class="btn sun block no-print" target="_blank" rel="noopener" href="${waLink(k.phone, ticketText(order, k, link))}">أرسل التذكرة على واتساب</a></div>`).join('')}
+        ${(order.items || []).length ? `<section class="card no-print"><h2>🍽️ طلباتك في الرحلة</h2><span>${esc(order.items.map((i) => `${i.qty} ${i.name}`).join('، '))}</span><span class="muted small">مدفوعة (${money(order.itemsTotal)}) — الشركة بتسلّمها ليك في الرحلة</span></section>` : ''}
         <div class="row no-print"><button class="btn grow" style="background:rgba(255,255,255,.15);color:#fff" data-share-ticket>مشاركة رابط التذكرة</button><button class="btn" style="background:rgba(255,255,255,.15);color:#fff" data-print>طباعة</button></div>
         <div class="stack no-print" data-extras></div>
       </main>
@@ -789,7 +921,8 @@ async function mountExtras(box, order, phone) {
 function ticketText(order, k, link) {
   const t = order.trip;
   return [`تذكرة رحلتي`, `${t.from} ← ${t.to}`, `${dateLabel(t.departAt.slice(0, 10))} · ${timeLabel(t.departAt)}`,
-    `${t.company}${t.station ? ' · ' + t.station : ''}`, `المقعد ${k.seatNo} · ${k.name}`, `رمز الكمساري: ${k.code}`, link].join('\n');
+    `${t.company}${t.station ? ' · ' + t.station : ''}${t.plate ? ' · لوحة ' + t.plate : ''}`, `الحضور ${timeLabel(minusMinutes(t.departAt, t.checkinMin ?? 60))} · القيام ${timeLabel(t.departAt)}`,
+    `المقعد ${k.seatNo} · ${k.name}`, `رمز الكمساري: ${k.code}`, link].join('\n');
 }
 function waLink(phone, text) {
   return `https://wa.me/${String(phone).replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
@@ -797,7 +930,7 @@ function waLink(phone, text) {
 
 // ---------- تحدث معنا ----------
 function viewHelp() {
-  app.innerHTML = `${topbar('تحدث معنا', 'فريق رحلتي يرد عليك فوراً', '#/')}<main><div data-chat></div></main>${bottomNav('help')}`;
+  app.innerHTML = `${topbar('تحدث معنا', 'فريق رحلتي يرد عليك فوراً', '#/')}<main><div data-chat></div></main>${bottomNav('support')}`;
   mountChat($('[data-chat]', app), { audience: 'passenger' });
 }
 
@@ -815,7 +948,7 @@ async function viewMine(tab = 'up') {
         <label class="field">رقم الهاتف المستخدم في الحجز<input class="input ltr" name="phone" type="tel" inputmode="tel" required></label>
         <button class="btn block" type="submit">اعرض الحجز</button>
       </form>
-    </main>${bottomNav('my')}`;
+    </main>${bottomNav('tickets')}`;
   $('#find').addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.currentTarget;
@@ -845,6 +978,163 @@ async function viewMine(tab = 'up') {
       ${tab === 'up' && o.status === 'held' ? '<span class="small" style="color:var(--gold-ink);font-weight:700">⏳ أكمل الدفع قبل ما تنتهي المهلة</span>' : ''}
       ${tab === 'past' && o.status === 'confirmed' ? '<span class="small" style="color:var(--teal-dark);font-weight:700">قيّم رحلتك ←</span>' : ''}
     </a>`).join('') : `<div class="card empty">${{ up: 'ما عندك رحلات قادمة', past: 'ما في رحلات سابقة', cancel: 'ما في حجوزات ملغية' }[tab]}</div>`;
+}
+
+// ---------- مجتمع رحلتي ----------
+const ago = (ms) => {
+  const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  if (m < 1) return 'هسي';
+  if (m < 60) return `قبل ${m} دقيقة`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `قبل ${h} ساعة`;
+  const dd = Math.round(h / 24);
+  if (dd < 30) return dd === 1 ? 'أمس' : `قبل ${dd} يوم`;
+  return new Date(ms).toLocaleDateString('ar', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+const AVATAR_COLORS = ['#102C46', '#0F9D94', '#B45309', '#6A1B9A', '#1565C0', '#AD1457', '#2E7D32'];
+const avatar = (name) => {
+  const n = String(name || 'م');
+  let h = 0; for (const ch of n) h = (h * 31 + ch.codePointAt(0)) % 997;
+  return `<span class="avatar" style="background:${AVATAR_COLORS[h % AVATAR_COLORS.length]}">${esc(n.trim().charAt(0))}</span>`;
+};
+const KIND_CLS = { suggestion: '', praise: 'ok', complaint: 'err', question: 'sun' };
+
+function postHTML(p) {
+  return `<article class="post" data-post="${p.id}">
+    <header class="row" style="gap:10px">${avatar(p.author)}<span class="stack grow" style="gap:0"><b>${esc(p.author)}</b><span class="muted small">${esc(ago(p.createdAt))}</span></span>
+      ${p.pinned ? '<span class="badge sun">📌 مثبّت</span>' : ''}<span class="badge ${KIND_CLS[p.kind] || ''}">${esc(p.kindText)}</span></header>
+    <p class="post-body">${esc(p.body)}</p>
+    ${p.official ? `<div class="official"><b>${LOGO('#102C46', '#FFFFFF', '#D6AE65')} رد فريق رحلتي</b><span>${esc(p.official.body)}</span></div>` : ''}
+    <footer class="post-foot">
+      <button type="button" class="post-act ${p.liked ? 'liked' : ''}" data-like aria-pressed="${p.liked}">${TAB.heart}<span data-likes>${p.likes}</span> إعجاب</button>
+      <button type="button" class="post-act" data-comments aria-expanded="false">${TAB.comment}<span data-ccount>${p.comments}</span> تعليق</button>
+    </footer>
+    <div class="post-comments" hidden></div>
+  </article>`;
+}
+
+async function viewCommunity(q) {
+  const sort = q.sort === 'top' ? 'top' : 'new';
+  const kind = ['suggestion', 'praise', 'complaint', 'question'].includes(q.kind) ? q.kind : '';
+  const me = store.get('rh_me', {});
+  const link = (extra) => `#/community?${new URLSearchParams({ sort, ...(kind ? { kind } : {}), ...extra })}`;
+  app.innerHTML = `${topbar('مجتمع رحلتي', 'اقتراحاتكم وآراؤكم بتطوّر التطبيق')}
+    <main>
+      <form class="card composer" id="compose" novalidate>
+        <div class="row" style="gap:10px">${avatar(me.name || 'م')}<textarea class="input grow" name="body" maxlength="600" rows="2" placeholder="عندك اقتراح أو رأي؟ اكتبه هنا…" aria-label="اكتب منشورك"></textarea></div>
+        <div class="composer-more" hidden>
+          <div class="chips" role="group" aria-label="نوع المنشور">${[['suggestion', '💡 اقتراح'], ['praise', '❤️ شكر'], ['question', '❓ سؤال'], ['complaint', '⚠️ شكوى']].map(([k, l], i) => `<button type="button" class="chip" data-kind="${k}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div>
+          <label class="field">اسمك (يظهر للناس)<input class="input" name="author" maxlength="40" value="${esc(String(me.name || '').trim().split(/\s+/).slice(0, 2).join(' '))}" placeholder="مسافر"></label>
+          <span class="muted small">ما تكتب رقم جوالك أو بيانات حجزك هنا — للمشاكل الخاصة استخدم «الدعم».</span>
+          <div class="alert err" hidden></div>
+          <button class="btn block" type="submit">انشر</button>
+        </div>
+      </form>
+      <nav class="seg full two" aria-label="ترتيب المنشورات"><a href="${link({ sort: 'new' })}" ${sort === 'new' ? 'aria-current="page"' : ''}>الأحدث</a><a href="${link({ sort: 'top' })}" ${sort === 'top' ? 'aria-current="page"' : ''}>الأكثر إعجاباً</a></nav>
+      <div class="chips" role="group" aria-label="تصفية">${[['', 'الكل'], ['suggestion', 'اقتراحات'], ['praise', 'شكر'], ['question', 'أسئلة'], ['complaint', 'شكاوى']].map(([k, l]) => `<a class="chip" href="#/community?${new URLSearchParams({ sort, ...(k ? { kind: k } : {}) })}" aria-pressed="${k === kind}">${l}</a>`).join('')}</div>
+      <div data-feed><div class="skeleton"></div><div class="skeleton"></div></div>
+    </main>${bottomNav('community')}`;
+
+  const form = $('#compose');
+  let pickedKind = 'suggestion';
+  form.body.addEventListener('focus', () => { $('.composer-more', form).hidden = false; });
+  $$('[data-kind]', form).forEach((b) => b.addEventListener('click', () => {
+    pickedKind = b.dataset.kind;
+    $$('[data-kind]', form).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  }));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('.alert', form); err.hidden = true;
+    const btn = $('button[type=submit]', form);
+    busy(btn, true, 'ننشر…');
+    try {
+      await api('POST', '/api/community', { body: form.body.value, author: form.author.value, kind: pickedKind, device: deviceId() });
+      toast('اتنشر — شكراً على مشاركتك');
+      if (sort !== 'new' || kind) go('#/community'); else route();
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; busy(btn, false); }
+  });
+
+  const feed = $('[data-feed]', app);
+  let lastId = 0;
+  const load = async (more = false) => {
+    const r = await api('GET', `/api/community?${new URLSearchParams({ sort, ...(kind ? { kind } : {}), d: deviceId(), ...(more && lastId ? { before: lastId } : {}) })}`);
+    if (!more) feed.innerHTML = r.posts.length ? `<span class="muted small">${r.stats.posts} منشور · ${r.stats.likes} إعجاب</span>` : '<div class="card empty"><b>لسه ما في منشورات هنا</b><span>كن أول واحد يكتب اقتراحه 👆</span></div>';
+    $('[data-more]', feed)?.remove();
+    feed.insertAdjacentHTML('beforeend', r.posts.map(postHTML).join(''));
+    if (r.posts.length) lastId = r.posts[r.posts.length - 1].id;
+    if (sort === 'new' && r.posts.length === 30) feed.insertAdjacentHTML('beforeend', '<button class="btn soft block" data-more>اعرض أكثر</button>');
+  };
+  feed.addEventListener('click', async (e) => {
+    const moreBtn = e.target.closest('[data-more]');
+    if (moreBtn) { busy(moreBtn, true); try { await load(true); } catch (ex) { toast(ex.message, 'err'); busy(moreBtn, false); } return; }
+    const post = e.target.closest('[data-post]');
+    if (!post) return;
+    const id = post.dataset.post;
+    const like = e.target.closest('[data-like]');
+    if (like) {
+      like.disabled = true;
+      try {
+        const r = await api('POST', `/api/community/${id}/like`, { device: deviceId() });
+        like.classList.toggle('liked', r.liked); like.setAttribute('aria-pressed', String(r.liked));
+        $('[data-likes]', like).textContent = r.likes;
+      } catch (ex) { toast(ex.message, 'err'); } finally { like.disabled = false; }
+      return;
+    }
+    const cbtn = e.target.closest('[data-comments]');
+    if (cbtn) {
+      const box = $('.post-comments', post);
+      const open = box.hidden;
+      box.hidden = !open; cbtn.setAttribute('aria-expanded', String(open));
+      if (open) await loadComments(post, id);
+    }
+  });
+  try { await load(); } catch (ex) { feed.innerHTML = `<div class="alert err">${esc(ex.message)}</div>`; }
+}
+
+async function loadComments(post, id) {
+  const box = $('.post-comments', post);
+  box.innerHTML = '<div class="spinner" role="status" aria-label="جاري التحميل"></div>';
+  try {
+    const { comments } = await api('GET', `/api/community/${id}/comments`);
+    const me = store.get('rh_me', {});
+    box.innerHTML = `${comments.map((c) => `<div class="cmt ${c.official ? 'official-cmt' : ''}">${c.official ? `<span class="avatar">${LOGO('#102C46', '#FFFFFF', '#D6AE65')}</span>` : avatar(c.author)}<div class="grow"><b>${esc(c.author)}</b> <span class="muted small">${esc(ago(c.createdAt))}</span><p>${esc(c.body)}</p></div></div>`).join('') || '<span class="muted small">ما في تعليقات بعد</span>'}
+      <form class="cmt-form" novalidate><input class="input" name="author" maxlength="40" placeholder="اسمك" value="${esc(String(me.name || '').trim().split(/\s+/)[0] || '')}" aria-label="اسمك"><input class="input grow" name="body" maxlength="400" placeholder="اكتب تعليقك…" aria-label="تعليقك" required><button class="btn sm" type="submit">إرسال</button></form>`;
+    const f = $('.cmt-form', box);
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('button', f); busy(btn, true);
+      try {
+        await api('POST', `/api/community/${id}/comments`, { author: f.author.value, body: f.body.value, device: deviceId() });
+        const c = $('[data-ccount]', post); c.textContent = Number(c.textContent) + 1;
+        await loadComments(post, id);
+      } catch (ex) { toast(ex.message, 'err'); busy(btn, false); }
+    });
+  } catch (ex) { box.innerHTML = `<div class="alert err">${esc(ex.message)}</div>`; }
+}
+
+// ---------- المزيد ----------
+function viewMore() {
+  const item = (href, icon, title, sub, attrs = '') => {
+    const inner = `<span class="more-ic">${icon}</span><span class="grow"><b>${title}</b><small>${sub}</small></span><span class="more-go">${ICONS.back}</span>`;
+    return href ? `<a class="more-item" href="${href}" ${attrs}>${inner}</a>` : `<button type="button" class="more-item" ${attrs}>${inner}</button>`;
+  };
+  app.innerHTML = `${topbar('المزيد')}
+    <main>
+      <section class="card more-hero"><span class="brand">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}</span><div><b>رحلتي</b><span>احجز مقعدك في البصات والقطارات بين مدن السودان، وادفع لحساب الشركة مباشرة.</span></div></section>
+      <div class="more-list">
+        ${canOfferInstall() ? item('', ICONS.download, 'نزّل التطبيق على جوالك', 'يفتح أسرع ويشتغل بدون إنترنت في الطريق', 'data-install-open="رحلتي"') : ''}
+        ${item('#/my', ICONS.search, 'ابحث عن حجز برقمه', 'لو حجزت من جوال تاني')}
+        ${item('#/community', TAB.community, 'مجتمع رحلتي', 'اكتب اقتراحك وشوف آراء المسافرين')}
+        ${item('#/help', ICONS.chat, 'تحدث معنا', 'سمية وفريقها يردوا عليك فوراً')}
+        ${item('', TAB.more, 'شارك رحلتي مع أهلك وأصحابك', 'رابط التطبيق على واتساب', 'data-share-app')}
+        ${item('/company', ICONS.bus || TAB.book, 'عندك شركة نقل؟', 'سجّل شركتك وبيع تذاكرك أونلاين')}
+      </div>
+      <section class="card"><h2>كيف تحجز؟</h2>
+        <ol class="howto"><li>اختار من وين لوين واليوم والشركة</li><li>اختار مقعدك من خريطة البص، وأضف وجبتك لو داير</li><li>حوّل المبلغ لحساب الشركة وارفع الإيصال ورقم العملية</li><li>تجيك التذكرة فيها QR ورمز الكمساري، وتقدر تشاركها على واتساب</li></ol>
+      </section>
+      <span class="muted small" style="text-align:center">رحلتي · تذاكر السفر بين مدن السودان</span>
+    </main>${bottomNav('more')}`;
+  $('[data-share-app]', app).addEventListener('click', () => { shareOrCopy('رحلتي', 'احجز مقعدك في البصات بين مدن السودان من موبايلك — تطبيق رحلتي', location.origin + '/'); });
 }
 
 async function navigate() { await route(); renderDrawer(); }

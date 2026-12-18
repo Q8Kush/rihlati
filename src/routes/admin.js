@@ -231,6 +231,14 @@ module.exports = function register(r) {
   }));
   r.post('/api/admin/reviews/:id/hide', ADMIN, ({ user, params, body }) => require('../journey').hideReview(user.id, int(params.id, 'التقييم', { min: 1 }), Boolean(body.hidden)));
 
+  // إشراف المجتمع: إخفاء وتثبيت ورد رسمي
+  const community = require('../community');
+  r.get('/api/admin/community', ADMIN, ({ query }) => community.adminFeed({ status: query.status || 'all' }));
+  r.post('/api/admin/community/:id/hide', ADMIN, ({ user, params, body }) => community.setPostFlag(user.id, int(params.id, 'المنشور', { min: 1 }), 'hidden', Boolean(body.hidden)));
+  r.post('/api/admin/community/:id/pin', ADMIN, ({ user, params, body }) => community.setPostFlag(user.id, int(params.id, 'المنشور', { min: 1 }), 'pinned', Boolean(body.pinned)));
+  r.post('/api/admin/community/:id/reply', ADMIN, ({ user, params, body }) => community.officialReply(user.id, int(params.id, 'المنشور', { min: 1 }), body.body));
+  r.post('/api/admin/community/comments/:id/hide', ADMIN, ({ user, params, body }) => community.hideComment(user.id, params.id, Boolean(body.hidden)));
+
   r.get('/api/admin/support', ADMIN, ({ query }) => ({
     tickets: db.get().prepare(`SELECT id, employee, name, phone, audience, message, transcript, status, created_at AS at FROM support_tickets
       WHERE status = ? ORDER BY id DESC LIMIT 100`).all(query.status === 'closed' ? 'closed' : 'open'),

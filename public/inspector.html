@@ -12,10 +12,18 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap">
 <link rel="stylesheet" href="/assets/base.css">
+<script src="/assets/splash.js"></script>
 <link rel="stylesheet" href="/assets/inspector.css">
 <script type="module" src="/assets/inspector.js"></script>
 </head>
 <body data-theme="inspector">
+<div class="splash" id="splash" aria-hidden="true">
+  <div class="splash-glow"></div>
+  <svg class="splash-mark" viewBox="0 0 88 88"><rect class="s-tile" width="88" height="88" rx="20"/><path class="s-road" d="M14 62 q 10 -10 20 0 t 20 0 t 20 0"/><g class="s-pin"><path d="M44 18 c -9 0 -14 7 -14 13 c 0 9 14 21 14 21 s 14 -12 14 -21 c 0 -6 -5 -13 -14 -13 z"/><circle cx="44" cy="31" r="5"/></g><ellipse class="s-ring" cx="44" cy="54" rx="9" ry="2.6"/></svg>
+  <div class="splash-word">رحلتي</div>
+  <div class="splash-tag">تطبيق الكمساري</div>
+  <div class="splash-lane"><svg class="splash-bus" viewBox="0 0 64 30"><rect x="2" y="3" width="56" height="20" rx="5"/><rect class="w" x="7" y="7" width="9" height="7" rx="1.5"/><rect class="w" x="19" y="7" width="9" height="7" rx="1.5"/><rect class="w" x="31" y="7" width="9" height="7" rx="1.5"/><rect class="w" x="43" y="7" width="11" height="9" rx="1.5"/><circle class="t" cx="15" cy="24" r="4.2"/><circle class="t" cx="47" cy="24" r="4.2"/></svg><span class="splash-dash"></span></div>
+</div>
 <div class="app" id="app"><div class="spinner" role="status" aria-label="جاري التحميل"></div></div>
 </body>
 </html>

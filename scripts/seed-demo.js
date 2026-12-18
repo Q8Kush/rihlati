@@ -39,6 +39,10 @@ companies.forEach((c, ci) => {
   const cid = d.prepare(`INSERT INTO companies (name, phone, commission_pct, pay_bank, pay_account, pay_holder, pay_note, subscription_until, created_at)
     VALUES (?, ?, 5, 'بنك الخرطوم (بنكك)', ?, ?, 'اكتب رقم الحجز في خانة التعليق', ?, ?)`).run(c.name, c.owner[1], `[حساب ${c.name}]`, c.name, now + 30 * 86400000, now).lastInsertRowid;
   d.prepare("INSERT INTO wallet_tx (company_id, amount, kind, note, created_at) VALUES (?, 500000, 'adjust', 'رصيد تجريبي', ?)").run(cid, now);
+  d.prepare('UPDATE companies SET brand_color = ? WHERE id = ?').run(ci ? '#1565C0' : '#C62828', cid);
+  for (const [n, cat, p] of [['سندوتش فول', 'meal', 3000], ['وجبة فراخ مع رز', 'meal', 9000], ['شاي حليب', 'hot', 1000], ['قهوة', 'hot', 1500], ['مياه صحة', 'cold', 1000], ['عصير كركدي', 'cold', 1500], ['بسكويت', 'snack', 1000]]) {
+    d.prepare('INSERT INTO menu_items (company_id, name, category, price, created_at) VALUES (?, ?, ?, ?, ?)').run(cid, n, cat, p + ci * 500, now);
+  }
   d.prepare('UPDATE companies SET baggage_policy = ?, cancel_policy = ? WHERE id = ?').run('شنطة واحدة حتى 20 كيلو مجاناً، والشنطة الإضافية 3,000 ج.', 'استرداد كامل قبل 24 ساعة من القيام، و50% قبل 6 ساعات، ولا يوجد استرداد بعد ذلك.', cid);
   d.prepare("INSERT INTO users (role, name, phone, password_hash, company_id, created_at) VALUES ('company', ?, ?, ?, ?, ?)")
     .run(c.owner[0], c.owner[1], auth.hashPassword('company-demo-123'), cid, now);

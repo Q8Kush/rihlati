@@ -250,6 +250,7 @@ export function orderCardHTML(o, { showCompany = false } = {}) {
       <div class="fact"><span>صاحب الحجز</span><b>${esc(o.contactName)}</b><span dir="ltr" style="text-align:right">${esc(o.contactPhone)}</span></div>
       <div class="fact"><span>وقت الحجز</span><b>${esc(dateLabel(created.slice(0, 10), false))} ${esc(timeLabel(created.slice(0, 16)))}</b></div>
     </div>
+    ${o.items && o.items.length ? `<div class="alert info"><span>🍽️ وجبات ومشروبات (${money(o.itemsTotal)} ضمن المبلغ): <b>${esc(o.items.map((i) => `${i.qty} ${i.name}`).join('، '))}</b></span></div>` : ''}
     <div class="pax-list">${o.passengers.map((p) => `
       <div class="pax-card">
         <span class="seat-no">${p.seatNo}</span>

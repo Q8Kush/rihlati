@@ -393,3 +393,49 @@ tbody tr:hover td { background: #FAFBFD; }
   .kpi .k-label { font-size: 12px; padding-inline-end: 34px; }
   .page-head h1 { font-size: 20px; }
 }
+
+/* ---------- شاشة الافتتاح ---------- */
+.splash { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  background: radial-gradient(120% 80% at 50% 30%, #17466E 0%, #102C46 55%, #0B2236 100%); color: #fff; overflow: hidden;
+  transition: opacity .5s ease, transform .55s cubic-bezier(.7,0,.3,1); }
+.no-splash .splash { display: none; }
+.splash.out { opacity: 0; transform: translateY(-6%) scale(1.04); pointer-events: none; }
+.splash-glow { position: absolute; width: 340px; height: 340px; border-radius: 50%; background: radial-gradient(circle, rgba(15,157,148,.35), transparent 65%); top: calc(50% - 250px); animation: sp-glow 2.2s ease-in-out both; }
+.splash-mark { width: 112px; height: 112px; position: relative; filter: drop-shadow(0 14px 30px rgba(0,0,0,.35)); animation: sp-pop .55s cubic-bezier(.2,1.4,.4,1) both; }
+.splash-mark .s-tile { fill: #FFFFFF; }
+.splash-mark .s-road { fill: none; stroke: #102C46; stroke-width: 6; stroke-linecap: round; stroke-dasharray: 80; stroke-dashoffset: 80; animation: sp-draw .7s .35s ease-out forwards; }
+.splash-mark .s-pin path { fill: #D6AE65; }
+.splash-mark .s-pin circle { fill: #FFFFFF; }
+.splash-mark .s-pin { transform-origin: 44px 52px; opacity: 0; animation: sp-drop .65s .85s cubic-bezier(.3,1.6,.5,1) forwards; }
+.splash-mark .s-ring { fill: none; stroke: #0F9D94; stroke-width: 1.6; opacity: 0; transform-origin: 44px 54px; animation: sp-ring .9s 1.25s ease-out forwards; }
+.splash-word { font-size: 40px; font-weight: 800; letter-spacing: .5px; margin-top: 14px; clip-path: inset(0 0 0 100%); animation: sp-wipe .6s 1s cubic-bezier(.6,0,.2,1) forwards; }
+.splash-tag { font-size: 14px; color: #CFE3F0; opacity: 0; transform: translateY(8px); animation: sp-up .5s 1.3s ease-out forwards; }
+.splash-lane { position: absolute; bottom: calc(14% + env(safe-area-inset-bottom)); left: 0; right: 0; height: 40px; }
+.splash-dash { position: absolute; left: 10%; right: 10%; bottom: 4px; border-top: 2px dashed rgba(214,174,101,.45); }
+.splash-bus { position: absolute; bottom: 7px; width: 64px; height: 30px; right: -70px; transform: scaleX(-1); animation: sp-bus 1.7s .45s cubic-bezier(.45,.05,.4,1) forwards; }
+.splash-bus rect { fill: #D6AE65; } .splash-bus .w { fill: #102C46; } .splash-bus .t { fill: #0B2236; stroke: #CFE3F0; stroke-width: 1.5; }
+@keyframes sp-pop { from { transform: scale(.4) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sp-draw { to { stroke-dashoffset: 0; } }
+@keyframes sp-drop { 0% { opacity: 0; transform: translateY(-34px) scale(.8); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes sp-ring { 0% { opacity: .9; transform: scale(.4); } 100% { opacity: 0; transform: scale(2.4); } }
+@keyframes sp-wipe { to { clip-path: inset(0 0 0 0); } }
+@keyframes sp-up { to { opacity: 1; transform: none; } }
+@keyframes sp-bus { 0% { right: -70px; } 100% { right: calc(100% + 70px); } }
+@keyframes sp-glow { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .splash *, .splash { animation-duration: .01s !important; animation-delay: 0s !important; } .splash-bus { display: none; } }
+
+/* هوية التذكرة في بوابة الشركة */
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch { width: 40px; height: 40px; border-radius: 12px; border: 3px solid #fff; box-shadow: 0 0 0 1.5px var(--nile-line); cursor: pointer; padding: 0; position: relative; }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--ink); }
+.swatch.custom { display: flex; align-items: center; justify-content: center; background: conic-gradient(#C62828, #EF6C00, #F5B700, #2E7D32, #1565C0, #6A1B9A, #C62828); color: #fff; font-weight: 800; font-size: 20px; overflow: hidden; }
+.swatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.brand-preview { display: flex; justify-content: center; padding: 6px 0; }
+.mini-ticket { --brand: #102C46; display: grid; grid-template-columns: 1fr 120px; width: 100%; max-width: 380px; border-radius: 16px; overflow: hidden; background: #F8F7F3; box-shadow: 0 10px 26px rgba(16,44,70,.18); }
+.mt-side { background: var(--brand); grid-column: 2; grid-row: 1; display: flex; align-items: center; justify-content: center; padding: 14px; }
+.mt-co { background: #fff; border-radius: 12px; min-height: 60px; width: 100%; display: flex; align-items: center; justify-content: center; padding: 6px; text-align: center; }
+.mt-co b { color: #102C46; font-size: 16px; line-height: 1.2; }
+.mt-co img { max-width: 100%; max-height: 52px; object-fit: contain; }
+.mt-main { grid-column: 1; grid-row: 1; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+.mt-main b { color: var(--navy); }
+.mt-main i { font-style: normal; background: var(--brand); color: #fff; border-radius: 6px; padding: 0 6px; font-weight: 800; }

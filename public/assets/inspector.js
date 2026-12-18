@@ -242,7 +242,7 @@ async function viewTrip(tripId) {
     const rows = m.tickets.filter((k) => (!f || (f === 'ok' ? k.boardedAt : !k.boardedAt))
       && (!q || String(k.seat) === q || k.name.toUpperCase().includes(q) || (k.ref || '').includes(q)));
     $('[data-pax]', app).innerHTML = rows.map((k) => `<div class="pax ${k.boardedAt ? 'done' : ''}"><span class="seatno">${k.seat}</span>
-      <span>${esc(k.name)}<br><span class="muted small">${k.companion ? 'مرافق مع ' + esc(k.guardian) : `${esc(k.idType)} <span dir="ltr">${esc(k.idNumber)}</span>`}${k.ref ? ` · حجز <span dir="ltr">${esc(k.ref)}</span>` : ''}</span></span>
+      <span>${esc(k.name)}<br><span class="muted small">${k.companion ? 'مرافق مع ' + esc(k.guardian) : `${esc(k.idType)} <span dir="ltr">${esc(k.idNumber)}</span>`}${k.ref ? ` · حجز <span dir="ltr">${esc(k.ref)}</span>` : ''}${k.items ? `<br><span class="badge sun">🍽️ ${esc(k.items)}</span>` : ''}</span></span>
       <span class="small">${k.boardedAt ? `<span class="ok-tag">✓ ${esc(clockLabel(k.boardedAt))}</span>` : `<button class="btn soft sm" data-manual="${k.id}">تحقق يدوي</button>`}</span></div>`).join('') || '<div class="empty">لا يوجد ركاب مطابقون</div>';
     $$('[data-manual]', app).forEach((b) => b.addEventListener('click', async () => {
       const k = m.tickets.find((x) => x.id === Number(b.dataset.manual));
@@ -421,9 +421,9 @@ async function viewTrip(tripId) {
     queue.push({ tripId, ticketId: k.id, at: k.boardedAt });
     if (navigator.vibrate) navigator.vibrate(120);
     render();
-    show('ok', `✓ تذكرة صحيحة — مقعد ${k.seat}`, k.companion
+    show('ok', `✓ تذكرة صحيحة — مقعد ${k.seat}`, (k.companion
       ? `${k.name} · مرافق مع ${k.guardian} · طابق إثبات المسؤول ${k.idType}: ${k.idNumber}`
-      : k.idType ? `${k.name} · طابق ${k.idType}: ${k.idNumber}` : k.name);
+      : k.idType ? `${k.name} · طابق ${k.idType}: ${k.idNumber}` : k.name) + (k.items ? ` · 🍽️ سلّمه: ${k.items}` : ''));
     sync();
   }
 

@@ -255,6 +255,7 @@ function tripDetails(id) {
   return {
     ...base,
     policies: { baggage: t.baggage_policy || '', cancel: t.cancel_policy || '' },
+    menu: require('./extras').listMenu(t.company_id),
     reviews: listReviews(t.company_id, { limit: 5 }).map(({ hidden, ...r }) => r),
   };
 }

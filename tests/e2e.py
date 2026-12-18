@@ -111,16 +111,16 @@ with sync_playwright() as p:
     shot(ad, '15-admin-settings')
 
     # ---------- التذكرة ----------
-    pg.wait_for_selector('.ticket', timeout=25000)  # الصفحة تتحدث تلقائياً
+    pg.wait_for_selector('.bticket', timeout=25000)  # الصفحة تتحدث تلقائياً
     shot(pg, '07-ticket')
-    code = pg.locator('.kcode b').inner_text().strip()
+    code = pg.locator('.bt-code b').first.inner_text().strip()
     assert re.fullmatch(r'[A-HJ-NP-Z]\d{4}', code), code
-    pg.locator('.qr').screenshot(path=f'{OUT}/qr.png')
+    pg.locator('.bt-qr').first.screenshot(path=f'{OUT}/qr.png')
     img = cv2.imread(f'{OUT}/qr.png')
     qr_text, _, _ = cv2.QRCodeDetector().detectAndDecode(img)
     assert qr_text.startswith('RH1.'), f'QR غير مقروء: {qr_text!r}'
     print('ticket code', code, 'qr', qr_text)
-    wa = pg.locator('.ticket a.btn').get_attribute('href')
+    wa = pg.locator('.app-ticket a.btn.sun').first.get_attribute('href')
     assert wa.startswith('https://wa.me/249912345600') and code in __import__('urllib.parse').parse.unquote(wa)
     pg.goto(BASE + '/#/my'); pg.wait_for_selector('.trip-card')
     shot(pg, '08-my')

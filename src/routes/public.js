@@ -32,6 +32,43 @@ module.exports = function register(r) {
     return { trips, connections: trips.some((t) => t.bookable && t.seatsLeft) ? [] : journey.connections(from, to, date) };
   });
 
+  r.get('/api/companies/:id/logo', ({ params }) => require('../extras').logoFile(int(params.id, 'الشركة', { min: 1 })));
+  // الشركات اللي عندها رحلات على المسار خلال أسبوعين (لاختيار «الحافلة» في البحث)
+  r.get('/api/route-companies', ({ query }) => {
+    const from = int(query.from, 'من', { min: 1 });
+    const to = int(query.to, 'إلى', { min: 1 });
+    const now = sudanNow();
+    const rows = db.get().prepare(`SELECT c.id, c.name, c.brand_color AS color, MIN(t.base_price) AS minPrice, COUNT(*) AS trips
+      FROM trips t JOIN companies c ON c.id = t.company_id
+      WHERE t.from_city_id = ? AND t.to_city_id = ? AND t.status = 'scheduled' AND c.active = 1 AND t.depart_at > ? AND t.departed_at IS NULL AND t.depart_date <= ?
+      GROUP BY c.id ORDER BY minPrice, c.name LIMIT 30`).all(from, to, now.dateTime, addDays(now.date, 14));
+    return { companies: rows.map((r) => ({ id: r.id, name: r.name, color: require('../extras').colorOf(r.color), minPrice: r.minPrice, trips: r.trips })) };
+  });
+
+  // ---------- مجتمع رحلتي ----------
+  const community = require('../community');
+  r.get('/api/community', ({ query, ip }) => {
+    auth.rateLimit('cfeed:' + ip, 120, 10 * 60000);
+    return community.feed({ sort: query.sort === 'top' ? 'top' : 'new', kind: query.kind || '', before: query.before, device: query.d || '' });
+  });
+  r.post('/api/community', ({ body, ip }) => {
+    auth.rateLimit('cpost:' + ip, 5, 60 * 60000);
+    auth.rateLimit('cpost-d:' + String(body.device || '').slice(0, 64), 4, 60 * 60000);
+    return community.createPost(body);
+  });
+  r.post('/api/community/:id/like', ({ params, body, ip }) => {
+    auth.rateLimit('clike:' + ip, 60, 10 * 60000);
+    return community.toggleLike(int(params.id, 'المنشور', { min: 1 }), body.device);
+  });
+  r.get('/api/community/:id/comments', ({ params, ip }) => {
+    auth.rateLimit('cfeed:' + ip, 120, 10 * 60000);
+    return community.listComments(int(params.id, 'المنشور', { min: 1 }));
+  });
+  r.post('/api/community/:id/comments', ({ params, body, ip }) => {
+    auth.rateLimit('ccomment:' + ip, 15, 60 * 60000);
+    return community.addComment(int(params.id, 'المنشور', { min: 1 }), body);
+  });
+
   r.get('/api/vehicles/:id/photo', ({ params }) => require('../fleet').photoFile(int(params.id, 'البص', { min: 1 })));
   r.get('/api/trips/:id', ({ params }) => ({ trip: journey.tripDetails(int(params.id, 'الرحلة', { min: 1 })) }));
   r.get('/api/track/:token', ({ params, ip }) => {
@@ -61,7 +98,7 @@ module.exports = function register(r) {
       if (p.companion) { p.phone = guardian.phone; p.idType = 'companion'; p.idNumber = guardian.idNumber; }
     }
     const idemKey = typeof body.idempotencyKey === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(body.idempotencyKey) ? body.idempotencyKey : null;
-    return booking.createOrder({ tripId, passengers, contactName, contactPhone, forOther: Boolean(body.forOther), idemKey });
+    return booking.createOrder({ tripId, passengers, contactName, contactPhone, forOther: Boolean(body.forOther), idemKey, items: body.items });
   });
 
   r.post('/api/orders/:ref/receipt', { raw: true }, ({ params, body, req, ip, query }) => {

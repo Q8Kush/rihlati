@@ -7,6 +7,7 @@ const codes = require('./codes');
 const commerce = require('./commerce');
 const tripinfo = require('./tripinfo');
 const qr = require('./qr');
+const extras = require('./extras');
 const { bad, notFound, conflict, sudanNow, randomRef, ID_LABELS, paymentRef } = require('./util');
 
 // تحرير المقاعد التي انتهت مهلة دفعها
@@ -35,8 +36,8 @@ function priceFor(trip) {
 
 const TRIP_SELECT = `
   SELECT t.*, c.name AS company_name, c.active AS company_active, c.pay_account AS company_pay_account,
-         c.baggage_policy, c.cancel_policy,
-         v.kind, v.label AS vehicle_label, v.seat_count, v.id AS vehicle_id_, v.photo AS vehicle_photo,
+         c.baggage_policy, c.cancel_policy, c.brand_color, c.logo AS company_logo, c.checkin_min,
+         v.kind, v.label AS vehicle_label, v.seat_count, v.id AS vehicle_id_, v.photo AS vehicle_photo, v.plate AS vehicle_plate,
          fc.name AS from_city, tc.name AS to_city
   FROM trips t
   JOIN companies c ON c.id = t.company_id
@@ -72,6 +73,10 @@ function publicTrip(trip, statusCache = null) {
     id: trip.id,
     companyId: trip.company_id,
     company: trip.company_name,
+    companyColor: extras.colorOf(trip.brand_color),
+    companyLogo: extras.logoUrl(trip.company_id, trip.company_logo),
+    checkinMin: trip.checkin_min ?? 60,
+    plate: trip.vehicle_plate || '',
     rating: rate,
     durationMin: trip.duration_min || 0,
     arriveAt: tripinfo.arrival(trip),
@@ -123,7 +128,7 @@ function paymentInfo(companyId) {
 }
 
 // إنشاء حجز مؤقت. passengers: [{seatNo, name, phone}]
-function createOrder({ tripId, passengers, contactName, contactPhone, forOther, idemKey = null }) {
+function createOrder({ tripId, passengers, contactName, contactPhone, forOther, idemKey = null, items: rawItems = null }) {
   expireHolds();
   return db.tx((d) => {
     // منع التكرار: نفس المفتاح (إعادة إرسال بسبب انقطاع النت) يرجّع نفس الحجز بدل حجز جديد
@@ -148,17 +153,20 @@ function createOrder({ tripId, passengers, contactName, contactPhone, forOther, 
     const { price } = priceFor(trip);
     // «احجز لأهلك»: رسوم خدمة على كل تذكرة تُضاف للمبلغ، وتذهب لمحفظة رحلتي عند التأكيد
     const familyFee = forOther ? commerce.familyFeePerTicket() * passengers.length : 0;
-    const total = price * passengers.length + familyFee;
+    // الوجبات والمشروبات: أسعار الشركة وقت الحجز، تُدفع مع التذكرة لنفس حساب الشركة (بدون عمولة)
+    const menu = extras.priceItems(d, trip.company_id, rawItems);
+    const total = price * passengers.length + familyFee + menu.total;
     const ref = randomRef(10);
     const now = Date.now();
     const holdUntil = now + config.holdMinutes * 60000;
-    const o = d.prepare(`INSERT INTO orders (ref, trip_id, contact_name, contact_phone, for_other, total, family_fee, status, hold_expires_at, created_at, idem_key)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'held', ?, ?, ?)`)
-      .run(ref, trip.id, contactName, contactPhone, forOther ? 1 : 0, total, familyFee, holdUntil, now, idemKey);
+    const o = d.prepare(`INSERT INTO orders (ref, trip_id, contact_name, contact_phone, for_other, total, family_fee, items_total, status, hold_expires_at, created_at, idem_key)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'held', ?, ?, ?)`)
+      .run(ref, trip.id, contactName, contactPhone, forOther ? 1 : 0, total, familyFee, menu.total, holdUntil, now, idemKey);
+    extras.saveItems(d, Number(o.lastInsertRowid), menu.items);
     const ins = d.prepare(`INSERT INTO tickets (order_id, trip_id, seat_no, passenger_name, passenger_phone, id_type, id_number, price, travel_date)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const p of passengers) ins.run(o.lastInsertRowid, trip.id, p.seatNo, p.name, p.phone, p.idType, p.idNumber, price, trip.depart_date);
-    return { ref, holdExpiresAt: holdUntil, total, price, familyFee };
+    return { ref, holdExpiresAt: holdUntil, total, price, familyFee, itemsTotal: menu.total };
   });
 }
 
@@ -295,6 +303,7 @@ function listOrders({ companyId = null, status = '', q = '', tripId = null } = {
       createdAt: o.created_at, holdExpiresAt: o.hold_expires_at, hasReceipt: Boolean(o.receipt_file),
       paymentRef: o.payment_ref || '', rejectReason: o.reject_reason || '', reviewedAt: o.reviewed_at,
       familyFee: o.family_fee || 0, commission: o.commission || 0,
+      items: extras.orderItems(o.id), itemsTotal: o.items_total || 0,
       company: o.company, from: o.from_city, to: o.to_city, departAt: o.depart_at, station: o.station,
       vehicle: o.vehicle, kind: o.kind, tripCancelled: o.trip_status === 'cancelled',
       seats: tickets.map((t) => t.seat_no).join('، '), names: tickets.map((t) => t.passenger_name).join('، '),
@@ -354,7 +363,12 @@ function orderForPassenger(ref, phone) {
       from: trip.from_city, to: trip.to_city, departAt: trip.depart_at, station: trip.station,
       cancelled: trip.status === 'cancelled',
       verified: Boolean(commerce.companyStatus(trip.company_id)?.verified),
+      color: extras.colorOf(trip.brand_color), logo: extras.logoUrl(trip.company_id, trip.company_logo),
+      checkinMin: trip.checkin_min ?? 60, plate: trip.vehicle_plate || '',
+      photo: trip.vehicle_photo ? `/api/vehicles/${trip.vehicle_id_}/photo?v=${encodeURIComponent(trip.vehicle_photo.slice(-12))}` : '',
     },
+    items: extras.orderItems(order.id),
+    itemsTotal: order.items_total || 0,
     paymentRef: order.payment_ref || '',
     familyFee: order.family_fee || 0,
     payment: order.status === 'held' ? paymentInfo(trip.company_id) : null,

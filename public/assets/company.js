@@ -52,9 +52,9 @@ function notify(list) {
 
 const NAV = [
   ['نظرة عامة', [['', 'لوحة القيادة', 'pulse'], ['reports', 'التقارير والأداء', 'route']]],
-  ['التشغيل', [['trips', 'الرحلات', 'bus'], ['new', 'رحلة جديدة', 'clock'], ['orders', 'الحجوزات والإيصالات', 'ticket'], ['passengers', 'المسافرون', 'users'], ['incidents', 'بلاغات الرحلات', 'alert'], ['cancels', 'طلبات الإلغاء', 'x']]],
+  ['التشغيل', [['trips', 'الرحلات', 'bus'], ['new', 'رحلة جديدة', 'clock'], ['orders', 'الحجوزات والإيصالات', 'ticket'], ['passengers', 'المسافرون', 'users'], ['incidents', 'بلاغات الرحلات', 'alert'], ['cancels', 'طلبات الإلغاء', 'x'], ['menu', 'الوجبات والمشروبات', 'ticket']]],
   ['الأسطول والفريق', [['vehicles', 'البصات والقطارات', 'seat'], ['inspectors', 'المشرفون', 'shield'], ['prices', 'الأسعار المؤقتة', 'money']]],
-  ['الحساب', [['profile', 'ملف الشركة والسياسات', 'building'], ['reviews', 'التقييمات', 'star'], ['wallet', 'المحفظة والاشتراك', 'money'], ['account', 'حساب الاستلام وكلمة المرور', 'shield'], ['help', 'الدعم — خالد', 'users']]],
+  ['الحساب', [['profile', 'هوية التذكرة والسياسات', 'building'], ['reviews', 'التقييمات', 'star'], ['wallet', 'المحفظة والاشتراك', 'money'], ['account', 'حساب الاستلام وكلمة المرور', 'shield'], ['help', 'الدعم — خالد', 'users']]],
 ];
 let openIncidents = 0;
 const navIco = (k) => (KICONS[k] || '').replace('<svg', '<svg width="18" height="18"');
@@ -822,10 +822,25 @@ async function viewReviews() {
 
 // ---------- ملف الشركة والسياسات ----------
 async function viewProfile() {
-  loading('profile', 'ملف الشركة والسياسات');
+  loading('profile', 'هوية التذكرة والسياسات');
   const p = await api('GET', '/api/company/profile');
-  shell('profile', 'ملف الشركة والسياسات', `
-    <form class="card" style="max-width:720px" novalidate>
+  let brand = p.brand;
+  shell('profile', 'هوية التذكرة والسياسات', `
+    <section class="card" style="max-width:720px" data-brand>
+      <h2>هوية تذكرتك</h2>
+      <span class="muted small">التذكرة اللي بتوصل المسافر بتطلع بلون شركتك وشعارها وصورة البص ورقم اللوحة — زي تذكرة الشباك بالضبط، وفيها رمز الكمساري.</span>
+      <div class="brand-preview" data-preview></div>
+      <div class="field"><span>لون الشركة</span>
+        <div class="swatches">${p.palette.map((c) => `<button type="button" class="swatch" data-color="${c}" style="background:${c}" aria-label="اللون ${c}"></button>`).join('')}
+          <label class="swatch custom" aria-label="لون آخر"><input type="color" data-custom value="${esc(brand.color)}">+</label></div></div>
+      <div class="grid2">
+        <label class="field">الحضور قبل القيام<select class="input" data-checkin>${[0, 15, 30, 45, 60, 90, 120].map((m) => `<option value="${m}" ${m === brand.checkinMin ? 'selected' : ''}>${m ? (m < 60 ? `${m} دقيقة` : m === 60 ? 'ساعة' : m === 90 ? 'ساعة ونص' : 'ساعتين') : 'بدون'}</option>`).join('')}</select></label>
+        <div class="field"><span>شعار الشركة</span><div class="row"><label class="btn soft grow" style="cursor:pointer">${brand.logo ? 'غيّر الشعار' : 'ارفع الشعار'}<input type="file" accept="image/png,image/jpeg,image/webp" hidden data-logo></label>${brand.logo ? '<button type="button" class="btn danger sm" data-logo-del>حذف</button>' : ''}</div></div>
+      </div>
+      <span class="muted small">الشعار يظهر في التذكرة وفي نتائج البحث. الأفضل صورة مربعة بخلفية بيضاء أو شفافة.</span>
+    </section>
+    <form class="card" style="max-width:720px" novalidate data-policies>
+      <h2>النبذة والسياسات</h2>
       <span class="muted small">السياسات دي بتظهر للمسافر في صفحة تفاصيل الرحلة قبل ما يحجز، وفي تذكرته. كلما كانت واضحة، قلّت الخلافات والإلغاءات.</span>
       <label class="field">نبذة عن الشركة<textarea class="input" name="about" maxlength="400" placeholder="مثلاً: سفريات منذ 1998، أسطول حديث مكيف">${esc(p.about)}</textarea></label>
       <label class="field">سياسة الأمتعة<textarea class="input" name="baggage" maxlength="600" rows="3" placeholder="مثلاً: شنطة واحدة حتى 20 كيلو مجاناً، والزيادة 2,000 ج للكيلو">${esc(p.baggage)}</textarea></label>
@@ -833,11 +848,81 @@ async function viewProfile() {
       <div class="alert err" hidden></div>
       <button class="btn" type="submit">حفظ</button>
     </form>`);
-  const f = $('form', app);
+  const box = $('[data-brand]', app);
+  const preview = () => {
+    $('[data-preview]', box).innerHTML = `<div class="mini-ticket" style="--brand:${esc(brand.color)}">
+      <div class="mt-side"><div class="mt-co">${brand.logo ? `<img src="${esc(brand.logo)}" alt="">` : `<b>${esc(String(p.name).replace(/^(شركة|باصات|بصات)\s+/, ''))}</b>`}</div></div>
+      <div class="mt-main"><b>تذكرة إلكترونية</b><span>الحضور ${brand.checkinMin ? `قبل ${brand.checkinMin} دقيقة` : 'وقت القيام'} · مقعد <i>12</i></span><span class="muted small">رحلتي</span></div></div>`;
+    $$('.swatch[data-color]', box).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.color.toUpperCase() === brand.color.toUpperCase())));
+  };
+  preview();
+  const saveBrand = (patch) => guard(async () => { brand = (await api('PUT', '/api/company/brand', patch)).brand; preview(); toast('اتحفظ'); });
+  $$('.swatch[data-color]', box).forEach((b) => b.addEventListener('click', () => saveBrand({ color: b.dataset.color })));
+  $('[data-custom]', box).addEventListener('change', (e) => saveBrand({ color: e.target.value }));
+  $('[data-checkin]', box).addEventListener('change', (e) => saveBrand({ checkinMin: Number(e.target.value) }));
+  $('[data-logo]', box).addEventListener('change', (e) => guard(async () => {
+    const file = e.target.files[0]; if (!file) return;
+    if (file.size > 4.5 * 1024 * 1024) { toast('الصورة كبيرة — أقصى حجم 4.5 ميغا', 'err'); return; }
+    await api('POST', '/api/company/logo', file);
+    toast('اترفع الشعار'); viewProfile();
+  }));
+  const del = $('[data-logo-del]', box);
+  if (del) del.addEventListener('click', () => guard(async () => { await api('DELETE', '/api/company/logo'); toast('اتحذف الشعار'); viewProfile(); }));
+
+  const f = $('[data-policies]', app);
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = $('.alert', f); err.hidden = true;
     try { await api('PUT', '/api/company/profile', { about: f.about.value, baggage: f.baggage.value, cancel: f.cancel.value }); toast('تم الحفظ'); } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+  });
+}
+
+// ---------- الوجبات والمشروبات ----------
+async function viewMenu() {
+  loading('menu', 'الوجبات والمشروبات');
+  const { items, categories } = await api('GET', '/api/company/menu');
+  const opts = (sel) => Object.entries(categories).map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  shell('menu', 'الوجبات والمشروبات', `
+    <div class="alert info" style="max-width:820px"><span>الأصناف دي بتظهر للمسافر وهو بيحجز، ويدفع قيمتها مع التذكرة لحسابك مباشرة (بدون عمولة من رحلتي). الطلبات بتظهر في بطاقة الحجز وعند الكمساري جنب مقعد الراكب.</span></div>
+    <form class="card" style="max-width:820px" data-add novalidate>
+      <h2>أضف صنف</h2>
+      <div class="grid3"><label class="field">الاسم<input class="input" name="name" maxlength="40" placeholder="مثلاً: سندوتش طعمية" required></label>
+        <label class="field">النوع<select class="input" name="category">${opts('meal')}</select></label>
+        <label class="field">السعر (ج)<input class="input ltr" name="price" inputmode="numeric" placeholder="3000" required></label></div>
+      <div class="alert err" hidden></div>
+      <button class="btn" type="submit">إضافة</button>
+    </form>
+    <section class="card" style="max-width:820px"><h2>القائمة (${items.length})</h2>
+      ${items.length ? `<div class="table-wrap"><table><thead><tr><th>الصنف</th><th>النوع</th><th>السعر</th><th>متاح</th><th></th></tr></thead><tbody>
+        ${items.map((it) => `<tr data-item="${it.id}"><td><b>${esc(it.name)}</b></td><td>${esc(it.categoryText)}</td><td>${money(it.price)}</td>
+          <td><label class="switch" style="padding:0;min-height:0"><input type="checkbox" data-toggle ${it.active ? 'checked' : ''} aria-label="متاح"></label></td>
+          <td><button class="btn soft sm" data-edit>تعديل</button> <button class="btn danger sm" data-del>حذف</button></td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty">لسه ما أضفت أصناف. أضف الوجبات والمشروبات والسناكات اللي بتقدمها في الرحلة.</div>'}
+    </section>`);
+  const add = $('[data-add]', app);
+  add.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('.alert', add); err.hidden = true;
+    try { await api('POST', '/api/company/menu', { name: add.name.value, category: add.category.value, price: Number(String(add.price.value).replace(/[^0-9]/g, '')) }); toast('اتضاف'); viewMenu(); }
+    catch (ex) { err.textContent = ex.message; err.hidden = false; }
+  });
+  $$('[data-item]', app).forEach((tr) => {
+    const id = tr.dataset.item;
+    const it = items.find((x) => String(x.id) === id);
+    $('[data-toggle]', tr).addEventListener('change', (e) => guard(async () => { await api('PUT', `/api/company/menu/${id}`, { active: e.target.checked }); toast(e.target.checked ? 'متاح للحجز' : 'اتوقف مؤقتاً'); }));
+    $('[data-del]', tr).addEventListener('click', async () => { if (await confirmSheet(`حذف «${it.name}» من القائمة؟`, 'حذف', true)) guard(async () => { await api('DELETE', `/api/company/menu/${id}`); viewMenu(); }); });
+    $('[data-edit]', tr).addEventListener('click', () => {
+      const s2 = sheet(`<h2>تعديل الصنف</h2>
+        <label class="field">الاسم<input class="input" name="name" maxlength="40" value="${esc(it.name)}"></label>
+        <label class="field">النوع<select class="input" name="category">${opts(it.category)}</select></label>
+        <label class="field">السعر (ج)<input class="input ltr" name="price" inputmode="numeric" value="${it.price}"></label>
+        <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>حفظ</button><button class="btn soft" data-close>رجوع</button></div>`);
+      s2.el.querySelector('[data-ok]').addEventListener('click', async () => {
+        const q2 = (n) => s2.el.querySelector(`[name=${n}]`).value;
+        try { await api('PUT', `/api/company/menu/${id}`, { name: q2('name'), category: q2('category'), price: Number(String(q2('price')).replace(/[^0-9]/g, '')), active: it.active }); s2.close(); toast('اتحفظ'); viewMenu(); }
+        catch (ex) { const er = s2.el.querySelector('.alert'); er.textContent = ex.message; er.hidden = false; }
+      });
+    });
   });
 }
 
@@ -854,7 +939,7 @@ function route() {
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
   if (path.startsWith('trip/')) { const id = Number(path.slice(5)); clearInterval(boardTimer); loading(`trip/${id}`, 'الرحلة'); guard(() => viewTrip(id)); return; }
-  const views = { '': () => viewDashboard(q), trips: () => viewTrips(q), reports: () => viewReports(q), passengers: () => viewPassengers(q), incidents: () => viewIncidents(q), orders: () => viewOrders(q), wallet: viewWallet, help: viewHelp, new: () => viewNew(q), vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount, cancels: () => viewCancels(q), reviews: viewReviews, profile: viewProfile };
+  const views = { '': () => viewDashboard(q), trips: () => viewTrips(q), reports: () => viewReports(q), passengers: () => viewPassengers(q), incidents: () => viewIncidents(q), orders: () => viewOrders(q), wallet: viewWallet, help: viewHelp, new: () => viewNew(q), vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount, cancels: () => viewCancels(q), reviews: viewReviews, profile: viewProfile, menu: viewMenu };
   guard(views[path] || views['']);
 }
 

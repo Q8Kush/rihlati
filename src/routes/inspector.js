@@ -42,6 +42,10 @@ module.exports = function register(r) {
     const tickets = db.get().prepare(`SELECT tk.id, tk.order_id, o.ref, tk.seat_no, tk.passenger_name, tk.id_type, tk.id_number, tk.code, tk.qr_token, tk.boarded_at
       FROM tickets tk JOIN orders o ON o.id = tk.order_id
       WHERE tk.trip_id = ? AND tk.status = 'active' AND o.status = 'confirmed' ORDER BY tk.seat_no`).all(t.id);
+    // طلبات الوجبات والمشروبات: تظهر عند أول مقعد في كل حجز
+    const ex = require('../extras');
+    const itemsByOrder = new Map();
+    for (const k of tickets) if (!itemsByOrder.has(k.order_id)) itemsByOrder.set(k.order_id, { seat: k.seat_no, text: ex.itemsText(ex.orderItems(k.order_id)) });
     return {
       trip: { id: t.id, from: t.from_city, to: t.to_city, departAt: t.depart_at, vehicle: t.vehicle, kind: t.kind, seatCount: t.seat_count, status: t.status, live: journey.liveView(t) },
       downloadedAt: Date.now(),
@@ -55,6 +59,7 @@ module.exports = function register(r) {
           guardian: g ? `${g.passenger_name} (مقعد ${g.seat_no})` : '',
           idType: g ? idLabel(g.id_type) : idLabel(k.id_type), idNumber: k.id_number,
           code: k.code, qr: k.qr_token, boardedAt: k.boarded_at, ref: k.ref,
+          items: itemsByOrder.get(k.order_id).seat === k.seat_no ? itemsByOrder.get(k.order_id).text : '',
         };
       }),
     };
