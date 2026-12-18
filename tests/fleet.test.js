@@ -15,7 +15,7 @@ test.before(async () => {
   await admin.put('/api/admin/pricing', { account: { bank: 'بنك رحلتي', account: '999888', holder: 'رحلتي', note: '' } });
   await company.login('0933333333', 'company-pass-1');
   await other.login('0933333334', 'company-pass-2');
-  await company.put('/api/company/payment', { bank: 'بنك الخرطوم', account: '1234567', holder: 'آسيا', note: '' });
+  await company.put('/api/company/payment', { bank: 'بنك الخرطوم', account: '1234567', holder: 'آسيا', note: '', password: 'company-pass-1' });
   await company.post('/api/company/wallet/topup?amount=1000000&txn=TOP777', PNG, { 'content-type': 'image/png' });
   const req = (await admin.get('/api/admin/topups')).data.topups[0];
   await admin.post(`/api/admin/topups/${req.id}/approve`);

@@ -14,6 +14,7 @@ const EMPLOYEES = {
   yahya: { key: 'yahya', name: 'يحيى', role: 'التذاكر والكمساري والتطبيق والشكاوى' },
   khalid: { key: 'khalid', name: 'خالد', role: 'خدمة الشركات' },
 };
+Object.setPrototypeOf(EMPLOYEES, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 
 // كل موضوع: كلماته الدالة (بعد التوحيد) والموظف المختص
 const INTENTS = [

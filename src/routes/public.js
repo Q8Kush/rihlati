@@ -168,7 +168,7 @@ module.exports = function register(r) {
       const c = db.get().prepare('SELECT active FROM companies WHERE id = ?').get(user.company_id);
       if (!c || !c.active) throw new HttpError(403, 'حساب الشركة موقوف، تواصل مع إدارة رحلتي', 'company_inactive');
     }
-    const s = auth.createSession(user.id);
+    const s = auth.createSession(user.id, user.role);
     ctx.setCookie = auth.sessionCookie(s.token, s.expires);
     db.audit(user.id, 'auth.login', ctx.ip);
     return { user: { id: user.id, role: user.role, name: user.name } };

@@ -268,9 +268,9 @@ async function viewTrip(id) {
   });
   const cancel = $('[data-cancel]', app);
   if (cancel) cancel.addEventListener('click', () => guard(async () => {
-    if (!(await confirmSheet('إلغاء الرحلة؟ الحجوزات غير المدفوعة تُلغى، والمدفوعة تُرجعها إدارة رحلتي للركاب.', 'نعم، ألغِ الرحلة', true))) return;
-    await api('POST', `/api/company/trips/${id}/cancel`);
-    toast('تم إلغاء الرحلة'); route();
+    if (!(await confirmSheet('إلغاء الرحلة؟ الحجوزات غير المدفوعة تُلغى فوراً، وكل مسافر دفع بيتفتح ليه «استرداد كامل» في طلبات الإلغاء — لازم تحوّل ليه المبلغ وتسجل رقم التحويل. عمولة رحلتي بترجع لمحفظتك.', 'نعم، ألغِ الرحلة', true))) return;
+    const res = await api('POST', `/api/company/trips/${id}/cancel`);
+    toast(res.refunds ? `اتلغت الرحلة — عندك ${res.refunds} استرداد لازم تحوّله من «طلبات الإلغاء»` : 'تم إلغاء الرحلة'); route();
   }));
   // تحديث تلقائي: لما الكمساري يمسح التذكرة يتحول المقعد أخضر براه
   clearInterval(boardTimer);

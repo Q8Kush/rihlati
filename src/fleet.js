@@ -121,7 +121,7 @@ function tripBoard(companyId, tripId) {
       u.name AS boarded_by
     FROM tickets tk JOIN orders o ON o.id = tk.order_id LEFT JOIN users u ON u.id = tk.boarded_by
     WHERE tk.trip_id = ? AND tk.status = 'active' ORDER BY tk.seat_no`).all(t.id);
-  const departed = t.status === 'scheduled' && t.depart_at <= sudanNow().dateTime;
+  const departed = t.status === 'scheduled' && (t.depart_at <= sudanNow().dateTime || Boolean(t.departed_at));
   const seats = rows.map((k) => {
     const guardian = k.id_type === 'companion' ? rows.find((x) => x.order_id === k.order_id && x.id_type !== 'companion') : null;
     const state = k.status === 'confirmed' && k.boarded_at ? 'boarded' : SEAT_STATE[k.status];
@@ -162,7 +162,7 @@ function missingTrips(companyId) {
         WHERE tk.trip_id = t.id AND tk.status = 'active' AND o.status = 'confirmed' AND tk.boarded_at IS NULL) AS seats,
       (SELECT MAX(a.created_at) FROM trip_alerts a WHERE a.trip_id = t.id) AS alerted_at
     FROM trips t JOIN vehicles v ON v.id = t.vehicle_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
-    WHERE t.company_id = ? AND t.status = 'scheduled' AND t.depart_at <= ? AND t.depart_at > ?
+    WHERE t.company_id = ? AND t.status = 'scheduled' AND (t.depart_at <= ? OR t.departed_at IS NOT NULL) AND t.depart_at > ? AND t.arrived_at IS NULL
     ORDER BY t.depart_at DESC`).all(companyId, localDT(now), localDT(now - 12 * 3600000))
     .filter((r) => r.seats)
     .map((r) => ({

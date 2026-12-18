@@ -233,13 +233,18 @@ function rejectOrder(orderId, adminId, reason, companyId = null) {
 }
 
 // إلغاء حجز مؤكد (استرجاع المبلغ يتم يدوياً خارج النظام)
-function cancelOrder(orderId, adminId, reason, companyId = null) {
+function cancelOrder(orderId, adminId, reason, companyId = null, opts = {}) {
   return db.tx((d) => {
     const order = d.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
     if (!order || (companyId && orderCompany(d, orderId) !== companyId)) throw notFound('الحجز غير موجود');
     if (order.status !== 'confirmed') throw conflict('الإلغاء متاح للحجوزات المؤكدة فقط', 'bad_state');
     const boarded = d.prepare('SELECT COUNT(*) AS n FROM tickets WHERE order_id = ? AND boarded_at IS NOT NULL').get(order.id).n;
     if (boarded) throw conflict('راكب من هذا الحجز صعد البص فعلاً', 'boarded');
+    // الشركة ما تقدر تلغي حجز بعد تحرك الرحلة (عشان ما تسترجع العمولة على رحلة اتنفذت). الإدارة تقدر عند الضرورة
+    if (companyId && !opts.allowAfterDeparture) {
+      const t = d.prepare('SELECT depart_at, departed_at FROM trips WHERE id = ?').get(order.trip_id);
+      if (t.departed_at || t.depart_at <= sudanNow().dateTime) throw conflict('الرحلة اتحركت — الإلغاء بعد التحرك من إدارة رحلتي فقط', 'departed');
+    }
     d.prepare("UPDATE orders SET status = 'cancelled', reject_reason = ? WHERE id = ?").run(reason, order.id);
     d.prepare("UPDATE tickets SET status = 'void' WHERE order_id = ?").run(order.id);
     commerce.refundOrder(d, order, orderCompany(d, order.id), adminId);
@@ -324,6 +329,8 @@ const STATUS_AR = {
   expired: 'انتهت المهلة',
   cancelled: 'ملغي',
 };
+Object.setPrototypeOf(STATUS_AR, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
+Object.setPrototypeOf(RECEIPT_TYPES, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 
 function orderForPassenger(ref, phone) {
   expireHolds();

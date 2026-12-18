@@ -213,6 +213,7 @@ function ownRequest(companyId, id) {
 }
 
 function decideCancel(companyId, userId, id, body) {
+  return db.tx(() => {
   const r = ownRequest(companyId, id);
   if (r.status !== 'pending') throw conflict('الطلب اتعامل معاه قبل كدا');
   const note = typeof body.note === 'string' ? body.note.trim().slice(0, 300) : '';
@@ -222,7 +223,8 @@ function decideCancel(companyId, userId, id, body) {
     const amount = Number(body.refundAmount);
     if (!Number.isInteger(amount) || amount < 0 || amount > max) throw bad(`مبلغ الاسترداد لازم يكون بين 0 و ${max}`);
     // إلغاء الحجز يحرر المقاعد ويرجع عمولة رحلتي للمحفظة
-    booking.cancelOrder(r.order_id, userId, `طلب إلغاء من المسافر: ${r.reason}`, companyId);
+    // الطلب نفسه اتقدم قبل التحرك، فالموافقة مسموحة حتى لو الرحلة اتحركت بعده
+    booking.cancelOrder(r.order_id, userId, `طلب إلغاء من المسافر: ${r.reason}`, companyId, { allowAfterDeparture: true });
     db.get().prepare("UPDATE cancel_requests SET status = 'approved', refund_amount = ?, note = ?, decided_at = ?, decided_by = ? WHERE id = ?")
       .run(amount, note, Date.now(), userId, id);
     if (amount === 0) db.get().prepare("UPDATE cancel_requests SET status = 'refunded', refunded_at = ? WHERE id = ?").run(Date.now(), id);
@@ -233,6 +235,7 @@ function decideCancel(companyId, userId, id, body) {
     db.audit(userId, 'cancel_request.reject', { id });
   }
   return { ok: true };
+  });
 }
 
 function markRefunded(companyId, userId, id, body) {
@@ -286,9 +289,11 @@ module.exports = {
   setStatus, pushLocation, liveView, trackByToken, orderExtras, addReview, listReviews, replyReview, hideReview,
   requestCancel, listCancelRequests, decideCancel, markRefunded, tripDetails, connections, CR_AR,
 };
+Object.setPrototypeOf(CR_AR, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 
 // ---------- بلاغات الرحلة (الكمساري ← الشركة) ----------
 const REPORT_KINDS = { passenger: 'مشكلة راكب', vehicle: 'عطل في البص', safety: 'حادث أو سلامة', delay: 'تأخير', other: 'أخرى' };
+Object.setPrototypeOf(REPORT_KINDS, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 function addReport(companyId, userId, tripId, body) {
   const kind = String(body.kind || '');
   if (!REPORT_KINDS[kind]) throw bad('اختار نوع البلاغ');

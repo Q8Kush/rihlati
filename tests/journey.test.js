@@ -14,7 +14,7 @@ test.before(async () => {
   await admin.post('/api/admin/companies', { name: 'النيل للسفريات', phone: '0922000001', commissionPct: 5, ownerName: 'حسن', ownerPhone: '0933000001', ownerPassword: 'company-pass-1' });
   await admin.put('/api/admin/pricing', { account: { bank: 'بنك رحلتي', account: '999888', holder: 'رحلتي', note: '' } });
   await co.login('0933000001', 'company-pass-1');
-  await co.put('/api/company/payment', { bank: 'بنك الخرطوم', account: '1234567', holder: 'النيل', note: '' });
+  await co.put('/api/company/payment', { bank: 'بنك الخرطوم', account: '1234567', holder: 'النيل', note: '', password: 'company-pass-1' });
   await co.post('/api/company/wallet/topup?amount=2000000&txn=TOPJ01', PNG, { 'content-type': 'image/png' });
   await admin.post(`/api/admin/topups/${(await admin.get('/api/admin/topups')).data.topups[0].id}/approve`);
   await co.post('/api/company/inspectors', { name: 'مصطفى', phone: '0944000001', password: 'inspector-pass' });

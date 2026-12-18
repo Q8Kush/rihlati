@@ -112,3 +112,5 @@ module.exports = {
   sudanNow, addDays, isValidDate, isValidDateTime,
   str, int, phone, loginId, idDoc, paymentRef, ID_TYPES, ID_LABELS, normalizeDigits, randomRef,
 };
+Object.setPrototypeOf(ID_LABELS, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
+Object.setPrototypeOf(ID_TYPES, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor

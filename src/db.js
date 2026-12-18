@@ -296,6 +296,14 @@ function migrate(d) {
   );
   CREATE INDEX IF NOT EXISTS cancel_company ON cancel_requests (company_id, status);`);
 
+  // دفتر المحافظ وسجل العمليات للإضافة فقط: لا تعديل ولا حذف حتى لو حصل اختراق للتطبيق
+  d.exec(`CREATE TRIGGER IF NOT EXISTS wallet_tx_no_update BEFORE UPDATE ON wallet_tx BEGIN SELECT RAISE(ABORT, 'wallet_tx is append-only'); END;
+  CREATE TRIGGER IF NOT EXISTS wallet_tx_no_delete BEFORE DELETE ON wallet_tx BEGIN SELECT RAISE(ABORT, 'wallet_tx is append-only'); END;
+  CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+  CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;`);
+  const tpcols = new Set(d.prepare('PRAGMA table_info(topups)').all().map((c) => c.name));
+  if (!tpcols.has('approved_amount')) d.exec('ALTER TABLE topups ADD COLUMN approved_amount INTEGER');
+
   // بلاغات الرحلة من الكمساري (تأخير، راكب، عطل، سلامة)
   d.exec(`CREATE TABLE IF NOT EXISTS trip_reports (
     id INTEGER PRIMARY KEY,
@@ -346,9 +354,25 @@ function get() {
 }
 
 // معاملة كاملة: إما تنجح كلها أو لا يتغير شيء
+// معاملة ذرّية: إما كل التغييرات أو لا شيء. المعاملة داخل معاملة تستخدم SAVEPOINT
+let txDepth = 0;
 function tx(fn) {
   const d = get();
+  if (txDepth > 0) {
+    const sp = `sp${txDepth}`;
+    d.exec(`SAVEPOINT ${sp}`);
+    txDepth++;
+    try {
+      const result = fn(d);
+      d.exec(`RELEASE ${sp}`);
+      return result;
+    } catch (err) {
+      d.exec(`ROLLBACK TO ${sp}`); d.exec(`RELEASE ${sp}`);
+      throw err;
+    } finally { txDepth--; }
+  }
   d.exec('BEGIN IMMEDIATE');
+  txDepth = 1;
   try {
     const result = fn(d);
     d.exec('COMMIT');
@@ -356,7 +380,7 @@ function tx(fn) {
   } catch (err) {
     d.exec('ROLLBACK');
     throw err;
-  }
+  } finally { txDepth = 0; }
 }
 
 function close() {

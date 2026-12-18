@@ -96,6 +96,10 @@ function adminOverview(query) {
       companiesWithoutPayment: d.prepare("SELECT COUNT(*) AS n FROM companies WHERE active = 1 AND pay_account = ''").get().n,
       cancelledTripsWithBookings: d.prepare(`SELECT COUNT(DISTINCT t.id) AS n FROM trips t JOIN orders o ON o.trip_id = t.id WHERE t.status = 'cancelled' AND o.status IN ('pending_review','confirmed')`).get().n,
       tripsWithMissing: missingTotal,
+      // استرداد اتوافق عليه وما اتحوّل للمسافر خلال 48 ساعة
+      refundsOverdue: d.prepare("SELECT COUNT(*) AS n FROM cancel_requests WHERE status = 'approved' AND decided_at < ?").get(Date.now() - 48 * 3600000).n,
+      // شركات غيّرت الحساب اللي بيستلم فلوس المسافرين آخر 7 أيام (راجعها: ممكن تكون سرقة حساب)
+      payoutChanges: d.prepare("SELECT COUNT(DISTINCT u.company_id) AS n FROM audit_log a JOIN users u ON u.id = a.user_id WHERE a.action = 'company.payment' AND a.at > ?").get(Date.now() - 7 * 86400000).n,
       delayed: live.filter((t) => t.opStatus === 'delayed').length,
     },
   };
@@ -296,8 +300,12 @@ const ACTION_AR = {
   'trip.info': 'تعديل معلومات رحلة', 'trip.alert': 'تنبيه الكمساري', 'company.create': 'إضافة شركة', 'company.profile': 'تعديل ملف الشركة',
   'cancel_request.approve': 'موافقة على إلغاء', 'cancel_request.reject': 'رفض طلب إلغاء', 'cancel_request.refunded': 'تسجيل استرداد',
   'review.hide': 'إخفاء تقييم', 'trip.report': 'بلاغ من الرحلة',
+  'company.payment': 'تغيير حساب الاستلام', 'wallet.adjust': 'تعديل رصيد يدوي', 'topup.approve': 'اعتماد شحن محفظة', 'topup.reject': 'رفض شحن محفظة',
+  'system.backup': 'نسخة احتياطية يدوية', 'surcharge.create': 'زيادة أسعار مؤقتة', 'settlement.paid': 'تسوية', 'pricing.update': 'تعديل الأسعار',
+  'purchase.sub_1': 'شراء اشتراك', 'purchase.verify_1': 'شراء توثيق شهر', 'purchase.verify_3': 'شراء توثيق 3 أشهر', 'purchase.verify_6': 'شراء توثيق 6 أشهر',
+  'purchase.promo_7': 'شراء إبراز أسبوع', 'purchase.promo_30': 'شراء إبراز شهر',
 };
-const KEY_AR = { tripId: 'الرحلة', status: 'الحالة', delay: 'التأخير', seats: 'المقاعد', id: 'رقم', amount: 'المبلغ', kind: 'النوع', hidden: 'مخفي', durationMin: 'المدة', ref: 'المرجع' };
+const KEY_AR = { from: 'من', to: 'إلى', ip: 'العنوان', approved: 'المعتمد', companyId: 'الشركة', price: 'السعر', until: 'حتى', note: 'السبب', refunds: 'استردادات', tripId: 'الرحلة', status: 'الحالة', delay: 'التأخير', seats: 'المقاعد', id: 'رقم', amount: 'المبلغ', kind: 'النوع', hidden: 'مخفي', durationMin: 'المدة', ref: 'المرجع' };
 function prettyDetail(d) {
   if (!d || d[0] !== '{') return d;
   try {

@@ -6,7 +6,7 @@ const commerce = require('../commerce');
 const fleet = require('../fleet');
 const journey = require('../journey');
 const tripinfo = require('../tripinfo');
-const { ID_LABELS, bad, notFound, conflict, str, int, phone, isValidDate, isValidDateTime, sudanNow, addDays } = require('../util');
+const { ID_LABELS, bad, notFound, conflict, HttpError, str, int, phone, isValidDate, isValidDateTime, sudanNow, addDays } = require('../util');
 
 const CO = { role: 'company' };
 
@@ -69,7 +69,7 @@ module.exports = function register(r) {
         const { price, surcharge } = booking.priceFor(t);
         return {
           id: t.id, fromId: t.from_city_id, toId: t.to_city_id, from: t.from_city, to: t.to_city, departAt: t.depart_at, station: t.station, status: t.status,
-          departed: t.depart_at <= nowDT, plate: t.plate,
+          departed: t.depart_at <= nowDT || Boolean(t.departed_at), plate: t.plate,
           vehicle: t.vehicle, kind: t.kind, seatCount: t.seat_count, basePrice: t.base_price, price,
           surcharge: surcharge ? surcharge.percent : 0, confirmed: t.confirmed, pending: t.pending, boarded: t.boarded,
         };
@@ -158,18 +158,33 @@ module.exports = function register(r) {
 
   r.post('/api/company/trips/:id/cancel', CO, ({ user, params }) => {
     const t = ownTrip(user, int(params.id, 'الرحلة', { min: 1 }));
-    if (t.status === 'cancelled') return { ok: true };
+    if (t.status === 'cancelled') return { ok: true, refunds: 0 };
+    if (t.departed_at) throw conflict('الرحلة اتحركت فعلاً — ما ينفع تلغيها', 'departed');
+    let refunds = 0;
     db.tx((d) => {
       d.prepare("UPDATE trips SET status = 'cancelled' WHERE id = ?").run(t.id);
-      // الحجوزات غير المدفوعة تُلغى فوراً، والمدفوعة تراجعها الإدارة لإرجاع المبلغ
-      const held = d.prepare("SELECT id FROM orders WHERE trip_id = ? AND status = 'held'").all(t.id);
-      for (const o of held) {
-        d.prepare("UPDATE orders SET status = 'cancelled', reject_reason = 'ألغت الشركة الرحلة' WHERE id = ?").run(o.id);
+      const why = 'ألغت الشركة الرحلة';
+      // غير المدفوعة: تُلغى فوراً
+      for (const o of d.prepare("SELECT id FROM orders WHERE trip_id = ? AND status = 'held'").all(t.id)) {
+        d.prepare("UPDATE orders SET status = 'cancelled', reject_reason = ? WHERE id = ?").run(why, o.id);
         d.prepare("UPDATE tickets SET status = 'void' WHERE order_id = ?").run(o.id);
       }
-      db.audit(user.id, 'trip.cancel', String(t.id));
+      // المدفوعة (مؤكدة أو إيصالها تحت المراجعة): تُلغى، تُرجع العمولة للمحفظة،
+      // ويُفتح لكل مسافر سجل استرداد كامل «موافق عليه» لازم الشركة تسجل فيه رقم التحويل
+      for (const o of d.prepare("SELECT * FROM orders WHERE trip_id = ? AND status IN ('confirmed','pending_review')").all(t.id)) {
+        if (o.status === 'confirmed') commerce.refundOrder(d, o, t.company_id, user.id);
+        d.prepare("UPDATE orders SET status = 'cancelled', reject_reason = ? WHERE id = ?").run(why, o.id);
+        d.prepare("UPDATE tickets SET status = 'void' WHERE order_id = ?").run(o.id);
+        const full = o.total - (o.family_fee || 0);
+        const ex = d.prepare('SELECT id FROM cancel_requests WHERE order_id = ?').get(o.id);
+        if (ex) d.prepare("UPDATE cancel_requests SET status = 'approved', refund_amount = ?, note = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = 'pending'").run(full, why, Date.now(), user.id, ex.id);
+        else d.prepare("INSERT INTO cancel_requests (order_id, company_id, reason, refund_to, status, refund_amount, note, created_at, decided_at, decided_by) VALUES (?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?)")
+          .run(o.id, t.company_id, why, `${o.contact_name} — ${o.contact_phone}`, full, 'استرداد كامل لأن الشركة ألغت الرحلة', Date.now(), Date.now(), user.id);
+        refunds++;
+      }
+      db.audit(user.id, 'trip.cancel', { tripId: t.id, refunds });
     });
-    return { ok: true };
+    return { ok: true, refunds };
   });
 
   r.get('/api/company/trips/:id/board', CO, ({ user, params }) => fleet.tripBoard(user.company_id, int(params.id, 'الرحلة', { min: 1 })));
@@ -247,14 +262,22 @@ module.exports = function register(r) {
 
   // ---------- حساب الاستلام ----------
   r.get('/api/company/payment', CO, ({ user }) => booking.paymentInfo(user.company_id));
-  r.put('/api/company/payment', CO, ({ user, body }) => {
+  r.put('/api/company/payment', CO, ({ user, body, ip }) => {
+    // تغيير الحساب اللي بيستلم فلوس المسافرين حساس: يحتاج كلمة المرور الحالية حتى لو الجلسة مسروقة
+    auth.rateLimit('payacct:' + user.id, 6, 60 * 60000);
+    const row = db.get().prepare('SELECT password_hash FROM users WHERE id = ?').get(user.id);
+    if (!auth.verifyPassword(String(body.password || ''), row.password_hash)) throw new HttpError(403, 'اكتب كلمة المرور الحالية لتأكيد تغيير حساب الاستلام', 'password_required');
+    const before = db.get().prepare('SELECT pay_bank, pay_account FROM companies WHERE id = ?').get(user.company_id);
     const bank = str(body.bank, 'اسم البنك', { min: 2, max: 60 });
     const account = str(body.account, 'رقم الحساب', { min: 3, max: 40 });
     const holder = str(body.holder, 'اسم صاحب الحساب', { min: 2, max: 80 });
     const note = typeof body.note === 'string' ? body.note.trim().slice(0, 200) : '';
     db.get().prepare('UPDATE companies SET pay_bank = ?, pay_account = ?, pay_holder = ?, pay_note = ? WHERE id = ?')
       .run(bank, account, holder, note, user.company_id);
-    db.audit(user.id, 'company.payment', '');
+    const mask = (a) => (a ? `${String(a).slice(0, 2)}•••${String(a).slice(-3)}` : '—');
+    if (before.pay_account !== account || before.pay_bank !== bank) {
+      db.audit(user.id, 'company.payment', { from: `${before.pay_bank || '—'} ${mask(before.pay_account)}`, to: `${bank} ${mask(account)}`, ip });
+    }
     return booking.paymentInfo(user.company_id);
   });
 

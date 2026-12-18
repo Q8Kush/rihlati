@@ -68,6 +68,8 @@ async function viewHome(q) {
     [al.delayed, `${al.delayed} رحلة متأخرة الآن`, '#/trips?status=delayed', 'err'],
     [al.tripsWithMissing, `${al.tripsWithMissing} رحلة فيها ركاب ما صعدوا`, '#/trips', 'err'],
     [al.companiesWithoutPayment, `${al.companiesWithoutPayment} شركة بدون حساب استلام`, '#/companies', 'warn'],
+    [al.refundsOverdue, `${al.refundsOverdue} استرداد متأخر أكثر من 48 ساعة`, '#/cancels?status=approved', 'err'],
+    [al.payoutChanges, `${al.payoutChanges} شركة غيّرت حساب الاستلام هذا الأسبوع — راجع`, '#/audit?q=company.payment', 'warn'],
     [al.cancelledTripsWithBookings, `${al.cancelledTripsWithBookings} رحلة ملغية فيها حجوزات مدفوعة`, '#/orders?status=confirmed', 'err'],
   ].filter((x) => x[0]);
   shell('', 'لوحة القيادة', `
@@ -367,6 +369,7 @@ async function viewWallets(q) {
       <div class="stat alertish"><span>صافي أرباح رحلتي</span><b>${money(rev.net)}</b></div>
       ${kinds.map(([k, l]) => `<div class="stat"><span>${l}</span><b>${money(rev.byKind[k]?.total || 0)}</b><span>${rev.byKind[k]?.count || 0} عملية</span></div>`).join('')}
       ${rev.refunds ? `<div class="stat"><span>مُرجع للشركات</span><b class="money-out">${money(rev.refunds)}</b></div>` : ''}
+      ${rev.adjustments && (rev.adjustments.credited || rev.adjustments.debited) ? `<div class="stat"><span>تعديلات يدوية (خارج الأرباح)</span><b>+${money(rev.adjustments.credited)} / −${money(rev.adjustments.debited)}</b></div>` : ''}
     </div>
 
     <h2 class="section-title">طلبات شحن تنتظر المراجعة (${tops.topups.length})</h2>
@@ -399,10 +402,23 @@ async function viewWallets(q) {
       try { const blob = await api('GET', `/api/admin/topups/${id}/receipt`, undefined, { blob: true }); box.innerHTML = `<img class="receipt-img" alt="صورة إيصال الشحن" src="${URL.createObjectURL(blob)}">`; }
       catch (e) { box.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
     });
-    $('[data-approve]', card).addEventListener('click', (e) => guard(async () => {
-      busy(e.currentTarget, true);
-      await api('POST', `/api/admin/topups/${id}/approve`); toast('أُضيف المبلغ لرصيد الشركة'); route();
-    }));
+    // الاعتماد بالمبلغ الواصل فعلاً في حساب رحلتي (ممكن يكون أقل من المطلوب)
+    $('[data-approve]', card).addEventListener('click', () => {
+      const t = tops.topups.find((x) => String(x.id) === String(id));
+      const s = sheet(`<h2>اعتماد شحن ${esc(t.company)}</h2>
+        <div class="alert info">اتأكد من كشف حساب رحلتي إن العملية <b dir="ltr">${esc(t.paymentRef)}</b> وصلت فعلاً قبل الاعتماد.</div>
+        <label class="field">المبلغ الواصل فعلاً (ج)<input class="input ltr" name="amount" inputmode="numeric" value="${t.amount}"></label>
+        <span class="muted small">المطلوب ${money(t.amount)}. لو الواصل أقل، اكتب الواصل فقط.</span>
+        <div class="alert err" hidden></div>
+        <div class="row"><button class="btn grow" data-ok>اعتماد وإضافة للرصيد</button><button class="btn soft" data-close>رجوع</button></div>`);
+      s.el.querySelector('[data-ok]').addEventListener('click', async (ev) => {
+        const err = s.el.querySelector('.alert.err'); err.hidden = true; busy(ev.currentTarget, true);
+        try {
+          const amount = Number(String(s.el.querySelector('[name=amount]').value).replace(/[^\d]/g, ''));
+          await api('POST', `/api/admin/topups/${id}/approve`, { amount }); s.close(); toast(`أُضيف ${money(amount)} لرصيد الشركة`); route();
+        } catch (ex) { err.textContent = ex.message; err.hidden = false; busy(ev.currentTarget, false); }
+      });
+    });
     $('[data-reject]', card).addEventListener('click', () => askReason('سبب رفض طلب الشحن', ['المبلغ لم يصل', 'الإيصال غير واضح', 'رقم العملية غير صحيح'],
       async (reason) => { await api('POST', `/api/admin/topups/${id}/reject`, { reason }); toast('تم الرفض'); route(); }));
   });

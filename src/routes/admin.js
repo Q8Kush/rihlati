@@ -208,7 +208,7 @@ module.exports = function register(r) {
     };
   });
   r.get('/api/admin/topups/:id/receipt', ADMIN, ({ params }) => commerce.topupReceipt(int(params.id, 'الطلب', { min: 1 })));
-  r.post('/api/admin/topups/:id/approve', ADMIN, ({ params, user }) => commerce.reviewTopup(int(params.id, 'الطلب', { min: 1 }), user.id, true));
+  r.post('/api/admin/topups/:id/approve', ADMIN, ({ params, user, body }) => commerce.reviewTopup(int(params.id, 'الطلب', { min: 1 }), user.id, true, '', body.amount === undefined ? null : body.amount));
   r.post('/api/admin/topups/:id/reject', ADMIN, ({ params, body, user }) =>
     commerce.reviewTopup(int(params.id, 'الطلب', { min: 1 }), user.id, false, str(body.reason, 'سبب الرفض', { min: 3, max: 200 })));
 

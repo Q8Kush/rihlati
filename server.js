@@ -33,7 +33,11 @@ const SECURITY_HEADERS = {
   ].join('; '),
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
-  'Permissions-Policy': 'camera=(self), geolocation=(), microphone=()',
+  // الموقع مسموح لصفحاتنا فقط (تطبيق الكمساري يرسل موقع البص) — كان مقفولاً بالكامل ويعطّل التتبع
+  'Permissions-Policy': 'camera=(self), geolocation=(self), microphone=(), payment=(), usb=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  ...(config.isProd ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
   'X-Frame-Options': 'DENY',
 };
 
@@ -48,7 +52,8 @@ function buildRouter() {
 
 function serveStatic(req, res, url) {
   let rel = PAGES[url.pathname.replace(/\/+$/, '') || '/'];
-  if (!rel) rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+  if (!rel) { try { rel = decodeURIComponent(url.pathname).replace(/^\/+/, ''); } catch { res.writeHead(400); res.end(); return; } }
+  if (rel.includes('\0')) { res.writeHead(400); res.end(); return; }
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(400); res.end(); return; }
   fs.stat(file, (err, st) => {

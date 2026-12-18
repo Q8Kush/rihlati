@@ -12,6 +12,7 @@ const AMENITIES = {
   tv: 'شاشة',
   recline: 'مقاعد مريحة',
 };
+Object.setPrototypeOf(AMENITIES, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 
 function parseAmenities(s) {
   return String(s || '').split(',').map((x) => x.trim()).filter((x) => AMENITIES[x]);
@@ -39,6 +40,7 @@ const OP_AR = {
   delayed: 'متأخرة',
   arrived: 'وصلت',
 };
+Object.setPrototypeOf(OP_AR, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 
 function opStatus(trip) {
   if (trip.status === 'cancelled') return { key: 'cancelled', text: 'ملغية' };

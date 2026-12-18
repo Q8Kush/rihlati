@@ -30,9 +30,12 @@ const DUMMY_HASH = hashPassword('dummy-password-for-timing');
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-function createSession(userId) {
+// مدة الجلسة حسب الدور: الإدارة أقصر لأن صلاحياتها أخطر
+const SESSION_HOURS = { admin: 12, company: 24 * 14, inspector: 24 * 30 };
+function createSession(userId, role = 'inspector') {
   const token = crypto.randomBytes(32).toString('base64url');
-  const expires = Date.now() + config.sessionDays * 86400000;
+  const expires = Date.now() + (SESSION_HOURS[role] || 24) * 3600000;
+  db.get().prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
   db.get().prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
     .run(sha256(token), userId, expires);
   return { token, expires };
@@ -71,7 +74,7 @@ function parseCookies(header) {
   if (!header) return out;
   for (const part of header.split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) { try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch { /* كوكي تالف: نتجاهله */ } }
   }
   return out;
 }
@@ -100,3 +103,4 @@ module.exports = {
   hashPassword, verifyPassword, createSession, destroySession, destroyOtherSessions, userFromToken, login,
   parseCookies, sessionCookie, clearCookie, rateLimit,
 };
+Object.setPrototypeOf(SESSION_HOURS, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor

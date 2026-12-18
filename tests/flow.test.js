@@ -51,7 +51,10 @@ test('الصلاحيات: كل قسم مقفول على أصحابه', async () 
 });
 
 test('الشركة: حساب الاستلام مطلوب قبل فتح الحجز', async () => {
-  const p = await company.put('/api/company/payment', { bank: 'بنك الخرطوم', account: '1234567', holder: 'شركة النيل', note: 'اكتب رقم الحجز' });
+  // بدون كلمة المرور (مثلاً جلسة مسروقة) ما ينفع يتغير الحساب اللي بيستلم الفلوس
+  const noPw = await company.put('/api/company/payment', { bank: 'بنك المحتال', account: '999999', holder: 'محتال', note: '' });
+  assert.equal(noPw.status, 403);
+  const p = await company.put('/api/company/payment', { bank: 'بنك الخرطوم', account: '1234567', holder: 'شركة النيل', note: 'اكتب رقم الحجز', password: 'company-pass-1' });
   assert.equal(p.status, 200);
   assert.equal((await company.get('/api/company/payment')).data.account, '1234567');
 });
@@ -360,8 +363,12 @@ test('إلغاء الرحلة: يلغي غير المدفوع ويُخفي ال�
   assert.equal(v.data.order.status, 'cancelled');
   const r = await passenger.get(`/api/trips?from=${S.khartoum}&to=${S.port}&date=${S.date}`);
   assert.equal(r.data.trips.length, 0);
+  // الحجوزات المدفوعة اتلغت تلقائياً واتفتح لكل واحد سجل استرداد كامل تتابعه الشركة
   const dash = await admin.get('/api/admin/dashboard');
-  assert.equal(dash.data.cancelledTripsWithBookings, 1);
+  assert.equal(dash.data.cancelledTripsWithBookings, 0);
+  const refunds = (await company.get('/api/company/cancel-requests?status=approved')).data.requests;
+  assert.ok(refunds.length >= 1);
+  assert.ok(refunds.every((x) => x.refundAmount > 0));
 });
 
 test('الاشتراك والتوثيق والإبراز: الشراء من المحفظة وأثره على البحث', async () => {

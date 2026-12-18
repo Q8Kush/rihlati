@@ -323,6 +323,8 @@ export function mountPaymentForm(el) {
       <label class="field">رقم الحساب<input class="input ltr" name="account" value="${esc(p.account)}" required></label></div>
       <label class="field">اسم صاحب الحساب<input class="input" name="holder" value="${esc(p.holder)}" required></label>
       <label class="field">ملاحظة للمسافر (اختياري)<input class="input" name="note" value="${esc(p.note)}" maxlength="200" placeholder="اكتب رقم الحجز في خانة التعليق"></label>
+      <label class="field">كلمة المرور الحالية (للتأكيد)<input class="input" type="password" name="password" autocomplete="current-password" required></label>
+      <span class="muted small">للحماية: تغيير الحساب اللي بيستلم فلوس المسافرين محتاج كلمة المرور، وبيتسجل في سجل الأمان عند الإدارة.</span>
       <div class="alert err" hidden></div>
       <button class="btn" type="submit">حفظ</button>
     </form>`;
@@ -330,7 +332,7 @@ export function mountPaymentForm(el) {
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       const err = f.querySelector('.alert.err'); err.hidden = true;
-      try { await api('PUT', '/api/company/payment', { bank: f.bank.value, account: f.account.value, holder: f.holder.value, note: f.note.value }); toast('تم الحفظ، والحجز مفتوح على رحلاتك'); document.dispatchEvent(new Event('rh-payment-saved')); mountPaymentForm(el); }
+      try { await api('PUT', '/api/company/payment', { bank: f.bank.value, account: f.account.value, holder: f.holder.value, note: f.note.value, password: f.password.value }); toast('تم الحفظ، والحجز مفتوح على رحلاتك'); document.dispatchEvent(new Event('rh-payment-saved')); mountPaymentForm(el); }
       catch (ex) { err.textContent = ex.message; err.hidden = false; }
     });
   }).catch((e) => { el.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; });

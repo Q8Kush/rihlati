@@ -22,6 +22,7 @@ const DEFAULTS = {
   promo_30: 200000,          // شهر
   min_topup: 50000,          // أقل مبلغ شحن
 };
+Object.setPrototypeOf(DEFAULTS, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 const PRICE_KEYS = Object.keys(DEFAULTS);
 
 function pricing() {
@@ -58,6 +59,7 @@ const PRODUCTS = {
   promo_7: { kind: 'promotion', field: 'featured_until', days: 7, priceKey: 'promo_7', label: 'الإبراز أعلى القائمة — أسبوع' },
   promo_30: { kind: 'promotion', field: 'featured_until', days: 30, priceKey: 'promo_30', label: 'الإبراز أعلى القائمة — شهر' },
 };
+Object.setPrototypeOf(PRODUCTS, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 
 function balance(companyId, d = db.get()) {
   return d.prepare('SELECT COALESCE(SUM(amount), 0) AS b FROM wallet_tx WHERE company_id = ?').get(companyId).b;
@@ -142,7 +144,8 @@ function looksLikeImage(buf, type) {
 function requestTopup(companyId, userId, { amount, txn, buf, type }) {
   const p = pricing();
   const amt = Number(amount);
-  if (!Number.isInteger(amt) || amt < p.min_topup || amt > 1e10) throw bad(`أقل مبلغ للشحن ${p.min_topup.toLocaleString('en-US')} ج`);
+  if (!Number.isInteger(amt) || amt < p.min_topup) throw bad(`أقل مبلغ للشحن ${p.min_topup.toLocaleString('en-US')} ج`);
+  if (amt > 1e9) throw bad('المبلغ كبير جداً — تواصل مع الإدارة');
   const ref = paymentRef(txn);
   const ext = RECEIPT_TYPES[type];
   if (!ext || !looksLikeImage(buf, type)) throw bad('ارفع صورة الإيصال بصيغة JPG أو PNG أو WEBP', 'bad_image');
@@ -150,7 +153,7 @@ function requestTopup(companyId, userId, { amount, txn, buf, type }) {
     if (d.prepare("SELECT 1 FROM topups WHERE payment_ref = ? AND status <> 'rejected'").get(ref)) {
       throw conflict('رقم العملية هذا مستخدم من قبل', 'payment_ref_used');
     }
-    const file = `topup-${companyId}-${Date.now()}.${ext}`;
+    const file = `topup-${companyId}-${Date.now()}-${require('node:crypto').randomBytes(6).toString('hex')}.${ext}`;
     fs.writeFileSync(path.join(config.receiptsDir, file), buf, { mode: 0o600 });
     const r = d.prepare('INSERT INTO topups (company_id, amount, payment_ref, receipt_file, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)')
       .run(companyId, amt, ref, file, Date.now(), userId);
@@ -158,18 +161,21 @@ function requestTopup(companyId, userId, { amount, txn, buf, type }) {
   });
 }
 
-function reviewTopup(topupId, adminId, approve, reason = '') {
+// approvedAmount: لو المبلغ الواصل فعلاً مختلف عن اللي كتبته الشركة، الإدارة تعتمد الواصل فقط
+function reviewTopup(topupId, adminId, approve, reason = '', approvedAmount = null) {
   return db.tx((d) => {
     const t = d.prepare('SELECT * FROM topups WHERE id = ?').get(topupId);
     if (!t) throw notFound('طلب الشحن غير موجود');
     if (t.status !== 'pending') throw conflict('تمت مراجعة هذا الطلب من قبل', 'bad_state');
     if (approve) {
-      d.prepare("UPDATE topups SET status = 'approved', reviewed_at = ?, reviewed_by = ? WHERE id = ?").run(Date.now(), adminId, t.id);
-      addTx(d, t.company_id, t.amount, 'topup', { refId: t.id, note: `شحن — عملية ${t.payment_ref}`, by: adminId });
+      const amount = approvedAmount === null || approvedAmount === undefined || approvedAmount === '' ? t.amount : Number(approvedAmount);
+      if (!Number.isInteger(amount) || amount <= 0 || amount > t.amount) throw bad('المبلغ المعتمد لازم يكون أكبر من صفر ولا يزيد عن المطلوب');
+      d.prepare("UPDATE topups SET status = 'approved', approved_amount = ?, reviewed_at = ?, reviewed_by = ? WHERE id = ?").run(amount, Date.now(), adminId, t.id);
+      addTx(d, t.company_id, amount, 'topup', { refId: t.id, note: `شحن — عملية ${t.payment_ref}${amount !== t.amount ? ` (طلب ${t.amount.toLocaleString('en-US')} واعتُمد الواصل)` : ''}`, by: adminId });
     } else {
       d.prepare("UPDATE topups SET status = 'rejected', reject_reason = ?, reviewed_at = ?, reviewed_by = ? WHERE id = ?").run(reason, Date.now(), adminId, t.id);
     }
-    db.audit(adminId, approve ? 'topup.approve' : 'topup.reject', { id: t.id, amount: t.amount });
+    db.audit(adminId, approve ? 'topup.approve' : 'topup.reject', { id: t.id, amount: t.amount, approved: approve ? (approvedAmount ?? t.amount) : 0 });
     return { ok: true };
   });
 }
@@ -195,15 +201,19 @@ const KIND_AR = {
   topup: 'شحن', commission: 'عمولة التذاكر', family_fee: 'رسوم احجز لأهلك', subscription: 'اشتراك شهري',
   verification: 'توثيق', promotion: 'إبراز أعلى القائمة', refund: 'إرجاع', adjust: 'تعديل من الإدارة',
 };
+Object.setPrototypeOf(KIND_AR, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
+Object.setPrototypeOf(RECEIPT_TYPES, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 
 // إيرادات رحلتي = كل ما خُصم من المحافظ ناقص ما أُرجع
 function revenue(fromMs, toMs) {
+  // التعديلات اليدوية من الإدارة ليست إيراداً (تصحيح أو رصيد هدية)، وتُعرض لوحدها
   const rows = db.get().prepare(`SELECT kind, -SUM(amount) AS total, COUNT(*) AS n FROM wallet_tx
-    WHERE amount < 0 AND created_at BETWEEN ? AND ? GROUP BY kind`).all(fromMs, toMs);
+    WHERE amount < 0 AND kind <> 'adjust' AND created_at BETWEEN ? AND ? GROUP BY kind`).all(fromMs, toMs);
+  const adj = db.get().prepare("SELECT COALESCE(SUM(CASE WHEN amount > 0 THEN amount END), 0) AS plus, COALESCE(-SUM(CASE WHEN amount < 0 THEN amount END), 0) AS minus FROM wallet_tx WHERE kind = 'adjust' AND created_at BETWEEN ? AND ?").get(fromMs, toMs);
   const refunds = db.get().prepare("SELECT COALESCE(SUM(amount), 0) AS r FROM wallet_tx WHERE kind = 'refund' AND created_at BETWEEN ? AND ?").get(fromMs, toMs).r;
   const byKind = Object.fromEntries(rows.map((r) => [r.kind, { total: r.total, count: r.n, label: KIND_AR[r.kind] }]));
   const gross = rows.reduce((a, r) => a + r.total, 0);
-  return { byKind, refunds, net: gross - refunds };
+  return { byKind, refunds, net: gross - refunds, adjustments: { credited: adj.plus, debited: adj.minus } };
 }
 
 module.exports = {

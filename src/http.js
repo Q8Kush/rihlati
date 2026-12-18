@@ -24,7 +24,7 @@ class Router {
       pathMatched = true;
       if (r.method !== method) continue;
       const params = {};
-      r.keys.forEach((k, i) => { params[k] = decodeURIComponent(m[i + 1]); });
+      try { r.keys.forEach((k, i) => { params[k] = decodeURIComponent(m[i + 1]); }); } catch { return { badRequest: true }; }
       return { route: r, params };
     }
     return pathMatched ? { methodNotAllowed: true } : null;
@@ -59,9 +59,13 @@ function send(res, status, body, headers = {}) {
 }
 
 function clientIp(req) {
-  // Railway يمرر عنوان الزائر في X-Forwarded-For
+  // العنوان الحقيقي: Railway يضعه في X-Real-IP، ويضيفه آخر X-Forwarded-For.
+  // أول قيمة في X-Forwarded-For يكتبها المهاجم بنفسه، فما نعتمد عليها (كانت تسمح بتجاوز حدود المحاولات)
+  const real = req.headers['x-real-ip'];
+  if (real && /^[0-9a-fA-F:.]{3,45}$/.test(String(real).trim())) return String(real).trim();
   const xf = req.headers['x-forwarded-for'];
-  return (xf ? String(xf).split(',')[0] : req.socket.remoteAddress || '').trim();
+  if (xf) { const parts = String(xf).split(',').map((s) => s.trim()).filter(Boolean); if (parts.length) return parts[parts.length - 1]; }
+  return String(req.socket.remoteAddress || '').trim();
 }
 
 // حماية من طلبات المواقع الأخرى (CSRF): كل طلب يغيّر بيانات يجب أن يأتي من صفحاتنا
@@ -82,6 +86,7 @@ async function handleApi(router, req, res, url) {
     const found = router.match(req.method, url.pathname);
     if (!found) throw new HttpError(404, 'غير موجود', 'not_found');
     if (found.methodNotAllowed) throw new HttpError(405, 'غير مسموح', 'method_not_allowed');
+    if (found.badRequest) throw bad('رابط غير صالح');
     checkCsrf(req);
     const { route, params } = found;
     const cookies = auth.parseCookies(req.headers.cookie);
