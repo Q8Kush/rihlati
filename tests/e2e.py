@@ -124,10 +124,11 @@ with sync_playwright() as p:
     assert wa.startswith('https://wa.me/249912345600') and code in __import__('urllib.parse').parse.unquote(wa)
     pg.goto(BASE + '/#/my'); pg.wait_for_selector('.trip-card')
     shot(pg, '08-my')
-    pg.click('header [data-menu]')
-    pg.wait_for_function("document.body.classList.contains('drawer-open')")
-    shot(pg, '09-passenger-drawer', full=False)
-    pg.click('.drawer a[href="#/"]')
+    # الشريط السفلي بدل القائمة الجانبية
+    assert pg.locator('header [data-menu]').count() == 0
+    pg.click('.tabbar a[data-tab="more"]'); pg.wait_for_selector('.more-list')
+    shot(pg, '09-passenger-corner', full=False)
+    pg.click('.tabbar a[data-tab="book"]')
     pg.wait_for_selector('#search')
 
     # ---------- المشرف ----------

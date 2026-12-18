@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, sheet, companyName, mountChat, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
+  LOGO, ICONS, esc, api, vehicleName, sheet, companyName, mountChat, mountInstall, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -54,11 +54,16 @@ function deviceId() {
   return id;
 }
 const TAB = {
-  community: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="8" r="3.6"/><circle cx="17" cy="9" r="2.8"/><path d="M2.5 19.5c.6-3.6 3.2-5.6 6.5-5.6s5.9 2 6.5 5.6zM15.6 14.2c2.9-.2 5.2 1.6 5.9 5.3h-4.4c-.2-2.2-.7-3.9-1.5-5.3z"/></svg>',
-  tickets: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5V10a2 2 0 0 0 0 4v3.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5V14a2 2 0 0 0 0-4z"/><path d="M12 7v1.6M12 11.2v1.6M12 15.4V17" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  book: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3h12a3 3 0 0 1 3 3v10a2 2 0 0 1-1.5 1.9V20a1 1 0 0 1-1 1h-1.5a1 1 0 0 1-1-1v-2H8v2a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1v-2.1A2 2 0 0 1 3 16V6a3 3 0 0 1 3-3z"/><rect x="5.5" y="6" width="13" height="5.5" rx="1" fill="#fff"/><circle cx="7.5" cy="14.5" r="1.3" fill="#fff"/><circle cx="16.5" cy="14.5" r="1.3" fill="#fff"/></svg>',
-  support: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-4.5 3.5V17H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M7 8.5h10M7 12h7" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h12M4 12h12M4 17h12"/><circle cx="20" cy="7" r=".6" fill="currentColor"/><circle cx="20" cy="12" r=".6" fill="currentColor"/><circle cx="20" cy="17" r=".6" fill="currentColor"/></svg>',
+  // احجز مقعدك: مقعد بص بمسند
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5h6.5a2 2 0 0 1 2 2.2l-.7 6.3H7.6z"/><path d="M5 13h12.5a1.5 1.5 0 0 1 0 3H5.5"/><path d="M7.5 16v4M15.5 16v4M4 10.5v5.5"/><path d="M19 4.5v3M17.5 6h3"/></svg>',
+  // تذاكري: تذكرتان فوق بعض فيهما QR
+  tickets: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h11a1 1 0 0 1 1 1V8"/><rect x="3.5" y="7" width="15" height="13.5" rx="2.5"/><path d="M3.5 12.5h15" stroke-dasharray="1.6 2.2"/><path d="M7 15.5h2.5v2.5H7zM12 15.5h3M12 18h1.5"/></svg>',
+  // شاركنا رأيك: فقاعة فيها نجمة
+  community: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.4A8 8 0 1 1 20.5 11.5z"/><path d="M12.5 7.6l1.1 2.3 2.5.3-1.8 1.7.5 2.5-2.3-1.2-2.2 1.2.4-2.5-1.8-1.7 2.5-.3z" fill="currentColor" stroke-width="1"/></svg>',
+  // تواصل معنا: سماعة رأس
+  support: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="3.5" y="13" width="4" height="6" rx="1.6"/><rect x="16.5" y="13" width="4" height="6" rx="1.6"/><path d="M18.5 19c0 1.4-1.6 2-4 2h-1.5"/></svg>',
+  // ركن المسافر: بوصلة
+  more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/><circle cx="12" cy="12" r=".8" fill="currentColor"/></svg>',
   heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/></svg>',
   comment: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-4.5 3.5V17H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></svg>',
 };
@@ -101,27 +106,14 @@ function topbar(title, sub = '', back = '') {
   return `<header class="topbar">
     ${back ? `<a class="icon-btn" href="${back}" aria-label="رجوع">${ICONS.back}</a>` : ''}
     <div class="title"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
-    ${menuButton()}
   </header>`;
 }
-// الشريط السفلي: خمسة أقسام، و«حجز» في النص بارز
+// الشريط السفلي: «احجز مقعدك» أولاً، وكل محتوى القائمة الجانبية القديمة صار في «ركن المسافر»
 let navActive = '';
+const TABS = [['book', '#/', 'احجز مقعدك'], ['tickets', '#/my', 'تذاكري'], ['community', '#/community', 'شاركنا رأيك'], ['support', '#/help', 'تواصل معنا'], ['more', '#/more', 'ركن المسافر']];
 function bottomNav(active) {
   navActive = active;
-  const tabs = [['community', '#/community', 'المجتمع'], ['tickets', '#/my', 'التذاكر'], ['book', '#/', 'حجز'], ['support', '#/help', 'الدعم'], ['more', '#/more', 'المزيد']];
-  return `<div class="tabbar-space" aria-hidden="true"></div><nav class="tabbar" aria-label="الأقسام">${tabs.map(([k, href, label]) => `<a href="${href}" class="${k === 'book' ? 'tab-main' : ''}" ${k === active ? 'aria-current="page"' : ''}>${TAB[k]}<span>${label}</span></a>`).join('')}</nav>`;
-}
-function renderDrawer() {
-  document.querySelectorAll('body > .drawer, body > .drawer-backdrop').forEach((x) => x.remove());
-  const active = navActive;
-  const items = [
-    { href: '#/', label: 'الرئيسية — احجز رحلة', icon: ICONS.home, current: active === 'book' },
-    { href: '#/my', label: 'حجوزاتي وتذاكري', icon: ICONS.ticket, current: active === 'tickets' },
-    { href: '#/community', label: 'مجتمع رحلتي', icon: ICONS.users || ICONS.chat, current: active === 'community' },
-    { href: '#/help', label: 'تحدث معنا (سمية وفريقها)', icon: ICONS.chat, current: active === 'support' },
-  ];
-  if (canOfferInstall()) items.push({ label: 'تنزيل التطبيق', icon: ICONS.download, attrs: 'data-install-open="رحلتي" data-drawer-close' });
-  document.body.insertAdjacentHTML('beforeend', drawerHTML(items, 'رحلتي', LOGO('#FFFFFF', '#102C46', '#D6AE65')));
+  return `<div class="tabbar-space" aria-hidden="true"></div><nav class="tabbar" aria-label="الأقسام">${TABS.map(([k, href, label]) => `<a href="${href}" data-tab="${k}" ${k === active ? 'aria-current="page"' : ''}><span class="tab-ic">${TAB[k]}</span><span class="tab-l">${label}</span></a>`).join('')}</nav>`;
 }
 const cityOptions = (sel) => cities.map((c) => `<option value="${c.id}" ${c.id === Number(sel) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
 
@@ -137,7 +129,7 @@ function viewSearch() {
     <div class="hero">
       <div class="row between" style="padding: 12px 0 6px">
         <a class="brand" href="#/">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}<span>رحلتي</span></a>
-        <span class="row" style="gap:8px"><span data-install></span>${menuButton()}</span>
+        <span data-install></span>
       </div>
       <p>${greeting()}</p>
       <h1>وين ماشي؟</h1>
@@ -802,9 +794,10 @@ function brandTicket(order, k, phone) {
   const row = (icon, label, value, cls = '') => `<div class="bt-row ${cls}"><span class="bt-ic">${icon}</span><span class="bt-l">${label}</span><b class="bt-v">${value}</b></div>`;
   const checkin = timeLabel(minusMinutes(t.departAt, t.checkinMin ?? 60));
   return `<article class="bticket" style="--brand:${esc(color)}" aria-label="تذكرة ${esc(t.company)} — مقعد ${k.seatNo}">
-    <div class="bt-side">
+    <div class="bt-side ${t.photo ? 'has-photo' : ''}">
+      ${t.photo ? `<img class="bt-photo" src="${esc(t.photo)}" alt="صورة ${esc(vehicleName(t.kind, t.vehicle))}"><span class="bt-shade" aria-hidden="true"></span>` : ''}
       <div class="bt-co">${t.logo ? `<img src="${esc(t.logo)}" alt="شعار ${esc(t.company)}">` : `<span class="bt-co-pre">${t.kind === 'train' ? 'قطارات' : 'باصات'}</span><b>${esc(coShort || t.company)}</b>`}</div>
-      <div class="bt-bus">${t.photo ? `<img src="${esc(t.photo)}" alt="صورة ${esc(vehicleName(t.kind, t.vehicle))}">` : BUS_ART}</div>
+      ${t.photo ? '' : `<div class="bt-bus">${BUS_ART}</div>`}
       <span class="bt-veh">${esc(vehicleName(t.kind, t.vehicle))}</span>
     </div>
     <div class="bt-main">
@@ -930,7 +923,7 @@ function waLink(phone, text) {
 
 // ---------- تحدث معنا ----------
 function viewHelp() {
-  app.innerHTML = `${topbar('تحدث معنا', 'فريق رحلتي يرد عليك فوراً', '#/')}<main><div data-chat></div></main>${bottomNav('support')}`;
+  app.innerHTML = `${topbar('تواصل معنا', 'سمية وفريقها يردوا عليك فوراً')}<main><div data-chat></div></main>${bottomNav('support')}`;
   mountChat($('[data-chat]', app), { audience: 'passenger' });
 }
 
@@ -1018,7 +1011,7 @@ async function viewCommunity(q) {
   const kind = ['suggestion', 'praise', 'complaint', 'question'].includes(q.kind) ? q.kind : '';
   const me = store.get('rh_me', {});
   const link = (extra) => `#/community?${new URLSearchParams({ sort, ...(kind ? { kind } : {}), ...extra })}`;
-  app.innerHTML = `${topbar('مجتمع رحلتي', 'اقتراحاتكم وآراؤكم بتطوّر التطبيق')}
+  app.innerHTML = `${topbar('شاركنا رأيك', 'اقتراحاتكم وآراؤكم بتطوّر رحلتي')}
     <main>
       <form class="card composer" id="compose" novalidate>
         <div class="row" style="gap:10px">${avatar(me.name || 'م')}<textarea class="input grow" name="body" maxlength="600" rows="2" placeholder="عندك اقتراح أو رأي؟ اكتبه هنا…" aria-label="اكتب منشورك"></textarea></div>
@@ -1118,15 +1111,17 @@ function viewMore() {
     const inner = `<span class="more-ic">${icon}</span><span class="grow"><b>${title}</b><small>${sub}</small></span><span class="more-go">${ICONS.back}</span>`;
     return href ? `<a class="more-item" href="${href}" ${attrs}>${inner}</a>` : `<button type="button" class="more-item" ${attrs}>${inner}</button>`;
   };
-  app.innerHTML = `${topbar('المزيد')}
+  app.innerHTML = `${topbar('ركن المسافر', 'كل اللي تحتاجه في مكان واحد')}
     <main>
       <section class="card more-hero"><span class="brand">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}</span><div><b>رحلتي</b><span>احجز مقعدك في البصات والقطارات بين مدن السودان، وادفع لحساب الشركة مباشرة.</span></div></section>
       <div class="more-list">
         ${canOfferInstall() ? item('', ICONS.download, 'نزّل التطبيق على جوالك', 'يفتح أسرع ويشتغل بدون إنترنت في الطريق', 'data-install-open="رحلتي"') : ''}
+        ${item('#/', TAB.book, 'احجز مقعدك', 'رحلة جديدة بين المدن')}
+        ${item('#/my', TAB.tickets, 'تذاكري وحجوزاتي', 'القادمة والسابقة والملغية')}
         ${item('#/my', ICONS.search, 'ابحث عن حجز برقمه', 'لو حجزت من جوال تاني')}
-        ${item('#/community', TAB.community, 'مجتمع رحلتي', 'اكتب اقتراحك وشوف آراء المسافرين')}
-        ${item('#/help', ICONS.chat, 'تحدث معنا', 'سمية وفريقها يردوا عليك فوراً')}
-        ${item('', TAB.more, 'شارك رحلتي مع أهلك وأصحابك', 'رابط التطبيق على واتساب', 'data-share-app')}
+        ${item('#/community', TAB.community, 'شاركنا رأيك', 'اكتب اقتراحك وشوف آراء المسافرين')}
+        ${item('#/help', TAB.support, 'تواصل معنا', 'سمية وفريقها يردوا عليك فوراً')}
+        ${item('', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></svg>', 'شارك رحلتي مع أهلك وأصحابك', 'رابط التطبيق على واتساب', 'data-share-app')}
         ${item('/company', ICONS.bus || TAB.book, 'عندك شركة نقل؟', 'سجّل شركتك وبيع تذاكرك أونلاين')}
       </div>
       <section class="card"><h2>كيف تحجز؟</h2>
@@ -1137,7 +1132,7 @@ function viewMore() {
   $('[data-share-app]', app).addEventListener('click', () => { shareOrCopy('رحلتي', 'احجز مقعدك في البصات بين مدن السودان من موبايلك — تطبيق رحلتي', location.origin + '/'); });
 }
 
-async function navigate() { await route(); renderDrawer(); }
+async function navigate() { await route(); }
 window.addEventListener('hashchange', navigate);
 navigate();
 registerSW();
