@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, mountInstall, drawerHTML, menuButton, canOfferInstall, toast, confirmSheet, busy, dateLabel, timeLabel, clockLabel, sudanNowDT, $, $$, renderLogin, logout, sheet, registerSW,
+  LOGO, ICONS, esc, api, vehicleName, mountInstall, tabbarHTML, TICONS, canOfferInstall, toast, confirmSheet, busy, dateLabel, timeLabel, clockLabel, sudanNowDT, $, $$, renderLogin, logout, sheet, registerSW,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -131,11 +131,12 @@ async function viewTrips(tab = 'today') {
   app.innerHTML = `
     <header class="topbar"><span class="brand">${LOGO('#0F9D94', '#FFFFFF', '#D6AE65')}<span>الكمساري</span></span>
       <div class="title" style="text-align:left"><small>${esc(user.company || '')}</small><b>${esc(user.name)}</b></div>
-      ${menuButton()}</header>
+      </header>
     <div class="netbar"></div><div class="stack" data-alerts style="padding:8px 12px 0"></div>
     <main><div data-install></div>
-      <nav class="ins-tabs" aria-label="رحلاتي" data-tabs></nav>
-      <div data-list><div class="skeleton"></div><div class="skeleton" style="margin-top:10px"></div></div></main>`;
+      <h2 class="ins-h" data-tabs></h2>
+      <div data-list><div class="skeleton"></div><div class="skeleton" style="margin-top:10px"></div></div></main>
+    ${tabbarHTML(insTabs(), tab)}`;
   mountInstall($('[data-install]', app), { appName: 'الكمساري', className: 'btn sun block' });
   paintNet();
   let trips;
@@ -156,7 +157,8 @@ async function viewTrips(tab = 'today') {
   // رحلة اتحركت أمس وما وصلت لسه: تظهر في «اليوم»
   for (const t of trips) if (t.departAt.slice(0, 10) < today && t.departed && !t.arrived) { groups.today.unshift(t); groups.done = groups.done.filter((x) => x.id !== t.id); }
   if (!groups[tab]) tab = 'today';
-  $('[data-tabs]', app).innerHTML = [['today', 'اليوم'], ['upcoming', 'القادمة'], ['done', 'المكتملة']].map(([k, l]) => `<a href="#/?tab=${k}" ${k === tab ? 'aria-current="page"' : ''}>${l}<span class="n">${groups[k].length}</span></a>`).join('');
+  $('[data-tabs]', app).textContent = `${{ today: 'رحلات اليوم', upcoming: 'الرحلات القادمة', done: 'الرحلات المكتملة' }[tab]} (${groups[tab].length})`;
+  $$('.tabbar a', app).forEach((a) => a.setAttribute('aria-current', a.dataset.tab === tab ? 'page' : 'false'));
   const list = $('[data-list]', app);
   const items = groups[tab];
   if (!items.length) { list.innerHTML = `<div class="card empty">${{ today: 'ما في رحلات ليك اليوم', upcoming: 'ما في رحلات قادمة خلال الأسبوع', done: 'ما في رحلات مكتملة' }[tab]}</div>`; return; }
@@ -355,7 +357,7 @@ async function viewTrip(tripId) {
     app.innerHTML = `
       <header class="topbar"><a class="icon-btn" href="#/" aria-label="رجوع">${ICONS.back}</a>
         <div class="title"><b>${esc(m.trip.from)} ← ${esc(m.trip.to)}</b><small>${esc(timeLabel(m.trip.departAt))} · ${esc(vehicleName(m.trip.kind, m.trip.vehicle))} · حُمّلت ${esc(clockLabel(m.downloadedAt))}</small></div>
-        ${menuButton()}</header>
+        </header>
       <div class="netbar"></div><div class="stack" data-alerts style="padding:8px 12px 0"></div>
       <main>
         ${m.trip.status === 'cancelled' ? '<div class="alert err">هذه الرحلة ملغية</div>' : ''}
@@ -385,7 +387,8 @@ async function viewTrip(tripId) {
           <button class="btn soft" data-refresh>تحديث الكشف</button>
         </div>
         <div data-reports></div>
-      </main>`;
+      </main>
+      ${tabbarHTML(insTabs(), '')}`;
     paintNet();
     paintAlerts();
     paintGps();
@@ -470,9 +473,41 @@ async function openCamera(onText) {
 }
 
 // ---------- التشغيل ----------
+// الشريط السفلي للكمساري
+function insTabs() {
+  return [
+    { key: 'today', href: '#/?tab=today', label: 'رحلات اليوم', icon: TICONS.today },
+    { key: 'upcoming', href: '#/?tab=upcoming', label: 'القادمة', icon: TICONS.upcoming },
+    { key: 'done', href: '#/?tab=done', label: 'المكتملة', icon: TICONS.done },
+    { key: 'account', href: '#/account', label: 'حسابي', icon: TICONS.user, badge: queue.all().length },
+  ];
+}
+function viewAccount() {
+  const pending = queue.all().length;
+  app.innerHTML = `
+    <header class="topbar"><span class="brand">${LOGO('#0F9D94', '#FFFFFF', '#D6AE65')}<span>حسابي</span></span><div class="title"></div></header>
+    <div class="netbar"></div>
+    <main>
+      <section class="card"><div class="row" style="gap:12px"><span class="avatar-lg">${esc(String(user.name || 'ك').trim().charAt(0))}</span>
+        <div class="stack" style="gap:2px"><b>${esc(user.name)}</b><span class="muted">${esc(user.company || '')} · كمساري</span></div></div></section>
+      <section class="card"><h2>المزامنة</h2>
+        <span>${pending ? `في <b>${pending}</b> صعود محفوظ في الجوال لسه ما اترسل — بيترسل أول ما يرجع النت.` : 'كل عمليات الصعود اترسلت ✓'}</span>
+        <button class="btn soft" data-sync>زامن هسي</button></section>
+      <div data-install></div>
+      <section class="card"><h2>طريقة الشغل</h2>
+        <ol class="howto"><li>افتح الرحلة قبل التحرك عشان تتحمّل قائمة الركاب في الجوال.</li><li>امسح QR التذكرة أو اكتب رمز الكمساري.</li><li>بيشتغل بدون نت، والصعود بيترسل لما يرجع النت.</li><li>عند الوصول اضغط «وصلنا» عشان الأهل يعرفوا.</li></ol></section>
+      <button class="btn danger block" data-ins-logout>خروج</button>
+    </main>
+    ${tabbarHTML(insTabs(), 'account')}`;
+  paintNet();
+  mountInstall($('[data-install]', app), { appName: 'الكمساري', className: 'btn sun block' });
+  $('[data-sync]', app).addEventListener('click', async () => { await sync(); toast(queue.all().length ? 'لسه ما في نت' : 'اتزامن ✓'); viewAccount(); });
+}
+
 function router() {
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
   if (parts[0] === 'trip' && Number(parts[1])) viewTrip(Number(parts[1]));
+  else if (parts[0] === 'account') viewAccount();
   else viewTrips(new URLSearchParams((location.hash.split('?')[1]) || '').get('tab') || 'today');
 }
 
@@ -490,10 +525,6 @@ async function boot() {
   }
   user = me;
   ls.set('rh_ins_user', me);
-  const items = [{ href: '#/', label: 'رحلات اليوم', icon: ICONS.bus }];
-  if (canOfferInstall()) items.push({ label: 'تنزيل التطبيق', icon: ICONS.download, attrs: 'data-install-open="الكمساري" data-drawer-close' });
-  items.push({ label: 'خروج', icon: ICONS.logout, attrs: 'data-ins-logout data-drawer-close' });
-  document.body.insertAdjacentHTML('beforeend', drawerHTML(items, `الكمساري · ${me.name}`, LOGO('#0F9D94', '#FFFFFF', '#D6AE65')));
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-ins-logout]')) return;
     if (queue.all().length) { toast('في صعود لم يُرسل بعد، اتصل بالإنترنت أولاً', 'err'); return; }

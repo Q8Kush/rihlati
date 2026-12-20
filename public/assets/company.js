@@ -1,7 +1,7 @@
 import {
   LOGO, ICONS, esc, api, toast, money, dateLabel, timeLabel, addDays, sudanToday, sudanNowDT, busy, $, $$,
   renderLogin, currentUser, logout, sheet, confirmSheet, mountPasswordForm,
-  menuButton, orderCardHTML, bindOrderCards, mountPaymentForm, companyName, mountChat, vehicleName,
+  tabbarHTML, TICONS, orderCardHTML, bindOrderCards, mountPaymentForm, companyName, mountChat, vehicleName,
   lineChart, barChart, kpi, KICONS, download,
 } from './core.js';
 
@@ -68,22 +68,39 @@ const readDur = (f) => { const h = Number(f.durH.value || 0), m = Number(f.durM.
 const readAmen = (f) => [...f.querySelectorAll('[name=amen]:checked')].map((x) => x.value);
 const durText = (m) => { if (!m) return 'غير محددة'; const h = Math.floor(m / 60), mm = m % 60; return [h ? `${h} ساعة` : '', mm ? `${mm} دقيقة` : ''].filter(Boolean).join(' و'); };
 
+// الشريط السفلي للشركة: أهم الأقسام، والباقي كله في «كل الأقسام»
+const TAB_OF = (active) => (active === '' ? 'home' : ['trips', 'new', 'orders'].includes(active) ? active : String(active).startsWith('trip/') ? 'trips' : 'more');
+function coTabs() {
+  const moreBadge = cancelPending + openIncidents;
+  return [
+    { key: 'home', href: '#/', label: 'الرئيسية', icon: TICONS.home },
+    { key: 'trips', href: '#/trips', label: 'رحلاتنا', icon: TICONS.trips },
+    { key: 'new', href: '#/new', label: 'رحلة جديدة', icon: TICONS.plus },
+    { key: 'orders', href: '#/orders?status=pending_review', label: 'الحجوزات', icon: TICONS.orders, badge: pendingCount },
+    { key: 'more', href: '#/more', label: 'كل الأقسام', icon: TICONS.grid, badge: moreBadge },
+  ];
+}
 function shell(active, title, body, actions = '', sub = '') {
-  app.innerHTML = `<div class="mobile-bar">${menuButton()}<b>${esc(title)}</b>${pendingCount ? `<a class="badge sun" href="#/orders?status=pending_review">${pendingCount} إيصال</a>` : ''}</div>
-    <div class="drawer-backdrop" data-drawer-close></div>
-    <div class="shell">
-    <nav class="side" aria-label="أقسام لوحة الشركة">
+  app.innerHTML = `<header class="co-top">
       <span class="brand">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}<span>${companyName(user.company || 'رحلتي', bookStatus && bookStatus.verified)}</span></span>
-      ${NAV.map(([g, items]) => `<span class="nav-group">${g}</span>${items.map(([k, l, i]) => `<a href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${navIco(i)}${l}${k === 'orders' && pendingCount ? `<span class="count">${pendingCount}</span>` : ''}${k === 'cancels' && cancelPending ? `<span class="count">${cancelPending}</span>` : ''}${k === 'incidents' && openIncidents ? `<span class="count">${openIncidents}</span>` : ''}</a>`).join('')}`).join('')}
       <span class="grow"></span>
-      <a href="#" data-logout>${ICONS.logout.replace('<svg', '<svg width="20" height="20"')}خروج</a>
-    </nav>
-    <section class="content"><div class="page-head"><div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="toolbar">${actions}</div></div>
+      ${pendingCount ? `<a class="badge sun" href="#/orders?status=pending_review">${pendingCount} إيصال</a>` : ''}
+      <button type="button" class="icon-btn" data-logout aria-label="خروج" title="خروج">${ICONS.logout}</button>
+    </header>
+    <section class="content co-content"><div class="page-head"><div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="toolbar">${actions}</div></div>
       ${alertBar(active)}
       ${bookStatus && !bookStatus.bookable && active !== 'wallet' ? `<div class="alert warn">الحجز مقفول على رحلاتك: ${esc(bookStatus.reasons.join('، '))}. <a href="#/${!payReady ? 'account' : 'wallet'}">عالج الآن</a></div>` : ''}
       ${body}</section>
-  </div>`;
+    ${tabbarHTML(coTabs(), TAB_OF(active), { wide: true })}`;
   $('[data-logout]', app).addEventListener('click', (e) => { e.preventDefault(); logout(); });
+}
+// كل أقسام الشركة في صفحة واحدة (بدل القائمة الجانبية القديمة)
+function viewMore() {
+  const counts = { orders: pendingCount, cancels: cancelPending, incidents: openIncidents };
+  shell('more', 'كل الأقسام', NAV.map(([g, items]) => `<section class="card"><h2>${g}</h2><div class="hub">
+    ${items.map(([k, l, i]) => `<a class="hub-item" href="#/${k}"><span class="hub-ic">${navIco(i)}</span><span>${l}</span>${counts[k] ? `<span class="count">${counts[k]}</span>` : ''}</a>`).join('')}
+  </div></section>`).join('') + '<button class="btn soft block" data-logout2>خروج من الحساب</button>');
+  $('[data-logout2]', app).addEventListener('click', () => logout());
 }
 const loading = (a, t) => shell(a, t, '<div class="kpis">' + '<div class="skeleton"></div>'.repeat(4) + '</div><div class="skeleton" style="min-height:220px"></div>');
 const cityOptions = (sel) => cities.map((c) => `<option value="${c.id}" ${c.id === Number(sel) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
@@ -939,7 +956,7 @@ function route() {
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
   if (path.startsWith('trip/')) { const id = Number(path.slice(5)); clearInterval(boardTimer); loading(`trip/${id}`, 'الرحلة'); guard(() => viewTrip(id)); return; }
-  const views = { '': () => viewDashboard(q), trips: () => viewTrips(q), reports: () => viewReports(q), passengers: () => viewPassengers(q), incidents: () => viewIncidents(q), orders: () => viewOrders(q), wallet: viewWallet, help: viewHelp, new: () => viewNew(q), vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount, cancels: () => viewCancels(q), reviews: viewReviews, profile: viewProfile, menu: viewMenu };
+  const views = { '': () => viewDashboard(q), trips: () => viewTrips(q), reports: () => viewReports(q), passengers: () => viewPassengers(q), incidents: () => viewIncidents(q), orders: () => viewOrders(q), wallet: viewWallet, help: viewHelp, new: () => viewNew(q), vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount, cancels: () => viewCancels(q), reviews: viewReviews, profile: viewProfile, menu: viewMenu, more: viewMore };
   guard(views[path] || views['']);
 }
 

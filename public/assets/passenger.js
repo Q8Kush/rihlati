@@ -17,6 +17,8 @@ const stars = (avg, size = 14) => {
 const ratingChip = (r) => (r && r.count ? `<span class="rating-chip">${stars(r.avg, 12)}<b>${r.avg}</b><span class="muted">(${r.count})</span></span>` : '<span class="muted small">جديدة — بدون تقييم بعد</span>');
 const arrivalLabel = (t) => (t.arriveAt ? `${timeLabel(t.arriveAt)}${t.arriveAt.slice(0, 10) !== t.departAt.slice(0, 10) ? ' (+1)' : ''}` : '');
 // شعار الشركة، أو أول حرف من اسمها بلونها
+// 175000 ← «175 ألف»
+const shortMoney = (v) => (v >= 1000000 ? `${(v / 1000000).toFixed(v % 1000000 ? 1 : 0)} مليون` : v >= 1000 ? `${Math.round(v / 1000)} ألف` : `${v} ج`);
 const coBadge = (name, logo, color, size = 40) => (logo
   ? `<img class="co-badge" src="${esc(logo)}" alt="" width="${size}" height="${size}" loading="lazy" style="--brand:${esc(color)}">`
   : `<span class="co-badge" style="--brand:${esc(color)};width:${size}px;height:${size}px">${esc(String(name || '؟').replace(/^(شركة|باصات|بصات)\s+/, '').trim().charAt(0))}</span>`);
@@ -80,7 +82,6 @@ const go = (h) => { location.hash = h; };
 async function route() {
   clearTimers();
   window.scrollTo(0, 0);
-  navActive = '';
   const { parts, q } = parseHash();
   try {
     if (!cities.length) cities = (await api('GET', '/api/cities')).cities;
@@ -94,7 +95,7 @@ async function route() {
     if (parts[0] === 'help') return viewHelp();
     if (parts[0] === 'community') return await viewCommunity(q);
     if (parts[0] === 'more') return viewMore();
-    return viewSearch();
+    return viewSearch(q);
   } catch (err) {
     app.innerHTML = `${topbar('رحلتي', '', '#/')}<main><div class="alert err">${esc(err.message)}</div>
       <button class="btn block" data-retry>حاول تاني</button></main>`;
@@ -109,17 +110,36 @@ function topbar(title, sub = '', back = '') {
   </header>`;
 }
 // الشريط السفلي: «احجز مقعدك» أولاً، وكل محتوى القائمة الجانبية القديمة صار في «ركن المسافر»
-let navActive = '';
+// الشريط ثابت خارج الصفحة، يظهر في كل الصفحات ويتحدث القسم النشط مع كل انتقال
 const TABS = [['book', '#/', 'احجز مقعدك'], ['tickets', '#/my', 'تذاكري'], ['community', '#/community', 'شاركنا رأيك'], ['support', '#/help', 'تواصل معنا'], ['more', '#/more', 'ركن المسافر']];
-function bottomNav(active) {
-  navActive = active;
-  return `<div class="tabbar-space" aria-hidden="true"></div><nav class="tabbar" aria-label="الأقسام">${TABS.map(([k, href, label]) => `<a href="${href}" data-tab="${k}" ${k === active ? 'aria-current="page"' : ''}><span class="tab-ic">${TAB[k]}</span><span class="tab-l">${label}</span></a>`).join('')}</nav>`;
+function bottomNav() { return ''; }
+function tabOf(hash) {
+  const p = hash.replace(/^#\/?/, '').split(/[/?]/)[0];
+  if (['my', 'order', 'track'].includes(p)) return 'tickets';
+  if (p === 'community') return 'community';
+  if (p === 'help') return 'support';
+  if (p === 'more') return 'more';
+  return 'book';
+}
+function paintTabbar() {
+  let nav = document.getElementById('tabbar');
+  if (!nav) {
+    nav = document.createElement('nav');
+    nav.id = 'tabbar'; nav.className = 'tabbar'; nav.setAttribute('aria-label', 'الأقسام');
+    nav.innerHTML = TABS.map(([k, href, label]) => `<a href="${href}" data-tab="${k}"><span class="tab-ic">${TAB[k]}</span><span class="tab-l">${label}</span></a>`).join('');
+    document.body.appendChild(nav);
+    document.body.classList.add('has-tabbar');
+  }
+  const active = tabOf(location.hash);
+  nav.querySelectorAll('a').forEach((a) => { if (a.dataset.tab === active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 }
 const cityOptions = (sel) => cities.map((c) => `<option value="${c.id}" ${c.id === Number(sel) ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
 
 // ---------- 1. البحث ----------
-function viewSearch() {
+function viewSearch(q = {}) {
   const last = store.get('rh_last', {});
+  // رابط «احجز رحلة العودة» يجي بالمدن معكوسة
+  if (cities.some((c) => c.id === Number(q.from)) && cities.some((c) => c.id === Number(q.to))) { last.from = Number(q.from); last.to = Number(q.to); }
   const khartoum = (cities.find((c) => c.name === 'الخرطوم') || cities[0]).id;
   const port = (cities.find((c) => c.name === 'بورتسودان') || cities[1]).id;
   const state = { from: last.from || khartoum, to: last.to || port, date: sudanToday(), n: 1, other: false };
@@ -148,7 +168,7 @@ function viewSearch() {
             ${[0, 1, 2].map((i) => {
               const d = addDays(today, i);
               const label = i === 0 ? 'اليوم' : i === 1 ? 'بكرة' : dateLabel(d).split(' ')[0];
-              return `<button type="button" class="chip" data-date="${d}" aria-pressed="${i === 0}">${label}<small>${dateLabel(d, false)}</small></button>`;
+              return `<button type="button" class="chip" data-date="${d}" aria-pressed="${i === 0}">${label}<small>${dateLabel(d, false)}</small><span class="chip-price" data-dp="${d}"></span></button>`;
             }).join('')}
             <label class="chip" style="position:relative">تاريخ آخر<small data-other-date>اختار</small>
               <input type="date" name="date" min="${today}" max="${addDays(today, 60)}" style="position:absolute;inset:0;opacity:0;cursor:pointer" aria-label="اختار تاريخاً آخر"></label>
@@ -190,7 +210,18 @@ function viewSearch() {
     $('[data-co-dot]', form).style.background = c ? c.color : '';
     price.hidden = !c; if (c) price.textContent = `من ${money(c.minPrice)}`;
   };
+  // أقل سعر في كل يوم تحت أزرار التاريخ
+  const loadPrices = async () => {
+    $$('[data-dp]', form).forEach((x) => { x.textContent = ''; });
+    if (form.from.value === form.to.value) return;
+    try {
+      const { days } = await api('GET', `/api/route-prices?from=${form.from.value}&to=${form.to.value}`);
+      for (const dd of days) { const el = $(`[data-dp="${dd.date}"]`, form); if (el) el.textContent = `من ${shortMoney(dd.minPrice)}`; }
+      $$('[data-dp]', form).forEach((x) => { if (!x.textContent) x.textContent = 'ما في رحلات'; x.classList.toggle('none', x.textContent === 'ما في رحلات'); });
+    } catch { /* بدون نت */ }
+  };
   const loadCo = async () => {
+    loadPrices();
     form.co.innerHTML = '<option value="">كل الشركات</option>';
     coList = [];
     paintCo();
@@ -316,7 +347,11 @@ async function viewTrips(q) {
   const sort = ['time', 'price', 'rating', 'fast'].includes(q.sort) ? q.sort : 'time';
   const companies = [...new Map(all.map((t) => [t.companyId, t.company])).entries()];
   const coFilter = companies.some(([id]) => String(id) === q.co) ? Number(q.co) : 0;
-  const trips = all.filter((t) => !coFilter || t.companyId === coFilter);
+  // وقت القيام: صباحاً، ظهراً، مساءً، ليلاً
+  const SLOTS = { am: ['صباحاً', 5, 12], noon: ['بعد الظهر', 12, 17], pm: ['مساءً', 17, 21], night: ['ليلاً', 21, 29] };
+  const hourOf = (t) => { const h = Number(t.departAt.slice(11, 13)); return h < 5 ? h + 24 : h; };
+  const slot = Object.prototype.hasOwnProperty.call(SLOTS, q.slot) ? q.slot : '';
+  const trips = all.filter((t) => (!coFilter || t.companyId === coFilter) && (!slot || (hourOf(t) >= SLOTS[slot][1] && hourOf(t) < SLOTS[slot][2])));
   const okFirst = (a, b) => Number(b.bookable && b.seatsLeft >= n) - Number(a.bookable && a.seatsLeft >= n);
   const cmp = {
     time: (a, b) => a.departAt.localeCompare(b.departAt),
@@ -325,12 +360,13 @@ async function viewTrips(q) {
     fast: (a, b) => (a.durationMin || 1e9) - (b.durationMin || 1e9),
   }[sort];
   if (sort !== 'time') trips.sort((a, b) => okFirst(a, b) || cmp(a, b));
-  const link = (extra) => `#/trips?${new URLSearchParams({ from, to, date, n, other, sort, ...(coFilter ? { co: coFilter } : {}), ...extra })}`;
+  const link = (extra) => `#/trips?${new URLSearchParams({ from, to, date, n, other, sort, ...(coFilter ? { co: coFilter } : {}), ...(slot ? { slot } : {}), ...extra })}`;
   const okTrips = trips.filter((t) => t.bookable && t.seatsLeft >= n);
   const minPrice = okTrips.length ? Math.min(...okTrips.map((t) => t.price)) : 0;
   main.innerHTML = `
     <div class="sortbar">
       <div class="chips" role="group" aria-label="ترتيب النتائج">${[['time', 'الأقرب موعداً'], ['price', 'الأرخص'], ['rating', 'الأعلى تقييماً'], ['fast', 'الأسرع']].map(([k, l]) => `<a class="chip" href="${link({ sort: k })}" aria-pressed="${k === sort}">${l}</a>`).join('')}</div>
+      <div class="chips" role="group" aria-label="وقت القيام"><a class="chip" href="${link({ slot: '' })}" aria-pressed="${!slot}">أي وقت</a>${Object.entries(SLOTS).map(([k, [l]]) => `<a class="chip" href="${link({ slot: k })}" aria-pressed="${k === slot}">${l} <small>(${all.filter((t) => hourOf(t) >= SLOTS[k][1] && hourOf(t) < SLOTS[k][2]).length})</small></a>`).join('')}</div>
       ${companies.length > 1 ? `<select class="input" data-co aria-label="الشركة"><option value="">كل الشركات (${companies.length})</option>${companies.map(([id, name]) => `<option value="${id}" ${id === coFilter ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>` : ''}
     </div>
     <span class="muted">${trips.length === 1 ? 'رحلة واحدة' : trips.length === 2 ? 'رحلتان' : trips.length + ' رحلات'}</span>` + trips.map((t) => {
@@ -460,6 +496,7 @@ async function viewSeats(tripId, q) {
   const { trip } = await api('GET', `/api/trips/${tripId}`);
   if (!trip.bookable) throw new Error('الحجز مقفول لهذه الرحلة');
   const taken = new Set(trip.taken);
+  const women = new Set(trip.womenSeats || []);
   const prev = draft.get();
   let picked = prev && prev.tripId === tripId ? prev.seats.filter((s) => !taken.has(s)).slice(0, n) : [];
 
@@ -467,12 +504,13 @@ async function viewSeats(tripId, q) {
     <main>
       ${trip.photo ? `<figure class="bus-photo"><img src="${esc(trip.photo)}" alt="صورة ${esc(vehicleName(trip.kind, trip.vehicle))}"><figcaption><span>${esc(vehicleName(trip.kind, trip.vehicle))} · ${esc(trip.company)}</span>${trip.plate ? `<span class="plate-chip">لوحة ${esc(trip.plate)}</span>` : ''}</figcaption></figure>` : trip.plate ? `<div class="alert info"><span>${esc(vehicleName(trip.kind, trip.vehicle))} · رقم اللوحة <b>${esc(trip.plate)}</b></span></div>` : ''}
       <div class="alert info">${n === 1 ? 'اختار مقعداً واحداً' : `اختار ${n} مقاعد`} من المقاعد البيضاء</div>
-      <div class="legend"><span><i class="free"></i>فاضي</span><span><i class="taken"></i>محجوز</span><span><i class="mine"></i>مقعدك</span></div>
+      <div class="legend"><span><i class="free"></i>فاضي</span><span><i class="taken"></i>محجوز</span><span><i class="lady"></i>محجوز لسيدة</span><span><i class="mine"></i>مقعدك</span></div>
+      ${women.size ? '<span class="muted small">مسافرة لوحدك؟ المقاعد الوردية محجوزة لسيدات، تقدري تختاري جنبهن.</span>' : ''}
       <div class="bus">
         <div class="bus-head"><span>الأمام</span><span>${esc(vehicleName(trip.kind, trip.vehicle))} · ${trip.seatCount} مقعد</span></div>
         <div class="seat-grid">
           ${seatCells(trip.seatCount).map((s) => s === null ? '<span class="aisle" aria-hidden="true"></span>'
-            : `<button type="button" class="seat" data-seat="${s}" ${taken.has(s) ? 'disabled aria-label="مقعد ' + s + ' محجوز"' : `aria-label="مقعد ${s}"`} aria-pressed="false">${s}</button>`).join('')}
+            : `<button type="button" class="seat ${women.has(s) ? 'lady' : ''}" data-seat="${s}" ${taken.has(s) ? `disabled aria-label="مقعد ${s} محجوز${women.has(s) ? ' لسيدة' : ''}"` : `aria-label="مقعد ${s}"`} aria-pressed="false">${s}</button>`).join('')}
         </div>
       </div>
     </main>
@@ -502,6 +540,21 @@ async function viewSeats(tripId, q) {
   paint();
 }
 
+// مسافرين محفوظين في الجوال (الاسم والرقم ونوع الإثبات فقط — رقم الإثبات ما بيتحفظ)
+const travelers = () => store.get('rh_travelers', []).filter((x) => x && typeof x.name === 'string');
+function saveTravelers(list) {
+  const cur = travelers();
+  for (const p of list) {
+    const name = String(p.name || '').trim();
+    if (name.length < 2) continue;
+    const k = cur.findIndex((x) => x.name === name);
+    const rec = { name, phone: String(p.phone || '').trim(), idType: p.idType || '', gender: p.gender || '' };
+    if (k >= 0) cur.splice(k, 1);
+    cur.unshift(rec);
+  }
+  store.set('rh_travelers', cur.slice(0, 8));
+}
+
 // ---------- 4. البيانات ----------
 function viewBook() {
   const d = draft.get();
@@ -517,13 +570,17 @@ function viewBook() {
           <label class="field">رقم واتساب<input class="input ltr" name="contactPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0912345678 أو +966…" value="${esc(me.phone || '')}" required></label>
           ${d.other ? '<span class="muted small">التذكرة تُرسل لك وللراكب</span>' : ''}
         </div>
+        ${travelers().length ? `<div class="card flat saved-tr"><b class="small">مسافرين محفوظين في جوالك — اضغط عشان تعبي بياناتهم</b>
+          <div class="chips">${travelers().map((x, k) => `<button type="button" class="chip" data-trav="${k}">${esc(x.name.split(' ').slice(0, 2).join(' '))}</button>`).join('')}</div></div>` : ''}
         ${d.seats.map((s, i) => `
-          <div class="card">
+          <div class="card" data-pax="${i}">
             <div class="row between"><h2>الراكب ${d.seats.length > 1 ? i + 1 : ''}</h2><span class="badge">مقعد ${s}</span></div>
             ${!d.other && i === 0 ? '<label class="switch"><span class="small"><b>أنا الراكب</b></span><input type="checkbox" data-self checked></label>' : ''}
             ${i > 0 ? `<label class="switch"><span><b class="small" style="display:block">مرافق بدون إثبات</b><span class="muted small">طفل أو كبير سن مسافر مع الراكب الأول، يُسجَّل برقمه وإثباته</span></span><input type="checkbox" data-companion="${i}"></label>` : ''}
             ${i === 0 && d.seats.length > 1 ? '<span class="muted small">هذا الراكب هو المسؤول عن أي مرافق في الحجز</span>' : ''}
             <label class="field">الاسم${i > 0 ? '' : ' كما في البطاقة'}<input class="input" name="name${i}" required></label>
+            <div class="field"><span>الراكب <span class="muted small">(اختياري — يساعد المسافرات يختاروا جنب سيدة)</span></span>
+              <div class="seg two-opt" role="radiogroup" aria-label="جنس الراكب ${i + 1}"><label><input type="radio" name="gender${i}" value="m"><span>راجل</span></label><label><input type="radio" name="gender${i}" value="f"><span>سيدة</span></label></div></div>
             <div class="stack" data-idblock="${i}">
             <label class="field">رقم واتساب الراكب<input class="input ltr" name="phone${i}" type="tel" inputmode="tel" required></label>
             <div class="grid2">
@@ -574,6 +631,18 @@ function viewBook() {
     $(`[data-idblock="${cb.dataset.companion}"]`, form).hidden = cb.checked;
   }));
   const isCompanion = (i) => Boolean($(`[data-companion="${i}"]`, form)?.checked);
+  // تعبئة راكب من المحفوظين: أول خانة فاضية
+  $$('[data-trav]', form).forEach((b) => b.addEventListener('click', () => {
+    const x = travelers()[Number(b.dataset.trav)];
+    const i = d.seats.findIndex((_, k) => !form[`name${k}`].readOnly && !form[`name${k}`].value.trim());
+    if (i < 0) { toast('كل الركاب متعبين — امسح اسم عشان تبدّله'); return; }
+    form[`name${i}`].value = x.name;
+    if (form[`phone${i}`]) form[`phone${i}`].value = x.phone || '';
+    if (form[`idType${i}`] && x.idType) form[`idType${i}`].value = x.idType;
+    if (x.gender) { const r = form.querySelector(`[name=gender${i}][value=${x.gender}]`); if (r) r.checked = true; }
+    form[`idNumber${i}`]?.focus();
+    toast(`اتعبّى الراكب ${i + 1} — اكتب رقم الإثبات`);
+  }));
   const self = $('[data-self]', form);
   const syncSelf = () => {
     if (!self) return;
@@ -601,18 +670,19 @@ function viewBook() {
         contactPhone: form.contactPhone.value,
         forOther: d.other,
         items: d.items || [],
-        passengers: d.seats.map((s, i) => (isCompanion(i)
-          ? { seatNo: s, name: form[`name${i}`].value, companion: true }
-          : {
-            seatNo: s, name: form[`name${i}`].value, phone: form[`phone${i}`].value,
-            idType: form[`idType${i}`].value, idNumber: form[`idNumber${i}`].value,
-          })),
+        passengers: d.seats.map((s, i) => ({
+          ...(isCompanion(i)
+            ? { seatNo: s, name: form[`name${i}`].value, companion: true }
+            : { seatNo: s, name: form[`name${i}`].value, phone: form[`phone${i}`].value, idType: form[`idType${i}`].value, idNumber: form[`idNumber${i}`].value }),
+          gender: form.querySelector(`[name=gender${i}]:checked`)?.value || '',
+        })),
       };
       // مفتاح ثابت لنفس محاولة الحجز: لو النت قطع وأعدت الإرسال ما بيتعمل حجز تاني
       if (!d.idem) { d.idem = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).replace(/[^A-Za-z0-9]/g, '').padEnd(24, '0'); draft.set(d); }
       body.idempotencyKey = d.idem;
       const res = await api('POST', '/api/orders', body);
       store.set('rh_me', { name: form.contactName.value.trim(), phone: form.contactPhone.value.trim() });
+      saveTravelers(body.passengers.filter((x) => !x.companion));
       rememberOrder({ ref: res.ref, phone: form.contactPhone.value.trim(), from: t.from, to: t.to, departAt: t.departAt });
       sessionStorage.removeItem('rh_draft');
       go(`#/order/${res.ref}?p=${encodeURIComponent(form.contactPhone.value.trim())}`);
@@ -645,7 +715,19 @@ function menuCard(menu) {
 async function viewOrder(ref, phone) {
   if (!ref || !phone) { go('#/my'); return; }
   app.innerHTML = `${topbar('حجزك', '', '#/my')}<main><div class="spinner" role="status" aria-label="جاري التحميل"></div></main>`;
-  const { order } = await api('GET', `/api/orders/${encodeURIComponent(ref)}?phone=${encodeURIComponent(phone)}`);
+  let order;
+  try {
+    ({ order } = await api('GET', `/api/orders/${encodeURIComponent(ref)}?phone=${encodeURIComponent(phone)}`));
+    if (order.status === 'confirmed') cacheTicket(order, phone);
+  } catch (ex) {
+    // بدون نت: نعرض التذكرة المحفوظة في الجوال (فيها QR ورمز الكمساري)
+    const saved = store.get('rh_tix', {})[order ? order.ref : ref];
+    if (ex.code !== 'offline' && ex.status) throw ex;
+    if (!saved) throw ex;
+    order = saved.order;
+    renderTickets(order, phone, { offline: true, savedAt: saved.at });
+    return;
+  }
   rememberOrder({ ref: order.ref, phone, from: order.trip.from, to: order.trip.to, departAt: order.trip.departAt });
   const t = order.trip;
   const sub = `${t.from} ← ${t.to} · ${dateLabel(t.departAt.slice(0, 10))}`;
@@ -687,6 +769,14 @@ function summaryRows(order) {
     <div class="row between"><span class="muted">المجموع</span><b class="price">${money(order.total)}</b></div>
     <div class="row between"><span class="muted">رقم الحجز</span><b dir="ltr">${esc(order.ref)}</b></div>
     ${order.paymentRef ? `<div class="row between"><span class="muted">رقم العملية</span><b dir="ltr">${esc(order.paymentRef)}</b></div>` : ''}`;
+}
+
+function cacheTicket(order, phone) {
+  const all = store.get('rh_tix', {});
+  all[order.ref] = { order, phone, at: Date.now() };
+  // نحتفظ بآخر 15 تذكرة بس
+  const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 15);
+  store.set('rh_tix', Object.fromEntries(keep));
 }
 
 function renderPay(order, phone, sub) {
@@ -775,6 +865,23 @@ async function compressImage(file) {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('fail'))), 'image/jpeg', 0.82));
 }
 
+// ملف تقويم للرحلة (تذكير قبل الحضور بساعة)
+function downloadIcs(order, link) {
+  const t = order.trip;
+  const toUtc = (dt) => new Date(Date.parse(dt + ':00+02:00')).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const end = t.arriveAt || new Date(Date.parse(t.departAt + ':00Z') + 6 * 3600000).toISOString().slice(0, 16);
+  const clean = (x) => String(x || '').replace(/[\\;,\n]/g, ' ');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Rihlati//AR', 'BEGIN:VEVENT', `UID:${order.ref}@rihlati`, `DTSTAMP:${toUtc(new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 16))}`,
+    `DTSTART:${toUtc(t.departAt)}`, `DTEND:${toUtc(end)}`, `SUMMARY:${clean(`رحلة ${t.from} ← ${t.to} — ${t.company}`)}`,
+    `LOCATION:${clean(t.station || t.from)}`, `DESCRIPTION:${clean(`حجز ${order.ref} · المقاعد ${order.tickets.map((k) => k.seatNo).join(' ')} · ${link}`)}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:رحلتك قربت', `TRIGGER:-PT${(t.checkinMin ?? 60) + 60}M`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+  a.download = `rihlati-${order.ref}.ics`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
 const BUS_ART = '<svg class="bt-bus-art" viewBox="0 0 120 56" aria-hidden="true"><rect x="4" y="6" width="108" height="38" rx="9" fill="#fff"/><rect x="12" y="13" width="16" height="13" rx="2" fill="currentColor" opacity=".85"/><rect x="32" y="13" width="16" height="13" rx="2" fill="currentColor" opacity=".85"/><rect x="52" y="13" width="16" height="13" rx="2" fill="currentColor" opacity=".85"/><rect x="72" y="13" width="16" height="13" rx="2" fill="currentColor" opacity=".85"/><path d="M92 13h12a4 4 0 0 1 4 4v14H92z" fill="currentColor" opacity=".85"/><rect x="4" y="32" width="108" height="4" fill="currentColor" opacity=".25"/><circle cx="28" cy="45" r="7" fill="#1f2937"/><circle cx="28" cy="45" r="3" fill="#cbd5e1"/><circle cx="90" cy="45" r="7" fill="#1f2937"/><circle cx="90" cy="45" r="3" fill="#cbd5e1"/></svg>';
 const TI = {
   user: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c.8-4 4-6 8-6s7.2 2 8 6z"/></svg>',
@@ -826,8 +933,13 @@ function brandTicket(order, k, phone) {
   </article>`;
 }
 
-function renderTickets(order, phone) {
+function renderTickets(order, phone, opts = {}) {
   const t = order.trip;
+  const mins = Math.round((Date.parse(t.departAt + ':00+02:00') - Date.now()) / 60000);
+  const countdown = mins > 0 && mins < 14 * 1440
+    ? (mins < 60 ? `باقي ${mins} دقيقة على القيام` : mins < 1440 ? `باقي ${Math.floor(mins / 60)} ساعة${mins % 60 ? ` و${mins % 60} دقيقة` : ''} على القيام` : `باقي ${Math.round(mins / 1440)} يوم على الرحلة`) : '';
+  const fromId = cities.find((c) => c.name === t.from)?.id;
+  const toId = cities.find((c) => c.name === t.to)?.id;
   const link = `${location.origin}/#/order/${order.ref}?p=${encodeURIComponent(phone)}`;
   app.innerHTML = `
     <div class="app-ticket" style="background:var(--nile);min-height:100vh;display:flex;flex-direction:column">
@@ -837,18 +949,22 @@ function renderTickets(order, phone) {
         <span class="brand">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}</span>
       </header>
       <main>
+        ${opts.offline ? `<div class="alert warn">بدون إنترنت — دي نسخة التذكرة المحفوظة في جوالك (${esc(new Date(opts.savedAt).toLocaleString('ar'))}). الـ QR والرمز شغالين عادي.</div>` : ''}
         ${t.cancelled ? '<div class="alert err">ألغت الشركة هذه الرحلة. سنتواصل معك لإرجاع المبلغ.</div>' : ''}
+        ${countdown && !t.cancelled ? `<div class="countdown no-print">⏱️ ${esc(countdown)}</div>` : ''}
         ${order.tickets.map((k) => `<div class="stack">${brandTicket(order, k, phone)}
           <span class="muted small no-print" style="text-align:center;color:#CFE3F0">ما في كاميرا؟ قول الرمز للكمساري وبس</span>
           <a class="btn sun block no-print" target="_blank" rel="noopener" href="${waLink(k.phone, ticketText(order, k, link))}">أرسل التذكرة على واتساب</a></div>`).join('')}
         ${(order.items || []).length ? `<section class="card no-print"><h2>🍽️ طلباتك في الرحلة</h2><span>${esc(order.items.map((i) => `${i.qty} ${i.name}`).join('، '))}</span><span class="muted small">مدفوعة (${money(order.itemsTotal)}) — الشركة بتسلّمها ليك في الرحلة</span></section>` : ''}
         <div class="row no-print"><button class="btn grow" style="background:rgba(255,255,255,.15);color:#fff" data-share-ticket>مشاركة رابط التذكرة</button><button class="btn" style="background:rgba(255,255,255,.15);color:#fff" data-print>طباعة</button></div>
-        <div class="stack no-print" data-extras></div>
+        <div class="row no-print">${mins > 0 ? '<button class="btn grow" style="background:rgba(255,255,255,.15);color:#fff" data-ics>📅 أضف للتقويم</button>' : ''}${fromId && toId ? `<a class="btn grow sun" href="#/?from=${toId}&to=${fromId}">↩︎ احجز رحلة العودة</a>` : ''}</div>
+        ${opts.offline ? '' : '<div class="stack no-print" data-extras></div>'}
       </main>
     </div>`;
   $('[data-share-ticket]', app).addEventListener('click', () => shareOrCopy('تذكرة رحلتي', `تذكرة رحلتي: ${t.from} ← ${t.to} · ${dateLabel(t.departAt.slice(0, 10))} ${timeLabel(t.departAt)}`, link));
   $('[data-print]', app).addEventListener('click', () => window.print());
-  mountExtras($('[data-extras]', app), order, phone);
+  $('[data-ics]', app)?.addEventListener('click', () => downloadIcs(order, link));
+  if (!opts.offline) mountExtras($('[data-extras]', app), order, phone);
 }
 
 // التتبع والمشاركة مع الأهل، السياسات، التقييم، وطلب الإلغاء
@@ -1132,7 +1248,7 @@ function viewMore() {
   $('[data-share-app]', app).addEventListener('click', () => { shareOrCopy('رحلتي', 'احجز مقعدك في البصات بين مدن السودان من موبايلك — تطبيق رحلتي', location.origin + '/'); });
 }
 
-async function navigate() { await route(); }
+async function navigate() { paintTabbar(); await route(); paintTabbar(); }
 window.addEventListener('hashchange', navigate);
 navigate();
 registerSW();

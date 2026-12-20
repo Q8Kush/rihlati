@@ -128,3 +128,20 @@ test('الشركات على المسار للبحث', async () => {
   assert.equal(r.data.companies[0].name, 'باصات النيل');
   assert.equal(r.data.companies[0].minPrice, 100000);
 });
+
+test('مقاعد السيدات: تظهر أرقام المقاعد فقط، والقيمة غير المعروفة تتجاهل', async () => {
+  const book = (seat, gender) => pub.post('/api/orders', { tripId: S.trip, contactName: 'راكبة', contactPhone: '0912777888', passengers: [{ seatNo: seat, name: 'راكبة تجربة', phone: '0912777888', idType: 'passport', idNumber: 'P99' + seat, gender }] });
+  assert.equal((await book(20, 'f')).status, 200);
+  assert.equal((await book(21, '<script>')).status, 200);
+  const t = (await pub.get(`/api/trips/${S.trip}`)).data.trip;
+  assert.deepEqual(t.womenSeats, [20]);
+  assert.ok(!JSON.stringify(t).includes('راكبة تجربة'));
+  assert.equal(db.get().prepare('SELECT gender FROM tickets WHERE trip_id = ? AND seat_no = 21').get(S.trip).gender, '');
+});
+
+test('تقويم الأسعار: أقل سعر فعلي لكل يوم', async () => {
+  const r = await pub.get(`/api/route-prices?from=${S.C['الخرطوم']}&to=${S.C['عطبرة']}`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data.days, [{ date: addDays(sudanNow().date, 2), minPrice: 100000 }]);
+  assert.equal((await pub.get('/api/route-prices?from=abc&to=1')).status, 400);
+});

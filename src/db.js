@@ -361,6 +361,9 @@ function migrate(d) {
     qty INTEGER NOT NULL CHECK (qty BETWEEN 1 AND 10)
   );
   CREATE INDEX IF NOT EXISTS order_items_order ON order_items (order_id);`);
+  // مقعد السيدات: الجنس اختياري، يُستخدم فقط لإظهار المقاعد المحجوزة لسيدات في خريطة المقاعد
+  const tcols3 = new Set(d.prepare('PRAGMA table_info(tickets)').all().map((c) => c.name));
+  if (!tcols3.has('gender')) d.exec("ALTER TABLE tickets ADD COLUMN gender TEXT NOT NULL DEFAULT ''");
   const ocols3 = new Set(d.prepare('PRAGMA table_info(orders)').all().map((c) => c.name));
   if (!ocols3.has('items_total')) d.exec('ALTER TABLE orders ADD COLUMN items_total INTEGER NOT NULL DEFAULT 0');
 

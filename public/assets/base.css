@@ -439,3 +439,46 @@ tbody tr:hover td { background: #FAFBFD; }
 .mt-main { grid-column: 1; grid-row: 1; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
 .mt-main b { color: var(--navy); }
 .mt-main i { font-style: normal; background: var(--brand); color: #fff; border-radius: 6px; padding: 0 6px; font-weight: 800; }
+
+/* ---------- الشريط السفلي: كحلي مثبت بالأسفل، والقسم النشط ذهبي ---------- */
+.tabbar-space { height: calc(74px + env(safe-area-inset-bottom)); flex: none; }
+.tabbar { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 560px;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+  background: linear-gradient(180deg, #123552 0%, #0B2236 100%); border-radius: 22px 22px 0 0;
+  padding: 8px 6px calc(8px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 24px rgba(11,34,54,.22); }
+.tabbar a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-height: 56px; padding-top: 2px;
+  color: #8FB3C9; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.tab-ic { width: 46px; height: 32px; border-radius: 12px; display: flex; align-items: center; justify-content: center; transition: background .2s, color .2s, transform .2s; }
+.tab-ic svg { width: 24px; height: 24px; }
+.tab-l { font-size: 11px; font-weight: 700; line-height: 1.2; text-align: center; }
+.tabbar a[aria-current="page"] { color: #fff; }
+.tabbar a[aria-current="page"] .tab-ic { background: rgba(214,174,101,.18); color: var(--gold); transform: translateY(-1px); }
+.tabbar a[aria-current="page"]::before { content: ''; position: absolute; top: -8px; width: 26px; height: 3px; border-radius: 0 0 3px 3px; background: var(--gold); }
+.tabbar a:active .tab-ic { transform: scale(.94); }
+@media print { .tabbar, .tabbar-space { display: none !important; } }
+
+.tab-badge { position: absolute; top: -2px; left: calc(50% - 22px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #EF4444; color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #123552; }
+.tabbar.wide { max-width: 760px; }
+.tabbar.wide .tab-l { font-size: 12px; }
+@media (min-width: 900px) { .tabbar { bottom: 12px; border-radius: 22px; padding-bottom: 8px; } .tabbar-space { height: 96px; } }
+
+
+/* بوابة الشركة: رأس بسيط ومحتوى في النص والشريط السفلي بدل القائمة الجانبية */
+.co-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--side-bg, #102C46); color: #fff; }
+.co-top .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; color: #fff; min-width: 0; }
+.co-top .brand svg { width: 36px; height: 36px; flex: none; }
+.co-top .brand > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-top .icon-btn { background: rgba(255,255,255,.12); color: #fff; }
+.co-content { max-width: 1180px; width: 100%; margin: 0 auto; flex: none; }
+.hub { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.hub-item { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; border-radius: 14px; background: var(--bg); color: var(--ink); text-decoration: none; font-weight: 700; font-size: 14px; min-height: 92px; border: 1.5px solid transparent; transition: border-color .15s; }
+.hub-item:hover { border-color: var(--teal); }
+.hub-ic { width: 38px; height: 38px; border-radius: 12px; background: #fff; color: var(--teal-dark); display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(16,44,70,.08); }
+.hub-item .count { position: absolute; top: 10px; left: 10px; background: #EF4444; color: #fff; border-radius: 999px; font-size: 11px; font-weight: 800; padding: 1px 7px; }
+
+.howto { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 8px; line-height: 1.7; font-size: 14px; }
+.ins-h { font-size: 16px; margin: 4px 2px 0; }
+.avatar-lg { width: 52px; height: 52px; border-radius: 16px; background: var(--teal); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; flex: none; }
+body.has-tabbar { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
+body.has-tabbar .sticky-foot { bottom: calc(72px + env(safe-area-inset-bottom)); padding-bottom: 12px; }
+@media (min-width: 900px) { body.has-tabbar { padding-bottom: 100px; } body.has-tabbar .sticky-foot { bottom: 86px; } }

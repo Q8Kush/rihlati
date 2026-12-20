@@ -129,23 +129,6 @@
 .lift { padding-bottom: 16px; }
 .seg .n { font-size: 12px; margin-inline-start: 4px; color: var(--muted); }
 
-/* ---------- الشريط السفلي: كحلي مثبت بالأسفل، والقسم النشط ذهبي ---------- */
-.tabbar-space { height: calc(74px + env(safe-area-inset-bottom)); flex: none; }
-.tabbar { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 560px;
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
-  background: linear-gradient(180deg, #123552 0%, #0B2236 100%); border-radius: 22px 22px 0 0;
-  padding: 8px 6px calc(8px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 24px rgba(11,34,54,.22); }
-.tabbar a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-height: 56px; padding-top: 2px;
-  color: #8FB3C9; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.tab-ic { width: 46px; height: 32px; border-radius: 12px; display: flex; align-items: center; justify-content: center; transition: background .2s, color .2s, transform .2s; }
-.tab-ic svg { width: 24px; height: 24px; }
-.tab-l { font-size: 11px; font-weight: 700; line-height: 1.2; text-align: center; }
-.tabbar a[aria-current="page"] { color: #fff; }
-.tabbar a[aria-current="page"] .tab-ic { background: rgba(214,174,101,.18); color: var(--gold); transform: translateY(-1px); }
-.tabbar a[aria-current="page"]::before { content: ''; position: absolute; top: -8px; width: 26px; height: 3px; border-radius: 0 0 3px 3px; background: var(--gold); }
-.tabbar a:active .tab-ic { transform: scale(.94); }
-@media print { .tabbar, .tabbar-space { display: none !important; } }
-
 /* ---------- اختيار الشركة في البحث ---------- */
 .co-pick { position: relative; }
 .co-dot { width: 12px; height: 12px; border-radius: 4px; background: var(--teal); flex: none; }
@@ -257,7 +240,6 @@ img.co-badge { background: #fff; border: 1.5px solid var(--brand, var(--nile-lin
 .more-ic svg { width: 22px; height: 22px; }
 .more-go { color: #CBD5E1; transform: scaleX(-1); display: flex; }
 .more-go svg { width: 18px; height: 18px; }
-.howto { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 8px; line-height: 1.7; font-size: 14px; }
 .app-ticket main { container: tk / inline-size; }
 [data-feed] { display: flex; flex-direction: column; gap: 12px; }
 .cmt-form input[name=author] { flex: 0 0 104px; width: 104px; }
@@ -276,3 +258,22 @@ img.co-badge { background: #fff; border: 1.5px solid var(--brand, var(--nile-lin
   .bt-side.has-photo .bt-co { right: 50%; transform: translateX(50%); bottom: 54px; }
   .bt-side.has-photo .bt-veh { left: 50%; transform: translateX(-50%); bottom: 18px; white-space: nowrap; }
 }
+
+/* مقاعد السيدات */
+.legend .lady { background: #F9A8D4; }
+.seat.lady:disabled { background: #FBCFE8; border-color: #F9A8D4; color: #9D174D; }
+.seat.lady:disabled::after { content: '♀'; display: block; font-size: 10px; line-height: 1; }
+/* أقل سعر تحت التاريخ */
+.chip-price { display: block; font-size: 10.5px; font-weight: 800; color: var(--teal-dark); margin-top: 2px; }
+.chip[aria-pressed="true"] .chip-price { color: var(--gold); }
+.chip-price.none { color: #94A3B8; font-weight: 600; }
+/* الجنس (اختياري) */
+.seg.two-opt { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: none; padding: 0; }
+.seg.two-opt label { position: relative; }
+.seg.two-opt input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.seg.two-opt span { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 12px; border: 1.5px solid var(--nile-line); font-weight: 700; font-size: 14px; background: #fff; }
+.seg.two-opt input:checked + span { border-color: var(--teal); background: var(--teal-soft); color: var(--teal-dark); }
+.seg.two-opt input:focus-visible + span { outline: 3px solid var(--sun); outline-offset: 2px; }
+.saved-tr { gap: 8px; }
+/* العد التنازلي على التذكرة */
+.countdown { align-self: center; background: rgba(214,174,101,.16); color: #F5D9A0; border: 1px solid rgba(214,174,101,.4); border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 14px; }

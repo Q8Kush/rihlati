@@ -117,7 +117,9 @@ function tripWithSeats(id) {
   expireHolds();
   const trip = getTrip(id);
   if (!trip || trip.status !== 'scheduled') throw notFound('الرحلة غير موجودة');
-  return { ...publicTrip(trip), taken: takenSeats(id) };
+  // مقاعد محجوزة لسيدات (بدون أي بيانات أخرى) عشان المسافرة تختار جنب سيدة
+  const women = db.get().prepare("SELECT seat_no FROM tickets WHERE trip_id = ? AND status = 'active' AND gender = 'f'").all(id).map((r) => r.seat_no);
+  return { ...publicTrip(trip), taken: takenSeats(id), womenSeats: women };
 }
 
 // حساب الشركة الذي يحوّل عليه المسافر
@@ -163,9 +165,9 @@ function createOrder({ tripId, passengers, contactName, contactPhone, forOther, 
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'held', ?, ?, ?)`)
       .run(ref, trip.id, contactName, contactPhone, forOther ? 1 : 0, total, familyFee, menu.total, holdUntil, now, idemKey);
     extras.saveItems(d, Number(o.lastInsertRowid), menu.items);
-    const ins = d.prepare(`INSERT INTO tickets (order_id, trip_id, seat_no, passenger_name, passenger_phone, id_type, id_number, price, travel_date)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-    for (const p of passengers) ins.run(o.lastInsertRowid, trip.id, p.seatNo, p.name, p.phone, p.idType, p.idNumber, price, trip.depart_date);
+    const ins = d.prepare(`INSERT INTO tickets (order_id, trip_id, seat_no, passenger_name, passenger_phone, id_type, id_number, price, travel_date, gender)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const p of passengers) ins.run(o.lastInsertRowid, trip.id, p.seatNo, p.name, p.phone, p.idType, p.idNumber, price, trip.depart_date, p.gender || '');
     return { ref, holdExpiresAt: holdUntil, total, price, familyFee, itemsTotal: menu.total };
   });
 }

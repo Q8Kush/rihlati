@@ -83,7 +83,7 @@ with sync_playwright() as p:
     crp = cr.new_page(); watch(crp, 'company-review')
     crp.goto(BASE + '/company')
     crp.fill('[name=phone]', '0911000001'); crp.fill('[name=password]', 'company-demo-123')
-    crp.click('button[type=submit]'); crp.wait_for_selector('.mobile-bar')
+    crp.click('button[type=submit]'); crp.wait_for_selector('.tabbar')
     crp.goto(BASE + '/company#/orders')
     card = crp.locator('[data-order]', has_text=ref)
     card.wait_for()
@@ -92,12 +92,11 @@ with sync_playwright() as p:
     card.locator('[data-show]').click()
     card.locator('img').wait_for()
     shot(crp, '17-company-review')
-    # القائمة الجانبية تفتح وتغلق
-    crp.click('.mobile-bar [data-menu]')
-    crp.wait_for_function("document.body.classList.contains('drawer-open')")
-    shot(crp, '18-company-drawer', full=False)
-    crp.click('.shell .side a[href="#/orders"]')
-    crp.wait_for_function("!document.body.classList.contains('drawer-open')")
+    # الشريط السفلي بدل القائمة الجانبية: «كل الأقسام» ثم الرجوع للحجوزات
+    assert crp.locator('.side').count() == 0
+    crp.click('.tabbar a[data-tab="more"]'); crp.wait_for_selector('.hub-item')
+    shot(crp, '18-company-hub', full=False)
+    crp.click('.hub-item[href="#/orders"]'); crp.wait_for_selector('[data-order]')
     card = crp.locator('[data-order]', has_text=ref)
     card.locator('[data-confirm]').click()
     crp.wait_for_selector('text=تم التأكيد')
@@ -115,6 +114,7 @@ with sync_playwright() as p:
     shot(pg, '07-ticket')
     code = pg.locator('.bt-code b').first.inner_text().strip()
     assert re.fullmatch(r'[A-HJ-NP-Z]\d{4}', code), code
+    pg.locator('.bt-qr').first.evaluate("e => e.scrollIntoView({block: 'center'})"); pg.wait_for_timeout(300)
     pg.locator('.bt-qr').first.screenshot(path=f'{OUT}/qr.png')
     img = cv2.imread(f'{OUT}/qr.png')
     qr_text, _, _ = cv2.QRCodeDetector().detectAndDecode(img)
@@ -138,13 +138,11 @@ with sync_playwright() as p:
     ins.fill('[name=phone]', '0911000101'); ins.fill('[name=password]', 'inspector-demo-123')
     shot(ins, '20-inspector-login')
     ins.click('button[type=submit]')
-    ins.wait_for_selector('.trip-pick')
+    ins.wait_for_selector('.tabbar')
     shot(ins, '21-inspector-trips')
-    ins.click('header [data-menu]')
-    ins.wait_for_function("document.body.classList.contains('drawer-open')")
-    shot(ins, '25-inspector-drawer', full=False)
-    ins.click('.drawer [data-drawer-close] >> nth=0')
-    ins.click('.ins-tabs a[href="#/?tab=upcoming"]')  # رحلة بكرة في تبويب «القادمة»
+    ins.click('.tabbar a[data-tab="account"]'); ins.wait_for_selector('[data-sync]')
+    shot(ins, '25-inspector-account', full=False)
+    ins.click('.tabbar a[data-tab="upcoming"]')  # رحلة بكرة في تبويب «القادمة»
     ins.wait_for_timeout(800)
     tomorrow_card = ins.locator('.trip-pick', has_text='بورتسودان').filter(has_text='صعد 0 من 20')
     tomorrow_card.first.click()

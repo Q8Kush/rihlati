@@ -32,17 +32,44 @@ module.exports = function register(r) {
     return { trips, connections: trips.some((t) => t.bookable && t.seatsLeft) ? [] : journey.connections(from, to, date) };
   });
 
+  // أقل سعر لكل يوم على المسار (أسبوعين) — يظهر تحت أيام البحث
+  r.get('/api/route-prices', ({ query }) => {
+    const from = int(query.from, 'من', { min: 1 });
+    const to = int(query.to, 'إلى', { min: 1 });
+    const now = sudanNow();
+    // السعر الفعلي (بعد الزيادة المؤقتة لو في) للرحلات المفتوحة للحجز فقط
+    const rows = db.get().prepare(`SELECT t.id FROM trips t JOIN companies c ON c.id = t.company_id
+      WHERE t.from_city_id = ? AND t.to_city_id = ? AND t.status = 'scheduled' AND c.active = 1 AND t.depart_at > ? AND t.departed_at IS NULL AND t.depart_date <= ?`)
+      .all(from, to, now.dateTime, addDays(now.date, 14));
+    const min = new Map();
+    for (const r of rows) {
+      const t = booking.getTrip(r.id);
+      if (!booking.isBookable(t)) continue;
+      const p = booking.priceFor(t).price;
+      if (!min.has(t.depart_date) || p < min.get(t.depart_date)) min.set(t.depart_date, p);
+    }
+    return { days: [...min].sort((a, b) => a[0].localeCompare(b[0])).map(([date, minPrice]) => ({ date, minPrice })) };
+  });
+
   r.get('/api/companies/:id/logo', ({ params }) => require('../extras').logoFile(int(params.id, 'الشركة', { min: 1 })));
   // الشركات اللي عندها رحلات على المسار خلال أسبوعين (لاختيار «الحافلة» في البحث)
   r.get('/api/route-companies', ({ query }) => {
     const from = int(query.from, 'من', { min: 1 });
     const to = int(query.to, 'إلى', { min: 1 });
     const now = sudanNow();
-    const rows = db.get().prepare(`SELECT c.id, c.name, c.brand_color AS color, MIN(t.base_price) AS minPrice, COUNT(*) AS trips
-      FROM trips t JOIN companies c ON c.id = t.company_id
-      WHERE t.from_city_id = ? AND t.to_city_id = ? AND t.status = 'scheduled' AND c.active = 1 AND t.depart_at > ? AND t.departed_at IS NULL AND t.depart_date <= ?
-      GROUP BY c.id ORDER BY minPrice, c.name LIMIT 30`).all(from, to, now.dateTime, addDays(now.date, 14));
-    return { companies: rows.map((r) => ({ id: r.id, name: r.name, color: require('../extras').colorOf(r.color), minPrice: r.minPrice, trips: r.trips })) };
+    const rows = db.get().prepare(`SELECT t.id FROM trips t JOIN companies c ON c.id = t.company_id
+      WHERE t.from_city_id = ? AND t.to_city_id = ? AND t.status = 'scheduled' AND c.active = 1 AND t.depart_at > ? AND t.departed_at IS NULL AND t.depart_date <= ?`)
+      .all(from, to, now.dateTime, addDays(now.date, 14));
+    const byCo = new Map();
+    for (const r of rows) {
+      const t = booking.getTrip(r.id);
+      if (!booking.isBookable(t)) continue;
+      const p = booking.priceFor(t).price;
+      const c = byCo.get(t.company_id) || { id: t.company_id, name: t.company_name, color: require('../extras').colorOf(t.brand_color), minPrice: p, trips: 0 };
+      c.minPrice = Math.min(c.minPrice, p); c.trips += 1;
+      byCo.set(t.company_id, c);
+    }
+    return { companies: [...byCo.values()].sort((a, b) => a.minPrice - b.minPrice || a.name.localeCompare(b.name)).slice(0, 30) };
   });
 
   // ---------- مجتمع رحلتي ----------
@@ -87,6 +114,7 @@ module.exports = function register(r) {
       const base = {
         seatNo: int(p && p.seatNo, `مقعد الراكب ${i + 1}`, { min: 1, max: 600 }),
         name: str(p && p.name, `اسم الراكب ${i + 1}`, { min: 2, max: 80 }),
+        gender: p && (p.gender === 'f' || p.gender === 'm') ? p.gender : '',
       };
       if (p && p.companion === true) return { ...base, companion: true };
       return { ...base, phone: phone(p && p.phone, `رقم الراكب ${i + 1}`), ...idDoc(p && p.idType, p && p.idNumber, `للراكب ${i + 1}`) };
