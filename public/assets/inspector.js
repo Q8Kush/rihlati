@@ -129,7 +129,7 @@ async function pollAlerts() {
 // ---------- قائمة الرحلات ----------
 async function viewTrips(tab = 'today') {
   app.innerHTML = `
-    <header class="topbar"><span class="brand">${LOGO('#0F9D94', '#FFFFFF', '#D6AE65')}<span>الكمساري</span></span>
+    <header class="topbar"><span class="brand">${LOGO('#0F9D94', '#FFFFFF', '#D6AE65')}<span>المضيف</span></span>
       <div class="title" style="text-align:left"><small>${esc(user.company || '')}</small><b>${esc(user.name)}</b></div>
       </header>
     <div class="netbar"></div><div class="stack" data-alerts style="padding:8px 12px 0"></div>
@@ -137,7 +137,7 @@ async function viewTrips(tab = 'today') {
       <h2 class="ins-h" data-tabs></h2>
       <div data-list><div class="skeleton"></div><div class="skeleton" style="margin-top:10px"></div></div></main>
     ${tabbarHTML(insTabs(), tab)}`;
-  mountInstall($('[data-install]', app), { appName: 'الكمساري', className: 'btn sun block' });
+  mountInstall($('[data-install]', app), { appName: 'المضيف', className: 'btn sun block' });
   paintNet();
   let trips;
   try {
@@ -244,13 +244,13 @@ async function viewTrip(tripId) {
     const rows = m.tickets.filter((k) => (!f || (f === 'ok' ? k.boardedAt : !k.boardedAt))
       && (!q || String(k.seat) === q || k.name.toUpperCase().includes(q) || (k.ref || '').includes(q)));
     $('[data-pax]', app).innerHTML = rows.map((k) => `<div class="pax ${k.boardedAt ? 'done' : ''}"><span class="seatno">${k.seat}</span>
-      <span>${esc(k.name)}<br><span class="muted small">${k.companion ? 'مرافق مع ' + esc(k.guardian) : `${esc(k.idType)} <span dir="ltr">${esc(k.idNumber)}</span>`}${k.ref ? ` · حجز <span dir="ltr">${esc(k.ref)}</span>` : ''}${k.items ? `<br><span class="badge sun">🍽️ ${esc(k.items)}</span>` : ''}</span></span>
+      <span>${esc(k.name)}<br><span class="muted small">${k.companion ? 'مرافق مع ' + esc(k.guardian) : `${esc(k.idType)} <span dir="ltr">${esc(k.idNumber)}</span>`}${k.ref ? ` · حجز <span dir="ltr">${esc(k.ref)}</span>` : ''}${k.items ? `<br><span class="badge sun">🍽️ ${esc(k.items)}</span>` : ''}${k.boardPoint ? `<br><span class="badge">🟢 يركب من: ${esc(k.boardPoint)}</span>` : ''}${k.dropPoint ? ` <span class="badge">🔴 ينزل في: ${esc(k.dropPoint)}</span>` : ''}</span></span>
       <span class="small">${k.boardedAt ? `<span class="ok-tag">✓ ${esc(clockLabel(k.boardedAt))}</span>` : `<button class="btn soft sm" data-manual="${k.id}">تحقق يدوي</button>`}</span></div>`).join('') || '<div class="empty">لا يوجد ركاب مطابقون</div>';
     $$('[data-manual]', app).forEach((b) => b.addEventListener('click', async () => {
       const k = m.tickets.find((x) => x.id === Number(b.dataset.manual));
-      // التحقق اليدوي: نطلب رمز الكمساري من الراكب حتى ما يصعد أحد بدون تذكرة
-      const s2 = sheet(`<h2>تحقق يدوي — مقعد ${k.seat}</h2><span class="muted">اطلب من ${esc(k.name)} «رمز الكمساري» المكتوب في تذكرته وطابق الإثبات.</span>
-        <input class="code-input" maxlength="5" data-mc placeholder="A0000" autocapitalize="characters" aria-label="رمز الكمساري">
+      // التحقق اليدوي: نطلب رمز المضيف من الراكب حتى ما يصعد أحد بدون تذكرة
+      const s2 = sheet(`<h2>تحقق يدوي — مقعد ${k.seat}</h2><span class="muted">اطلب من ${esc(k.name)} «رمز المضيف» المكتوب في تذكرته وطابق الإثبات.</span>
+        <input class="code-input" maxlength="5" data-mc placeholder="A0000" autocapitalize="characters" aria-label="رمز المضيف">
         <div class="row"><button class="btn grow" data-ok>تأكيد الصعود</button><button class="btn soft" data-close>رجوع</button></div>`);
       const inp = s2.el.querySelector('[data-mc]');
       inp.addEventListener('input', () => { inp.value = inp.value.toUpperCase().replace(/[^A-Z0-9٠-٩]/g, ''); });
@@ -291,6 +291,20 @@ async function viewTrip(tripId) {
       if (!navigator.onLine) { toast('البلاغ محتاج إنترنت — جرّب بعد شوية', 'err'); return; }
       busy(e.currentTarget, true);
       try { await api('POST', `/api/inspector/trips/${tripId}/report`, { kind, note: s2.el.querySelector('[name=note]').value }); s2.close(); toast('وصل البلاغ للشركة'); loadReports(); }
+      catch (ex) { toast(ex.message, 'err'); busy(e.currentTarget, false); }
+    });
+  }
+
+  // غرض لقاه المضيف في البص: يوصل للشركة في «المفقودات»
+  function foundSheet() {
+    const s2 = sheet(`<h2>لقيت غرض في البص</h2><span class="muted small">بيوصل للشركة في قسم المفقودات، ولو صاحبه بلّغ بيعرفوا يطابقوه.</span>
+      <label class="field">وصف الغرض<textarea class="input" name="description" maxlength="300" placeholder="مثلاً: موبايل سامسونج أسود"></textarea></label>
+      <label class="field">رقم المقعد (لو معروف)<input class="input ltr" name="seat" inputmode="numeric"></label>
+      <div class="row"><button class="btn grow" data-ok>تسجيل</button><button class="btn soft" data-close>رجوع</button></div>`);
+    s2.el.querySelector('[data-ok]').addEventListener('click', async (e) => {
+      if (!navigator.onLine) { toast('التسجيل محتاج إنترنت — جرّب بعد شوية', 'err'); return; }
+      busy(e.currentTarget, true);
+      try { await api('POST', `/api/inspector/trips/${tripId}/found`, { description: s2.el.querySelector('[name=description]').value, seat: s2.el.querySelector('[name=seat]').value }); s2.close(); toast('اتسجّل — وصل للشركة'); }
       catch (ex) { toast(ex.message, 'err'); busy(e.currentTarget, false); }
     });
   }
@@ -370,9 +384,9 @@ async function viewTrip(tripId) {
         ${m.trip.live && m.trip.live.status === 'arrived' ? completionHTML(boarded, total) : ''}
         ${opsHTML(m.trip)}
         <button class="scan-btn" data-scan>${ICONS.scan}امسح QR</button>
-        <div class="or">أو اكتب رمز الكمساري</div>
+        <div class="or">أو اكتب رمز المضيف</div>
         <form class="stack" data-code novalidate>
-          <input class="code-input" name="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="رمز الكمساري: حرف و4 أرقام" placeholder="A0000">
+          <input class="code-input" name="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="رمز المضيف: حرف و4 أرقام" placeholder="A0000">
           <button class="btn sun block big" type="submit">تحقق</button>
         </form>
         <div data-result aria-live="assertive"></div>
@@ -384,6 +398,7 @@ async function viewTrip(tripId) {
         </section>
         <div class="big-actions">
           <button class="btn soft" data-report>📋 بلاغ عن مشكلة</button>
+          <button class="btn soft" data-found>🧳 لقيت غرض</button>
           <button class="btn soft" data-refresh>تحديث الكشف</button>
         </div>
         <div data-reports></div>
@@ -397,6 +412,7 @@ async function viewTrip(tripId) {
     $('[data-q]', app).addEventListener('input', paintPax);
     $('[data-f]', app).addEventListener('change', paintPax);
     $('[data-report]', app).addEventListener('click', reportSheet);
+    $('[data-found]', app).addEventListener('click', foundSheet);
     $('[data-refresh]', app).addEventListener('click', () => viewTrip(tripId));
     loadReports();
     const form = $('[data-code]', app);
@@ -441,7 +457,7 @@ async function viewTrip(tripId) {
 // ---------- الكاميرا ----------
 async function openCamera(onText) {
   if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
-    toast('المسح غير مدعوم في هذا المتصفح، اكتب رمز الكمساري', 'err');
+    toast('المسح غير مدعوم في هذا المتصفح، اكتب رمز المضيف', 'err');
     $('.code-input')?.focus();
     return;
   }
@@ -473,7 +489,7 @@ async function openCamera(onText) {
 }
 
 // ---------- التشغيل ----------
-// الشريط السفلي للكمساري
+// الشريط السفلي للمضيف
 function insTabs() {
   return [
     { key: 'today', href: '#/?tab=today', label: 'رحلات اليوم', icon: TICONS.today },
@@ -489,18 +505,18 @@ function viewAccount() {
     <div class="netbar"></div>
     <main>
       <section class="card"><div class="row" style="gap:12px"><span class="avatar-lg">${esc(String(user.name || 'ك').trim().charAt(0))}</span>
-        <div class="stack" style="gap:2px"><b>${esc(user.name)}</b><span class="muted">${esc(user.company || '')} · كمساري</span></div></div></section>
+        <div class="stack" style="gap:2px"><b>${esc(user.name)}</b><span class="muted">${esc(user.company || '')} · مضيف</span></div></div></section>
       <section class="card"><h2>المزامنة</h2>
         <span>${pending ? `في <b>${pending}</b> صعود محفوظ في الجوال لسه ما اترسل — بيترسل أول ما يرجع النت.` : 'كل عمليات الصعود اترسلت ✓'}</span>
         <button class="btn soft" data-sync>زامن هسي</button></section>
       <div data-install></div>
       <section class="card"><h2>طريقة الشغل</h2>
-        <ol class="howto"><li>افتح الرحلة قبل التحرك عشان تتحمّل قائمة الركاب في الجوال.</li><li>امسح QR التذكرة أو اكتب رمز الكمساري.</li><li>بيشتغل بدون نت، والصعود بيترسل لما يرجع النت.</li><li>عند الوصول اضغط «وصلنا» عشان الأهل يعرفوا.</li></ol></section>
+        <ol class="howto"><li>افتح الرحلة قبل التحرك عشان تتحمّل قائمة الركاب في الجوال.</li><li>امسح QR التذكرة أو اكتب رمز المضيف.</li><li>بيشتغل بدون نت، والصعود بيترسل لما يرجع النت.</li><li>عند الوصول اضغط «وصلنا» عشان الأهل يعرفوا.</li></ol></section>
       <button class="btn danger block" data-ins-logout>خروج</button>
     </main>
     ${tabbarHTML(insTabs(), 'account')}`;
   paintNet();
-  mountInstall($('[data-install]', app), { appName: 'الكمساري', className: 'btn sun block' });
+  mountInstall($('[data-install]', app), { appName: 'المضيف', className: 'btn sun block' });
   $('[data-sync]', app).addEventListener('click', async () => { await sync(); toast(queue.all().length ? 'لسه ما في نت' : 'اتزامن ✓'); viewAccount(); });
 }
 
@@ -518,9 +534,9 @@ async function boot() {
   }
   if (!me || me.role !== 'inspector') {
     ls.del('rh_ins_user');
-    renderLogin(app, { role: 'inspector', title: 'دخول الكمساري', logo: LOGO('#0F9D94', '#FFFFFF', '#D6AE65'), onSuccess: () => location.reload() });
+    renderLogin(app, { role: 'inspector', title: 'دخول المضيف', logo: LOGO('#0F9D94', '#FFFFFF', '#D6AE65'), onSuccess: () => location.reload() });
     app.querySelector('.login').insertAdjacentHTML('beforeend', '<div data-install></div>');
-    mountInstall(app.querySelector('.login [data-install]'), { appName: 'الكمساري', className: 'btn soft block' });
+    mountInstall(app.querySelector('.login [data-install]'), { appName: 'المضيف', className: 'btn soft block' });
     return;
   }
   user = me;

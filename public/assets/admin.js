@@ -266,7 +266,7 @@ async function viewAudit(q) {
   loading('audit', 'سجل العمليات والأمان');
   const k = q.kind || '';
   const d = await api('GET', `/api/admin/audit?${new URLSearchParams({ kind: k, q: q.q || '' })}`);
-  const ROLE = { admin: 'إدارة', company: 'شركة', inspector: 'كمساري' };
+  const ROLE = { admin: 'إدارة', company: 'شركة', inspector: 'مضيف' };
   shell('audit', 'سجل العمليات والأمان', `
     <div class="kpis">
       ${kpi({ label: 'تسجيلات دخول (24 ساعة)', value: d.stats.logins24h, icon: KICONS.users })}
@@ -332,7 +332,7 @@ async function viewOrders(q) {
   const { orders } = await api('GET', `/api/admin/orders?${params}`);
   shell('orders', 'كل الحجوزات', `
     <form class="row wrap" data-filter>
-      <input class="input grow" name="q" value="${esc(q.q || '')}" placeholder="رقم العملية، رقم الحجز، رمز الكمساري، الإثبات أو الهاتف" style="min-width:220px">
+      <input class="input grow" name="q" value="${esc(q.q || '')}" placeholder="رقم العملية، رقم الحجز، رمز المضيف، الإثبات أو الهاتف" style="min-width:220px">
       <select class="input" name="status" style="width:auto"><option value="">كل الحالات</option>${Object.entries(STATUS).map(([k, l]) => `<option value="${k}" ${q.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <button class="btn" type="submit">بحث</button>
     </form>

@@ -36,7 +36,7 @@ function priceFor(trip) {
 
 const TRIP_SELECT = `
   SELECT t.*, c.name AS company_name, c.active AS company_active, c.pay_account AS company_pay_account,
-         c.baggage_policy, c.cancel_policy, c.brand_color, c.logo AS company_logo, c.checkin_min,
+         c.baggage_policy, c.cancel_policy, c.brand_color, c.logo AS company_logo, c.checkin_min, c.flexi_fee AS co_flexi_fee,
          v.kind, v.label AS vehicle_label, v.seat_count, v.id AS vehicle_id_, v.photo AS vehicle_photo, v.plate AS vehicle_plate,
          fc.name AS from_city, tc.name AS to_city
   FROM trips t
@@ -77,6 +77,8 @@ function publicTrip(trip, statusCache = null) {
     companyLogo: extras.logoUrl(trip.company_id, trip.company_logo),
     checkinMin: trip.checkin_min ?? 60,
     plate: trip.vehicle_plate || '',
+    flexiFee: trip.co_flexi_fee || 0,
+    elite: require('./features').isElite(trip.company_id),
     rating: rate,
     durationMin: trip.duration_min || 0,
     arriveAt: tripinfo.arrival(trip),
@@ -130,7 +132,7 @@ function paymentInfo(companyId) {
 }
 
 // إنشاء حجز مؤقت. passengers: [{seatNo, name, phone}]
-function createOrder({ tripId, passengers, contactName, contactPhone, forOther, idemKey = null, items: rawItems = null }) {
+function createOrder({ tripId, passengers, contactName, contactPhone, forOther, idemKey = null, items: rawItems = null, flexi = false, boardPointId = null, dropPointId = null }) {
   expireHolds();
   return db.tx((d) => {
     // منع التكرار: نفس المفتاح (إعادة إرسال بسبب انقطاع النت) يرجّع نفس الحجز بدل حجز جديد
@@ -157,7 +159,10 @@ function createOrder({ tripId, passengers, contactName, contactPhone, forOther, 
     const familyFee = forOther ? commerce.familyFeePerTicket() * passengers.length : 0;
     // الوجبات والمشروبات: أسعار الشركة وقت الحجز، تُدفع مع التذكرة لنفس حساب الشركة (بدون عمولة)
     const menu = extras.priceItems(d, trip.company_id, rawItems);
-    const total = price * passengers.length + familyFee + menu.total;
+    // التذكرة المرنة (تغيير الموعد مرة واحدة) — رسومها للشركة مثل التذكرة
+    const flexiFee = flexi && trip.co_flexi_fee > 0 ? trip.co_flexi_fee * passengers.length : 0;
+    const pts = require('./features').pickPoints(trip, boardPointId, dropPointId);
+    const total = price * passengers.length + familyFee + menu.total + flexiFee;
     const ref = randomRef(10);
     const now = Date.now();
     const holdUntil = now + config.holdMinutes * 60000;
@@ -165,10 +170,12 @@ function createOrder({ tripId, passengers, contactName, contactPhone, forOther, 
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'held', ?, ?, ?)`)
       .run(ref, trip.id, contactName, contactPhone, forOther ? 1 : 0, total, familyFee, menu.total, holdUntil, now, idemKey);
     extras.saveItems(d, Number(o.lastInsertRowid), menu.items);
+    d.prepare('UPDATE orders SET flexi = ?, flexi_fee = ?, board_point = ?, board_offset = ?, board_map = ?, drop_point = ? WHERE id = ?')
+      .run(flexiFee ? 1 : 0, flexiFee, pts.board ? pts.board.name : '', pts.board ? pts.board.offset_min : 0, pts.board ? pts.board.map_query : '', pts.drop ? pts.drop.name : '', Number(o.lastInsertRowid));
     const ins = d.prepare(`INSERT INTO tickets (order_id, trip_id, seat_no, passenger_name, passenger_phone, id_type, id_number, price, travel_date, gender)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const p of passengers) ins.run(o.lastInsertRowid, trip.id, p.seatNo, p.name, p.phone, p.idType, p.idNumber, price, trip.depart_date, p.gender || '');
-    return { ref, holdExpiresAt: holdUntil, total, price, familyFee, itemsTotal: menu.total };
+    return { ref, holdExpiresAt: holdUntil, total, price, familyFee, itemsTotal: menu.total, flexiFee };
   });
 }
 
@@ -306,6 +313,7 @@ function listOrders({ companyId = null, status = '', q = '', tripId = null } = {
       paymentRef: o.payment_ref || '', rejectReason: o.reject_reason || '', reviewedAt: o.reviewed_at,
       familyFee: o.family_fee || 0, commission: o.commission || 0,
       items: extras.orderItems(o.id), itemsTotal: o.items_total || 0,
+      flexiFee: o.flexi_fee || 0, changedFrom: o.flexi_from || '', boardPoint: o.board_point || '', dropPoint: o.drop_point || '',
       company: o.company, from: o.from_city, to: o.to_city, departAt: o.depart_at, station: o.station,
       vehicle: o.vehicle, kind: o.kind, tripCancelled: o.trip_status === 'cancelled',
       seats: tickets.map((t) => t.seat_no).join('، '), names: tickets.map((t) => t.passenger_name).join('، '),
@@ -371,6 +379,9 @@ function orderForPassenger(ref, phone) {
     },
     items: extras.orderItems(order.id),
     itemsTotal: order.items_total || 0,
+    flexi: require('./features').flexiState(order, trip), flexiFee: order.flexi_fee || 0, changedFrom: order.flexi_from || '',
+    boardPoint: order.board_point ? { name: order.board_point, offsetMin: order.board_offset, map: order.board_map } : null,
+    dropPoint: order.drop_point || '',
     paymentRef: order.payment_ref || '',
     familyFee: order.family_fee || 0,
     payment: order.status === 'held' ? paymentInfo(trip.company_id) : null,

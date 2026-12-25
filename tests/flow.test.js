@@ -225,7 +225,7 @@ test('الشركة: ترى الحجز كاملاً مع رقم العملية و
   assert.equal((await company.get(`/api/company/orders?q=${S.txn}`)).data.orders[0].ref, S.ref);
 });
 
-test('الإدارة: مراجعة الإيصال وتأكيد الحجز يُصدر رموز الكمساري', async () => {
+test('الإدارة: مراجعة الإيصال وتأكيد الحجز يُصدر رموز المضيف', async () => {
   const list = await admin.get('/api/admin/orders?status=pending_review');
   const order = list.data.orders.find((x) => x.ref === S.ref);
   assert.ok(order);

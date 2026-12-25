@@ -145,3 +145,105 @@ test('تقويم الأسعار: أقل سعر فعلي لكل يوم', async ()
   assert.deepEqual(r.data.days, [{ date: addDays(sudanNow().date, 2), minPrice: 100000 }]);
   assert.equal((await pub.get('/api/route-prices?from=abc&to=1')).status, 400);
 });
+
+// ---------- التذكرة المرنة ونقاط الركوب والمفقودات ----------
+async function confirmRef(ref, txn) {
+  await pub.post(`/api/orders/${ref}/receipt?txn=${txn}`, PNG, { 'content-type': 'image/png' });
+  const id = db.get().prepare('SELECT id FROM orders WHERE ref = ?').get(ref).id;
+  const r = await co.post(`/api/company/orders/${id}/confirm`);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+}
+const mkTrip = async (dt, price) => (await co.post('/api/company/trips', { vehicleId: S.v, fromCityId: S.C['الخرطوم'], toCityId: S.C['عطبرة'], departAt: dt, basePrice: price })).data.created[0];
+
+test('التذكرة المرنة: رسوم من الشركة، تغيير مرة واحدة لرحلة بنفس السعر أو أقل، ورمز جديد', async () => {
+  assert.equal((await co.put('/api/company/flexi', { fee: -5 })).status, 400);
+  assert.equal((await co.put('/api/company/flexi', { fee: 5000 })).status, 200);
+  const cheaper = await mkTrip(`${addDays(sudanNow().date, 3)}T09:00`, 90000);
+  const pricier = await mkTrip(`${addDays(sudanNow().date, 4)}T09:00`, 150000);
+  await rival.put('/api/company/payment', { bank: 'بنك فيصل', account: '7654321', holder: 'منافسة', note: '', password: 'company-pass-2' });
+  const rivalV = (await rival.post('/api/company/vehicles', { kind: 'bus', label: 'منافس', plate: 'ك 1234', seatCount: 40 })).data.id;
+  const rivalTrip = (await rival.post('/api/company/trips', { vehicleId: rivalV, fromCityId: S.C['الخرطوم'], toCityId: S.C['عطبرة'], departAt: `${addDays(sudanNow().date, 3)}T10:00`, basePrice: 50000 })).data.created[0];
+  const o = await pub.post('/api/orders', { tripId: S.trip, contactName: 'مرن', contactPhone: '0912000111', flexi: true, passengers: [{ seatNo: 30, name: 'راكب مرن', phone: '0912000111', idType: 'passport', idNumber: 'P3030' }] });
+  assert.equal(o.status, 200, JSON.stringify(o.data));
+  assert.equal(o.data.flexiFee, 5000);
+  assert.equal(o.data.total, 105000);
+  // قبل التأكيد: ممنوع
+  assert.equal((await pub.get(`/api/orders/${o.data.ref}/change-options?p=0912000111`)).status, 409);
+  await confirmRef(o.data.ref, 'FLEXI001');
+  // رقم جوال غلط
+  assert.equal((await pub.get(`/api/orders/${o.data.ref}/change-options?p=0912999999`)).status, 404);
+  const opts = (await pub.get(`/api/orders/${o.data.ref}/change-options?p=0912000111`)).data;
+  assert.ok(opts.options.some((x) => x.id === cheaper));
+  assert.ok(!opts.options.some((x) => x.id === pricier));
+  assert.ok(!opts.options.some((x) => x.id === rivalTrip));
+  const oldCode = db.get().prepare('SELECT code FROM tickets t JOIN orders o ON o.id = t.order_id WHERE o.ref = ?').get(o.data.ref).code;
+  assert.equal((await pub.post(`/api/orders/${o.data.ref}/change?p=0912000111`, { tripId: pricier })).status, 409);
+  assert.equal((await pub.post(`/api/orders/${o.data.ref}/change?p=0912000111`, { tripId: rivalTrip })).status, 400);
+  const ch = await pub.post(`/api/orders/${o.data.ref}/change?p=0912000111`, { tripId: cheaper });
+  assert.equal(ch.status, 200, JSON.stringify(ch.data));
+  const tk = db.get().prepare('SELECT t.trip_id, t.seat_no, t.code, t.travel_date FROM tickets t JOIN orders o ON o.id = t.order_id WHERE o.ref = ?').get(o.data.ref);
+  assert.equal(tk.trip_id, cheaper);
+  assert.equal(tk.seat_no, 30);
+  assert.equal(tk.travel_date, addDays(sudanNow().date, 3));
+  assert.notEqual(tk.code, oldCode);
+  // مرة واحدة بس
+  assert.equal((await pub.post(`/api/orders/${o.data.ref}/change?p=0912000111`, { tripId: S.trip })).status, 409);
+  assert.ok(db.get().prepare("SELECT 1 FROM audit_log WHERE action = 'order.flexi_change'").get());
+  // حجز عادي (بدون مرونة) ما يتغير
+  const plain = await pub.post('/api/orders', { tripId: S.trip, contactName: 'عادي', contactPhone: '0912000222', passengers: [{ seatNo: 31, name: 'راكب عادي', phone: '0912000222', idType: 'passport', idNumber: 'P3131' }] });
+  await confirmRef(plain.data.ref, 'FLEXI002');
+  assert.equal((await pub.post(`/api/orders/${plain.data.ref}/change?p=0912000222`, { tripId: cheaper })).status, 409);
+});
+
+test('التذكرة المرنة: ممنوع التغيير قبل القيام بأقل من 8 ساعات', async () => {
+  const now = sudanNow();
+  const soon = new Date(Date.parse(now.dateTime + ':00Z') + 5 * 3600000).toISOString().slice(0, 16);
+  const t = await mkTrip(soon, 100000);
+  const o = await pub.post('/api/orders', { tripId: t, contactName: 'مستعجل', contactPhone: '0912000333', flexi: true, passengers: [{ seatNo: 2, name: 'راكب مستعجل', phone: '0912000333', idType: 'passport', idNumber: 'P0202' }] });
+  await confirmRef(o.data.ref, 'FLEXI003');
+  const view = (await pub.get(`/api/orders/${o.data.ref}?phone=0912000333`)).data.order;
+  assert.equal(view.flexi.canChange, false);
+  assert.equal((await pub.get(`/api/orders/${o.data.ref}/change-options?p=0912000333`)).status, 409);
+});
+
+test('نقاط الركوب والنزول: للشركة ومدينتها فقط، وما فيها روابط', async () => {
+  assert.equal((await co.post('/api/company/points', { kind: 'board', cityId: S.C['الخرطوم'], name: 'بحري — المؤسسة', map: 'https://evil.example' })).status, 400);
+  const b = (await co.post('/api/company/points', { kind: 'board', cityId: S.C['الخرطوم'], name: 'بحري — المؤسسة', offsetMin: 20, map: '15.64,32.53' })).data;
+  const dWrong = (await co.post('/api/company/points', { kind: 'drop', cityId: S.C['الخرطوم'], name: 'نزول غلط' })).data;
+  const dOk = (await co.post('/api/company/points', { kind: 'drop', cityId: S.C['عطبرة'], name: 'عطبرة — السوق' })).data;
+  const rb = (await rival.post('/api/company/points', { kind: 'board', cityId: S.C['الخرطوم'], name: 'نقطة منافس' })).data;
+  assert.equal((await rival.put(`/api/company/points/${b.id}`, { active: false })).status, 404);
+  const pts = (await pub.get(`/api/trips/${S.trip}`)).data.trip.points;
+  assert.deepEqual(pts.board.map((p) => p.name), ['بحري — المؤسسة']);
+  assert.deepEqual(pts.drop.map((p) => p.name), ['عطبرة — السوق']);
+  const book = (seat, extra) => pub.post('/api/orders', { tripId: S.trip, contactName: 'نقاط', contactPhone: '0912000444', ...extra, passengers: [{ seatNo: seat, name: 'راكب نقاط', phone: '0912000444', idType: 'passport', idNumber: 'P44' + seat }] });
+  assert.equal((await book(33, { boardPointId: rb.id })).status, 409);
+  assert.equal((await book(33, { dropPointId: dWrong.id })).status, 409);
+  const ok = await book(33, { boardPointId: b.id, dropPointId: dOk.id });
+  assert.equal(ok.status, 200);
+  const v = (await pub.get(`/api/orders/${ok.data.ref}?phone=0912000444`)).data.order;
+  assert.deepEqual(v.boardPoint, { name: 'بحري — المؤسسة', offsetMin: 20, map: '15.64,32.53' });
+  assert.equal(v.dropPoint, 'عطبرة — السوق');
+});
+
+test('المفقودات: المسافر بعد بداية الرحلة فقط، والمضيف يسجّل، والشركة التانية ما تلمس', async () => {
+  const o = await pub.post('/api/orders', { tripId: S.trip, contactName: 'فاقد', contactPhone: '0912000555', passengers: [{ seatNo: 35, name: 'راكب فاقد', phone: '0912000555', idType: 'passport', idNumber: 'P3535' }] });
+  await confirmRef(o.data.ref, 'LOST0001');
+  assert.equal((await pub.post(`/api/orders/${o.data.ref}/lost?p=0912000555`, { description: 'شنطة سوداء' })).status, 409);
+  // نخلي الرحلة كأنها بدأت أمس
+  db.get().prepare('UPDATE trips SET depart_at = ?, depart_date = ? WHERE id = ?').run(`${addDays(sudanNow().date, -1)}T08:00`, addDays(sudanNow().date, -1), S.trip);
+  assert.equal((await pub.post(`/api/orders/${o.data.ref}/lost?p=0912000999`, { description: 'شنطة سوداء' })).status, 404);
+  assert.equal((await pub.post(`/api/orders/${o.data.ref}/lost?p=0912000555`, { description: 'شنطة سوداء فيها لابتوب' })).status, 200);
+  const list = (await co.get('/api/company/lost')).data.items;
+  assert.equal(list.length, 1);
+  assert.equal((await rival.put(`/api/company/lost/${list[0].id}`, { status: 'found' })).status, 404);
+  assert.equal((await co.put(`/api/company/lost/${list[0].id}`, { status: 'found', reply: 'لقيناها في مكتب عطبرة' })).status, 200);
+  const ex = (await pub.get(`/api/orders/${o.data.ref}/extras?p=0912000555`)).data;
+  assert.equal(ex.lost[0].status, 'found');
+  assert.equal(ex.lost[0].reply, 'لقيناها في مكتب عطبرة');
+  assert.equal((await co.get('/api/company/alerts')).data.openLost, 1);
+  // الشارة: الشروط تظهر للشركة
+  const el = (await co.get('/api/company/elite')).data;
+  assert.equal(el.stats.elite, false);
+  assert.equal(el.rules.minRating, 4.3);
+});

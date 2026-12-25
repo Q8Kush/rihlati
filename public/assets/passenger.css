@@ -277,3 +277,26 @@ img.co-badge { background: #fff; border: 1.5px solid var(--brand, var(--nile-lin
 .saved-tr { gap: 8px; }
 /* العد التنازلي على التذكرة */
 .countdown { align-self: center; background: rgba(214,174,101,.16); color: #F5D9A0; border: 1px solid rgba(214,174,101,.4); border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 14px; }
+
+/* نخبة رحلتي */
+.elite-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 800; color: #7A5A12; background: linear-gradient(135deg, #FDF3DC, #F3DDA8); border: 1px solid #E5C67A; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.elite-box { display: flex; flex-direction: column; gap: 2px; background: linear-gradient(135deg, #FFF8E7, #FBEBC4); border: 1px solid #EBCB80; border-radius: 14px; padding: 10px 12px; font-size: 13px; }
+.elite-box b { color: #7A5A12; }
+/* التذكرة المرنة */
+.flexi-pick { flex-direction: row; align-items: center; gap: 12px; cursor: pointer; border: 1.5px dashed var(--teal); }
+.flexi-pick small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.flexi-pick input { width: 24px; height: 24px; accent-color: var(--teal); flex: none; }
+.flexi-list { max-height: 50vh; overflow: auto; }
+.flexi-opt { display: flex; align-items: center; gap: 10px; width: 100%; text-align: right; padding: 12px; border-radius: 12px; border: 1.5px solid var(--nile-line); background: #fff; font: inherit; cursor: pointer; color: var(--ink); }
+.flexi-opt:hover, .flexi-opt:focus-visible { border-color: var(--teal); }
+.flexi-opt small { display: block; color: var(--muted); font-size: 12px; }
+/* تنبيه قبل الوصول */
+.arrive-box { display: flex; align-items: center; gap: 10px; background: var(--teal-soft); border-radius: 12px; padding: 10px 12px; }
+.arrive-box small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+/* المفقودات */
+.lost-row { display: flex; flex-direction: column; gap: 4px; border-bottom: 1px dashed var(--nile-line); padding-bottom: 8px; }
+.lang-btn { min-width: 40px; height: 40px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.35); background: rgba(255,255,255,.12); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+/* الإنجليزية: أسهم واتجاهات */
+.lang-en .more-go { transform: none; }
+.lang-en .topbar .icon-btn svg { transform: scaleX(-1); }
+.lang-en .swap { left: auto; right: 14px; }

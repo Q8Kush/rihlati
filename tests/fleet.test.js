@@ -99,7 +99,7 @@ test('لوحة المقاعد: أحمر ما دفع، أصفر تحت المرا
   }
   const oid = db.get().prepare('SELECT id FROM orders WHERE ref = ?').get(paid).id;
   assert.equal((await company.post(`/api/company/orders/${oid}/confirm`)).status, 200);
-  // الكمساري يمسح مقعد 3
+  // المضيف يمسح مقعد 3
   const man = (await inspector.get(`/api/inspector/trips/${S.t1}/manifest`)).data;
   const k3 = man.tickets.find((k) => k.seat === 3);
   assert.equal((await inspector.post('/api/inspector/board', { tripId: S.t1, items: [{ ticketId: k3.id, at: Date.now() }] })).status, 200);
@@ -124,7 +124,7 @@ test('لوحة المقاعد: أحمر ما دفع، أصفر تحت المرا
   S.unpaid = unpaid;
 });
 
-test('بعد تحرك البص: المقعد الما صعد ينبّه الكمساري والإدارة', async () => {
+test('بعد تحرك البص: المقعد الما صعد ينبّه المضيف والإدارة', async () => {
   // نرجّع وقت الرحلة لقبل ساعة (كأن البص اتحرك)
   const { localDT } = require('../src/fleet');
   const at = localDT(Date.now() - 3600000);
@@ -136,11 +136,11 @@ test('بعد تحرك البص: المقعد الما صعد ينبّه الكم
   // تنبيه تلقائي للإدارة
   const al = (await company.get('/api/company/alerts')).data.missing;
   assert.deepEqual(al.map((a) => [a.tripId, a.seats]), [[S.t1, [4]]]);
-  // تنبيه تلقائي للكمساري
+  // تنبيه تلقائي للمضيف
   let ia = (await inspector.get('/api/inspector/alerts')).data;
   assert.deepEqual(ia.departed[0].seats, [4]);
   assert.equal(ia.company.length, 0);
-  // الإدارة ترسل تنبيه للكمساري
+  // الإدارة ترسل تنبيه للمضيف
   const send = await company.post(`/api/company/trips/${S.t1}/alert`, { message: 'اتصل بالراكب قبل ما تبعد' });
   assert.equal(send.status, 200, JSON.stringify(send.data));
   assert.equal((await company.post(`/api/company/trips/${S.t1}/alert`, {})).status, 409); // مرة كل دقيقة
@@ -149,7 +149,7 @@ test('بعد تحرك البص: المقعد الما صعد ينبّه الكم
   assert.deepEqual(ia.company[0].seats, [4]);
   assert.equal(ia.company[0].message, 'اتصل بالراكب قبل ما تبعد');
   assert.equal((await other.get('/api/company/alerts')).data.missing.length, 0);
-  // الكمساري يستلم التنبيه ثم يمسح التذكرة: يتحول أخضر ويختفي التنبيه
+  // المضيف يستلم التنبيه ثم يمسح التذكرة: يتحول أخضر ويختفي التنبيه
   assert.equal((await inspector.post(`/api/inspector/alerts/${ia.company[0].id}/ack`)).status, 200);
   assert.equal((await inspector.get('/api/inspector/alerts')).data.company.length, 0);
   const man = (await inspector.get(`/api/inspector/trips/${S.t1}/manifest`)).data;

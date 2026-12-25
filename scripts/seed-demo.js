@@ -40,6 +40,13 @@ companies.forEach((c, ci) => {
     VALUES (?, ?, 5, 'بنك الخرطوم (بنكك)', ?, ?, 'اكتب رقم الحجز في خانة التعليق', ?, ?)`).run(c.name, c.owner[1], `[حساب ${c.name}]`, c.name, now + 30 * 86400000, now).lastInsertRowid;
   d.prepare("INSERT INTO wallet_tx (company_id, amount, kind, note, created_at) VALUES (?, 500000, 'adjust', 'رصيد تجريبي', ?)").run(cid, now);
   d.prepare('UPDATE companies SET brand_color = ? WHERE id = ?').run(ci ? '#1565C0' : '#C62828', cid);
+  if (!ci) {
+    d.prepare('UPDATE companies SET flexi_fee = 5000 WHERE id = ?').run(cid);
+    const city = (n) => d.prepare('SELECT id FROM cities WHERE name = ?').get(n).id;
+    for (const [c, k, n, off, m] of [['الخرطوم', 'board', 'بحري — محطة المؤسسة', 20, '15.6420,32.5340'], ['الخرطوم', 'board', 'أمدرمان — السوق الشعبي', 35, ''], ['بورتسودان', 'drop', 'بورتسودان — السوق الكبير', 0, ''], ['عطبرة', 'drop', 'عطبرة — السوق', 0, '']]) {
+      d.prepare('INSERT INTO company_points (company_id, city_id, kind, name, offset_min, map_query, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(cid, city(c), k, n, off, m, now);
+    }
+  }
   for (const [n, cat, p] of [['سندوتش فول', 'meal', 3000], ['وجبة فراخ مع رز', 'meal', 9000], ['شاي حليب', 'hot', 1000], ['قهوة', 'hot', 1500], ['مياه صحة', 'cold', 1000], ['عصير كركدي', 'cold', 1500], ['بسكويت', 'snack', 1000]]) {
     d.prepare('INSERT INTO menu_items (company_id, name, category, price, created_at) VALUES (?, ?, ?, ?, ?)').run(cid, n, cat, p + ci * 500, now);
   }

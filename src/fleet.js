@@ -106,7 +106,7 @@ function photoFile(id) {
 }
 
 // ---------- لوحة الرحلة: كل مقعد بلونه ----------
-// red: محجوز وما دفع · yellow: الإيصال وصل وتحت المراجعة · blue: دفع وتأكد · green: صعد (الكمساري مسح التذكرة)
+// red: محجوز وما دفع · yellow: الإيصال وصل وتحت المراجعة · blue: دفع وتأكد · green: صعد (المضيف مسح التذكرة)
 const SEAT_STATE = { held: 'unpaid', pending_review: 'review', confirmed: 'paid' };
 
 function tripBoard(companyId, tripId) {
@@ -184,7 +184,7 @@ function sendAlert(companyId, userId, tripId, message) {
   return { ok: true, seats: b.missing };
 }
 
-// للكمساري: تنبيهات الإدارة المفتوحة + الرحلات اللي اتحركت وفيها مقاعد ما صعدت
+// للمضيف: تنبيهات الإدارة المفتوحة + الرحلات اللي اتحركت وفيها مقاعد ما صعدت
 function inspectorAlerts(companyId) {
   const fromCompany = db.get().prepare(`SELECT a.id, a.trip_id AS tripId, a.seats, a.message, a.created_at AS at, u.name AS byName,
       t.depart_at AS departAt, fc.name AS fromCity, tc.name AS toCity, v.label AS vehicle, v.kind

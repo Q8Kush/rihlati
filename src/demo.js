@@ -28,6 +28,15 @@ function setDemoExtras(companyId) {
   const d = db.get();
   d.prepare("UPDATE companies SET brand_color = '#C62828', checkin_min = 60 WHERE id = ? AND brand_color = ''").run(companyId);
   d.prepare("UPDATE vehicles SET plate = 'خ ' || (1200 + id) WHERE company_id = ? AND plate = ''").run(companyId);
+  d.prepare('UPDATE companies SET flexi_fee = 5000 WHERE id = ? AND flexi_fee = 0').run(companyId);
+  if (!d.prepare('SELECT 1 FROM company_points WHERE company_id = ?').get(companyId)) {
+    const city = (n) => d.prepare('SELECT id FROM cities WHERE name = ?').get(n);
+    const insP = d.prepare('INSERT INTO company_points (company_id, city_id, kind, name, offset_min, map_query, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    for (const [c, k, n, off, m] of [['الخرطوم', 'board', 'بحري — محطة المؤسسة', 20, '15.6420,32.5340'], ['الخرطوم', 'board', 'أمدرمان — السوق الشعبي', 35, '15.6290,32.4650'],
+      ['بورتسودان', 'drop', 'بورتسودان — السوق الكبير', 0, ''], ['عطبرة', 'drop', 'عطبرة — السوق', 0, ''], ['عطبرة', 'board', 'الدامر — الموقف', 15, '']]) {
+      const ci = city(c); if (ci) insP.run(companyId, ci.id, k, n, off, m, Date.now());
+    }
+  }
   if (!d.prepare('SELECT 1 FROM menu_items WHERE company_id = ?').get(companyId)) {
     const ins = d.prepare('INSERT INTO menu_items (company_id, name, category, price, created_at) VALUES (?, ?, ?, ?, ?)');
     for (const [n, c, p] of [['سندوتش فول', 'meal', 3000], ['وجبة فراخ مع رز', 'meal', 9000], ['شاي حليب', 'hot', 1000], ['قهوة', 'hot', 1500],

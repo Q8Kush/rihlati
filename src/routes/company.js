@@ -138,7 +138,8 @@ module.exports = function register(r) {
   // ملف الشركة: نبذة وسياسات الأمتعة والإلغاء (تظهر للمسافر قبل الحجز)
   r.get('/api/company/profile', CO, ({ user }) => {
     const c = db.get().prepare('SELECT name, about, baggage_policy, cancel_policy FROM companies WHERE id = ?').get(user.company_id);
-    return { name: c.name, about: c.about, baggage: c.baggage_policy, cancel: c.cancel_policy, rating: tripinfo.rating(user.company_id), brand: extras.brandFor(user.company_id), palette: extras.PALETTE };
+    const fx = db.get().prepare('SELECT flexi_fee FROM companies WHERE id = ?').get(user.company_id).flexi_fee;
+    return { name: c.name, about: c.about, baggage: c.baggage_policy, cancel: c.cancel_policy, rating: tripinfo.rating(user.company_id), brand: extras.brandFor(user.company_id), palette: extras.PALETTE, flexiFee: fx };
   });
   // هوية التذكرة: لون الشركة ووقت الحضور قبل القيام، والشعار
   r.put('/api/company/brand', CO, ({ user, body }) => {
@@ -215,7 +216,27 @@ module.exports = function register(r) {
     missing: fleet.missingTrips(user.company_id),
     cancelPending: db.get().prepare("SELECT COUNT(*) AS n FROM cancel_requests WHERE company_id = ? AND status IN ('pending','approved')").get(user.company_id).n,
     openIncidents: db.get().prepare("SELECT COUNT(*) AS n FROM trip_reports WHERE company_id = ? AND status = 'open'").get(user.company_id).n,
+    openLost: require('../features').openLostCount(user.company_id),
   }));
+
+  // نقاط الركوب والنزول
+  const feat = require('../features');
+  r.get('/api/company/points', CO, ({ user }) => ({ points: feat.listPoints(user.company_id, { all: true }) }));
+  r.post('/api/company/points', CO, ({ user, body }) => feat.createPoint(user.company_id, body));
+  r.put('/api/company/points/:id', CO, ({ user, params, body }) => feat.updatePoint(user.company_id, int(params.id, 'النقطة', { min: 1 }), body));
+  r.delete('/api/company/points/:id', CO, ({ user, params }) => feat.deletePoint(user.company_id, int(params.id, 'النقطة', { min: 1 })));
+  // المفقودات
+  r.get('/api/company/lost', CO, ({ user, query }) => ({ items: feat.listLost(user.company_id, query.status || ''), statuses: feat.LOST_STATUS }));
+  r.put('/api/company/lost/:id', CO, ({ user, params, body }) => feat.updateLost(user.company_id, int(params.id, 'البلاغ', { min: 1 }), body));
+  // شارة «نخبة رحلتي»: الشروط ووين وصلت الشركة
+  r.get('/api/company/elite', CO, ({ user }) => ({ stats: feat.eliteStats(user.company_id), rules: feat.ELITE }));
+  // رسوم التذكرة المرنة لكل مقعد (0 = غير متاحة)
+  r.put('/api/company/flexi', CO, ({ user, body }) => {
+    const fee = int(body.fee, 'رسوم التذكرة المرنة', { min: 0, max: 1000000 });
+    db.get().prepare('UPDATE companies SET flexi_fee = ? WHERE id = ?').run(fee, user.company_id);
+    db.audit(user.id, 'company.flexi', String(fee));
+    return { fee };
+  });
 
   r.get('/api/company/trips/:id/passengers', CO, ({ user, params }) => {
     const t = ownTrip(user, int(params.id, 'الرحلة', { min: 1 }));

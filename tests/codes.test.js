@@ -54,7 +54,7 @@ test('عندما يقترب اليوم من الامتلاء يجد الرمز �
   assert.throws(() => codes.allocateCode(d, '2026-12-20'), /no ticket codes left/);
 });
 
-test('تنظيف ما يكتبه الكمساري', () => {
+test('تنظيف ما يكتبه المضيف', () => {
   assert.equal(codes.normalizeCode('k4827'), 'K4827');
   assert.equal(codes.normalizeCode(' K 48-27 '), 'K4827');
   assert.equal(codes.normalizeCode('K٤٨٢٧'), 'K4827');

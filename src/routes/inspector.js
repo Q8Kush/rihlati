@@ -39,7 +39,7 @@ module.exports = function register(r) {
       FROM trips t JOIN vehicles v ON v.id = t.vehicle_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
       WHERE t.id = ? AND t.company_id = ?`).get(id, user.company_id);
     if (!t) throw notFound('الرحلة غير موجودة');
-    const tickets = db.get().prepare(`SELECT tk.id, tk.order_id, o.ref, tk.seat_no, tk.passenger_name, tk.id_type, tk.id_number, tk.code, tk.qr_token, tk.boarded_at
+    const tickets = db.get().prepare(`SELECT tk.id, tk.order_id, o.ref, o.board_point, o.drop_point, tk.seat_no, tk.passenger_name, tk.id_type, tk.id_number, tk.code, tk.qr_token, tk.boarded_at
       FROM tickets tk JOIN orders o ON o.id = tk.order_id
       WHERE tk.trip_id = ? AND tk.status = 'active' AND o.status = 'confirmed' ORDER BY tk.seat_no`).all(t.id);
     // طلبات الوجبات والمشروبات: تظهر عند أول مقعد في كل حجز
@@ -60,12 +60,13 @@ module.exports = function register(r) {
           idType: g ? idLabel(g.id_type) : idLabel(k.id_type), idNumber: k.id_number,
           code: k.code, qr: k.qr_token, boardedAt: k.boarded_at, ref: k.ref,
           items: itemsByOrder.get(k.order_id).seat === k.seat_no ? itemsByOrder.get(k.order_id).text : '',
+          boardPoint: k.board_point || '', dropPoint: k.drop_point || '',
         };
       }),
     };
   });
 
-  // حالة الرحلة والموقع من جوال الكمساري
+  // حالة الرحلة والموقع من جوال المضيف
   r.post('/api/inspector/trips/:id/status', INS, ({ user, params, body }) => journey.setStatus(user.company_id, user.id, int(params.id, 'الرحلة', { min: 1 }), body));
   r.post('/api/inspector/trips/:id/location', INS, ({ user, params, body }) => {
     auth.rateLimit('loc:' + user.id, 240, 60 * 60000);
@@ -78,6 +79,13 @@ module.exports = function register(r) {
   });
 
   // بلاغات الرحلة
+  // المضيف يسجّل غرض لقاه في البص
+  r.post('/api/inspector/trips/:id/found', INS, ({ user, params, body }) => {
+    auth.rateLimit('found:' + user.id, 30, 60 * 60000);
+    const t = db.get().prepare('SELECT * FROM trips WHERE id = ? AND company_id = ?').get(int(params.id, 'الرحلة', { min: 1 }), user.company_id);
+    if (!t) throw notFound('الرحلة غير موجودة');
+    return require('../features').hostFound(t, user.id, body);
+  });
   r.post('/api/inspector/trips/:id/report', INS, ({ user, params, body }) => {
     auth.rateLimit('report:' + user.id, 30, 60 * 60000);
     return journey.addReport(user.company_id, user.id, int(params.id, 'الرحلة', { min: 1 }), body);

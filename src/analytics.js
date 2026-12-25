@@ -297,10 +297,10 @@ function exportCsv(type, query, companyId = null) {
 const ACTION_AR = {
   'auth.login': 'تسجيل دخول', 'auth.fail': 'محاولة دخول فاشلة', 'auth.password': 'تغيير كلمة المرور',
   'order.confirm': 'تأكيد حجز', 'order.reject': 'رفض إيصال', 'order.cancel': 'إلغاء حجز', 'trip.cancel': 'إلغاء رحلة', 'trip.status': 'تحديث حالة رحلة',
-  'trip.info': 'تعديل معلومات رحلة', 'trip.alert': 'تنبيه الكمساري', 'company.create': 'إضافة شركة', 'company.profile': 'تعديل ملف الشركة',
+  'trip.info': 'تعديل معلومات رحلة', 'trip.alert': 'تنبيه المضيف', 'company.create': 'إضافة شركة', 'company.profile': 'تعديل ملف الشركة',
   'cancel_request.approve': 'موافقة على إلغاء', 'cancel_request.reject': 'رفض طلب إلغاء', 'cancel_request.refunded': 'تسجيل استرداد',
   'review.hide': 'إخفاء تقييم', 'trip.report': 'بلاغ من الرحلة',
-  'company.payment': 'تغيير حساب الاستلام', 'company.brand': 'تعديل هوية التذكرة', 'community.hidden': 'إخفاء منشور', 'community.pinned': 'تثبيت منشور', 'community.reply': 'رد رسمي في المجتمع', 'community.comment_hide': 'إخفاء تعليق', 'wallet.adjust': 'تعديل رصيد يدوي', 'topup.approve': 'اعتماد شحن محفظة', 'topup.reject': 'رفض شحن محفظة',
+  'company.payment': 'تغيير حساب الاستلام', 'company.brand': 'تعديل هوية التذكرة', 'company.flexi': 'رسوم التذكرة المرنة', 'order.flexi_change': 'تغيير موعد تذكرة مرنة', 'community.hidden': 'إخفاء منشور', 'community.pinned': 'تثبيت منشور', 'community.reply': 'رد رسمي في المجتمع', 'community.comment_hide': 'إخفاء تعليق', 'wallet.adjust': 'تعديل رصيد يدوي', 'topup.approve': 'اعتماد شحن محفظة', 'topup.reject': 'رفض شحن محفظة',
   'system.backup': 'نسخة احتياطية يدوية', 'surcharge.create': 'زيادة أسعار مؤقتة', 'settlement.paid': 'تسوية', 'pricing.update': 'تعديل الأسعار',
   'purchase.sub_1': 'شراء اشتراك', 'purchase.verify_1': 'شراء توثيق شهر', 'purchase.verify_3': 'شراء توثيق 3 أشهر', 'purchase.verify_6': 'شراء توثيق 6 أشهر',
   'purchase.promo_7': 'شراء إبراز أسبوع', 'purchase.promo_30': 'شراء إبراز شهر',

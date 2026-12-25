@@ -320,7 +320,7 @@ body.drawer-open { overflow: hidden; }
 .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 @media (max-width: 560px) { .legend5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .veh-card .body .row .btn { flex: 1; } }
 
-/* تشغيل الرحلة (الكمساري) */
+/* تشغيل الرحلة (المضيف) */
 .ops { gap: 10px; }
 .ops-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
 .ops-btns .btn { min-height: 50px; }
@@ -482,3 +482,4 @@ tbody tr:hover td { background: #FAFBFD; }
 body.has-tabbar { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
 body.has-tabbar .sticky-foot { bottom: calc(72px + env(safe-area-inset-bottom)); padding-bottom: 12px; }
 @media (min-width: 900px) { body.has-tabbar { padding-bottom: 100px; } body.has-tabbar .sticky-foot { bottom: 86px; } }
+.elite-line { border-bottom: 1px dashed var(--nile-line); padding: 6px 0; font-size: 14px; }

@@ -126,7 +126,27 @@ module.exports = function register(r) {
       if (p.companion) { p.phone = guardian.phone; p.idType = 'companion'; p.idNumber = guardian.idNumber; }
     }
     const idemKey = typeof body.idempotencyKey === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(body.idempotencyKey) ? body.idempotencyKey : null;
-    return booking.createOrder({ tripId, passengers, contactName, contactPhone, forOther: Boolean(body.forOther), idemKey, items: body.items });
+    return booking.createOrder({ tripId, passengers, contactName, contactPhone, forOther: Boolean(body.forOther), idemKey, items: body.items,
+      flexi: body.flexi === true, boardPointId: body.boardPointId, dropPointId: body.dropPointId });
+  });
+
+  // التذكرة المرنة: الرحلات المتاحة للتغيير، ثم التغيير (مرة واحدة)
+  const feat = require('../features');
+  r.get('/api/orders/:ref/change-options', ({ params, query, ip }) => {
+    auth.rateLimit('flexi:' + ip, 60, 10 * 60000);
+    const o = journey.passengerOrder(params.ref, owner(query));
+    return feat.changeOptions(booking, o);
+  });
+  r.post('/api/orders/:ref/change', ({ params, query, body, ip }) => {
+    auth.rateLimit('flexichg:' + ip, 10, 60 * 60000);
+    const o = journey.passengerOrder(params.ref, owner(query, body));
+    return feat.changeTrip(booking, o, int(body.tripId, 'الرحلة', { min: 1 }), (detail) => db.audit(null, 'order.flexi_change', detail));
+  });
+  // بلاغ غرض مفقود
+  r.post('/api/orders/:ref/lost', ({ params, query, body, ip }) => {
+    auth.rateLimit('lost:' + ip, 6, 60 * 60000);
+    const o = journey.passengerOrder(params.ref, owner(query, body));
+    return feat.reportLost(booking, o, body);
   });
 
   r.post('/api/orders/:ref/receipt', { raw: true }, ({ params, body, req, ip, query }) => {

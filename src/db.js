@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS tickets (
 );
 -- مقعد واحد لراكب واحد في الرحلة الواحدة
 CREATE UNIQUE INDEX IF NOT EXISTS tickets_seat_unique ON tickets (trip_id, seat_no) WHERE status = 'active';
--- رمز الكمساري لا يتكرر في نفس يوم السفر على مستوى النظام كله
+-- رمز المضيف لا يتكرر في نفس يوم السفر على مستوى النظام كله
 CREATE UNIQUE INDEX IF NOT EXISTS tickets_code_unique ON tickets (travel_date, code) WHERE code IS NOT NULL;
 CREATE INDEX IF NOT EXISTS tickets_order ON tickets (order_id);
 
@@ -304,7 +304,7 @@ function migrate(d) {
   const tpcols = new Set(d.prepare('PRAGMA table_info(topups)').all().map((c) => c.name));
   if (!tpcols.has('approved_amount')) d.exec('ALTER TABLE topups ADD COLUMN approved_amount INTEGER');
 
-  // بلاغات الرحلة من الكمساري (تأخير، راكب، عطل، سلامة)
+  // بلاغات الرحلة من المضيف (تأخير، راكب، عطل، سلامة)
   d.exec(`CREATE TABLE IF NOT EXISTS trip_reports (
     id INTEGER PRIMARY KEY,
     trip_id INTEGER NOT NULL REFERENCES trips(id),
@@ -320,7 +320,7 @@ function migrate(d) {
   );
   CREATE INDEX IF NOT EXISTS trip_reports_company ON trip_reports (company_id, status, created_at);`);
 
-  // تنبيهات الشركة للكمساري (مقاعد ما صعد ركابها بعد التحرك)
+  // تنبيهات الشركة للمضيف (مقاعد ما صعد ركابها بعد التحرك)
   d.exec(`CREATE TABLE IF NOT EXISTS trip_alerts (
     id INTEGER PRIMARY KEY,
     trip_id INTEGER NOT NULL REFERENCES trips(id),
@@ -361,6 +361,43 @@ function migrate(d) {
     qty INTEGER NOT NULL CHECK (qty BETWEEN 1 AND 10)
   );
   CREATE INDEX IF NOT EXISTS order_items_order ON order_items (order_id);`);
+  // التذكرة المرنة، ونقاط الركوب والنزول، والمفقودات
+  const ccols4 = new Set(d.prepare('PRAGMA table_info(companies)').all().map((c) => c.name));
+  if (!ccols4.has('flexi_fee')) d.exec('ALTER TABLE companies ADD COLUMN flexi_fee INTEGER NOT NULL DEFAULT 0');
+  const ocols4 = new Set(d.prepare('PRAGMA table_info(orders)').all().map((c) => c.name));
+  for (const [c, def] of [['flexi', 'INTEGER NOT NULL DEFAULT 0'], ['flexi_fee', 'INTEGER NOT NULL DEFAULT 0'], ['flexi_used', 'INTEGER NOT NULL DEFAULT 0'], ['flexi_from', "TEXT NOT NULL DEFAULT ''"],
+    ['board_point', "TEXT NOT NULL DEFAULT ''"], ['board_offset', 'INTEGER NOT NULL DEFAULT 0'], ['board_map', "TEXT NOT NULL DEFAULT ''"], ['drop_point', "TEXT NOT NULL DEFAULT ''"]]) {
+    if (!ocols4.has(c)) d.exec(`ALTER TABLE orders ADD COLUMN ${c} ${def}`);
+  }
+  d.exec(`CREATE TABLE IF NOT EXISTS company_points (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    city_id INTEGER NOT NULL REFERENCES cities(id),
+    kind TEXT NOT NULL CHECK (kind IN ('board','drop')),
+    name TEXT NOT NULL,
+    offset_min INTEGER NOT NULL DEFAULT 0,
+    map_query TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS company_points_lookup ON company_points (company_id, city_id, kind, deleted, active);
+  CREATE TABLE IF NOT EXISTS lost_items (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    trip_id INTEGER NOT NULL REFERENCES trips(id),
+    order_id INTEGER REFERENCES orders(id),
+    source TEXT NOT NULL CHECK (source IN ('passenger','host')),
+    description TEXT NOT NULL,
+    seat TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','found','returned','closed')),
+    reply TEXT NOT NULL DEFAULT '',
+    reporter_id INTEGER REFERENCES users(id),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS lost_company ON lost_items (company_id, status);`);
+
   // مقعد السيدات: الجنس اختياري، يُستخدم فقط لإظهار المقاعد المحجوزة لسيدات في خريطة المقاعد
   const tcols3 = new Set(d.prepare('PRAGMA table_info(tickets)').all().map((c) => c.name));
   if (!tcols3.has('gender')) d.exec("ALTER TABLE tickets ADD COLUMN gender TEXT NOT NULL DEFAULT ''");

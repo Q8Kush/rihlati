@@ -109,7 +109,7 @@ test('لوحة الشركة، المسافرون، التقارير — كل ش�
   assert.equal(rep.data.perf[0].name, 'بص 7');
 });
 
-test('بلاغات الكمساري تصل للشركة وتتقفل بإجراء', async () => {
+test('بلاغات المضيف تصل للشركة وتتقفل بإجراء', async () => {
   assert.equal((await ins.post(`/api/inspector/trips/${S.trip}/report`, { kind: 'bad', note: 'x' })).status, 400);
   assert.equal((await ins.post(`/api/inspector/trips/${S.trip}/report`, { kind: 'vehicle', note: '' })).status, 400);
   const r = await ins.post(`/api/inspector/trips/${S.trip}/report`, { kind: 'vehicle', note: 'تكييف البص بايظ' });
@@ -125,7 +125,7 @@ test('بلاغات الكمساري تصل للشركة وتتقفل بإجرا�
   assert.equal((await co.get('/api/company/overview')).data.kpis.openReports, 0);
 });
 
-test('كمساري: رحلاته بالحالة، والكشف فيه رقم الحجز', async () => {
+test('مضيف: رحلاته بالحالة، والكشف فيه رقم الحجز', async () => {
   const t = (await ins.get('/api/inspector/trips')).data.trips.find((x) => x.id === S.trip);
   assert.equal(t.opText, 'مجدولة');
   assert.equal(t.arrived, false);

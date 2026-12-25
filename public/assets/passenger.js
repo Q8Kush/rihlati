@@ -1,6 +1,7 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, sheet, companyName, mountChat, mountInstall, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
+  LOGO, ICONS, esc, api, vehicleName, sheet, confirmSheet, companyName, mountChat, mountInstall, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
 } from './core.js';
+import { initI18n, lang, setLang } from './i18n.js';
 
 const app = document.getElementById('app');
 const MAX_SEATS = 6;
@@ -22,6 +23,9 @@ const shortMoney = (v) => (v >= 1000000 ? `${(v / 1000000).toFixed(v % 1000000 ?
 const coBadge = (name, logo, color, size = 40) => (logo
   ? `<img class="co-badge" src="${esc(logo)}" alt="" width="${size}" height="${size}" loading="lazy" style="--brand:${esc(color)}">`
   : `<span class="co-badge" style="--brand:${esc(color)};width:${size}px;height:${size}px">${esc(String(name || '؟').replace(/^(شركة|باصات|بصات)\s+/, '').trim().charAt(0))}</span>`);
+const addMin = (dt, m) => new Date(Date.parse(dt + ':00Z') + m * 60000).toISOString().slice(0, 16);
+// رابط الخرائط: إحداثيات أو اسم المكان والمدينة
+const mapsLink = (q, city) => (/^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(q || '') ? `https://www.google.com/maps/search/?api=1&query=${q}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${q || ''} ${city || ''} السودان`.trim())}`);
 // وقت الحضور = القيام ناقص دقائق الحضور اللي تحددها الشركة
 const minusMinutes = (dt, m) => new Date(Date.parse(dt + ':00Z') - m * 60000).toISOString().slice(0, 16);
 const OP_BADGE = { boarding: 'sun', departed: 'ok', delayed: 'err', arrived: 'gray', cancelled: 'err' };
@@ -149,7 +153,7 @@ function viewSearch(q = {}) {
     <div class="hero">
       <div class="row between" style="padding: 12px 0 6px">
         <a class="brand" href="#/">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}<span>رحلتي</span></a>
-        <span data-install></span>
+        <span class="row" style="gap:6px"><button type="button" class="lang-btn" data-lang data-no-i18n aria-label="${lang() === 'en' ? 'العربية' : 'English'}">${lang() === 'en' ? 'ع' : 'EN'}</button><span data-install></span></span>
       </div>
       <p>${greeting()}</p>
       <h1>وين ماشي؟</h1>
@@ -192,7 +196,7 @@ function viewSearch(q = {}) {
       <div data-upcoming></div>
       <section data-popular></section>
       <section class="why">
-        <div><b>${ICONS.check.replace('<svg', '<svg width="20" height="20"')}مقاعد مضمونة</b><span>المقعد ما بيتباع مرتين، وتذكرتك فيها QR ورمز للكمساري</span></div>
+        <div><b>${ICONS.check.replace('<svg', '<svg width="20" height="20"')}مقاعد مضمونة</b><span>المقعد ما بيتباع مرتين، وتذكرتك فيها QR ورمز للمضيف</span></div>
         <div><b>${ICONS.check.replace('<svg', '<svg width="20" height="20"')}تدفع للشركة مباشرة</b><span>بتحوّل لحساب شركة النقل نفسها وترفع الإيصال</span></div>
         <div><b>${ICONS.check.replace('<svg', '<svg width="20" height="20"')}تابع رحلتك</b><span>حالة الرحلة ووقت الوصول، وشاركها مع أهلك</span></div>
       </section>
@@ -200,6 +204,7 @@ function viewSearch(q = {}) {
     ${bottomNav('book')}`;
 
   mountInstall($('[data-install]', app));
+  $('[data-lang]', app).addEventListener('click', () => setLang(lang() === 'en' ? 'ar' : 'en'));
   loadHomeExtras();
   const form = $('#search');
   // الشركات اللي شغالة على المسار، بأقل سعر عند كل واحدة
@@ -376,7 +381,7 @@ async function viewTrips(q) {
         : t.seatsLeft < n ? `<span class="badge gray">باقي ${t.seatsLeft} فقط</span>`
           : t.price === minPrice ? '<span class="badge sun">الأرخص</span>' : '';
     const inner = `
-      <div class="row between"><span class="row" style="gap:10px">${coBadge(t.company, t.companyLogo, t.companyColor)}<span class="stack" style="gap:2px"><b>${companyName(t.company, t.verified)}</b>${ratingChip(t.rating)}</span></span><span class="row" style="gap:6px">${t.featured && ok ? `<span class="featured-tag">${ICONS.star}مميّزة</span>` : ''}${tag}</span></div>
+      <div class="row between"><span class="row" style="gap:10px">${coBadge(t.company, t.companyLogo, t.companyColor)}<span class="stack" style="gap:2px"><b>${companyName(t.company, t.verified)}</b>${ratingChip(t.rating)}</span></span><span class="row" style="gap:6px">${t.elite ? '<span class="elite-tag" title="تقييم عالي والتزام بالمواعيد">🏅 نخبة</span>' : ''}${t.featured && ok ? `<span class="featured-tag">${ICONS.star}مميّزة</span>` : ''}${tag}</span></div>
       ${t.opStatus ? `<span class="badge ${OP_BADGE[t.opStatus] || ''}">${esc(t.opText)}</span>` : ''}
       <div class="trip-line">
         <div class="stack" style="gap:0"><span class="time">${esc(timeLabel(t.departAt))}</span><span class="muted small">${esc(t.station || 'محطة القيام')}</span></div>
@@ -420,6 +425,11 @@ async function viewTripDetails(id, q) {
           <div class="fact"><span>${t.kind === 'train' ? 'القطار' : 'البص'}</span><b>${esc(t.vehicle)}${t.plate ? ` · ${esc(t.plate)}` : ''}</b></div>
           <div class="fact"><span>الحضور للمحطة</span><b>${esc(timeLabel(minusMinutes(t.departAt, t.checkinMin)))}</b></div>
         </div>
+        ${t.elite ? `<div class="elite-box"><b>🏅 نخبة رحلتي</b><span>الشركة دي تقييمها ${t.eliteStats.rating} من 5، و${t.eliteStats.onTimePct}% من رحلاتها اتحركت في موعدها آخر شهرين.</span></div>` : ''}
+        ${t.flexiFee ? `<div class="alert info"><span>🔄 تذكرة مرنة متاحة: غيّر موعدك مرة واحدة لحدي 8 ساعات قبل القيام (+${money(t.flexiFee)} للمقعد)</span></div>` : ''}
+        ${t.points && (t.points.board.length || t.points.drop.length) ? `<div class="card flat"><b class="small">نقاط الركوب والنزول</b>
+          ${t.points.board.map((p) => `<span class="small">🟢 ركوب: ${esc(p.name)} — ${esc(timeLabel(addMin(t.departAt, p.offsetMin)))}</span>`).join('')}
+          ${t.points.drop.map((p) => `<span class="small">🔴 نزول: ${esc(p.name)}</span>`).join('')}</div>` : ''}
         ${t.menu && t.menu.length ? `<div class="alert info"><span>🍽️ تقدر تطلب وجبات ومشروبات مع التذكرة (${t.menu.length} صنف) — تستلمها في ${t.kind === 'train' ? 'القطار' : 'البص'}</span></div>` : ''}
         ${t.surcharge ? `<span class="muted small">السعر يشمل ${esc(t.surcharge.label)} (${t.surcharge.percent > 0 ? '+' : ''}${t.surcharge.percent}%)</span>` : ''}
       </section>
@@ -443,7 +453,39 @@ async function viewTripDetails(id, q) {
 }
 
 // ---------- تتبع الرحلة (رابط يُشارك مع الأهل) ----------
-function liveCard(live, trip) {
+// تنبيه «قربت توصل»: يشتغل والصفحة مفتوحة (أو التطبيق في الخلفية لو الجوال سمح)
+const ARRIVE_KM = 20;
+function arriveKey(trip) { return `rh_arrive_${trip.from}_${trip.to}_${trip.departAt}`; }
+function arrivalWatch(trip, km) {
+  const key = arriveKey(trip);
+  const st = store.get(key, null);
+  if (!st || st.done || km === null || km === undefined || km > ARRIVE_KM) return;
+  store.set(key, { on: true, done: true });
+  const msg = `قربت توصل ${trip.to} — باقي حوالي ${km} كم. جهّز أغراضك 🧳`;
+  try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 600]); } catch { /* */ }
+  try { if (window.Notification && Notification.permission === 'granted') new Notification('رحلتي', { body: msg, icon: '/icon-192.png', tag: key }); } catch { /* */ }
+  toast(msg);
+}
+function arrivalToggleHTML(trip, km) {
+  const st = store.get(arriveKey(trip), null);
+  return `<div class="arrive-box"><div class="grow"><b>🔔 نبهني قبل الوصول</b><small>${km !== null && km !== undefined ? `باقي حوالي <b>${km} كم</b> على ${esc(trip.to)} · ` : ''}بنبهك لما يفضل حوالي ${ARRIVE_KM} كم — خلي الصفحة أو التطبيق مفتوح</small></div>
+    <label class="switch"><input type="checkbox" data-arrive ${st && st.on ? 'checked' : ''} aria-label="نبهني قبل الوصول"></label></div>`;
+}
+function mountArrivalToggle(root, trip, km) {
+  const cb = $('[data-arrive]', root);
+  if (!cb) return;
+  cb.addEventListener('change', async () => {
+    if (cb.checked) {
+      try { if (window.Notification && Notification.permission === 'default') await Notification.requestPermission(); } catch { /* */ }
+      store.set(arriveKey(trip), { on: true, done: false });
+      toast('تمام، بنبهك لما تقرب توصل');
+      arrivalWatch(trip, km);
+    } else store.set(arriveKey(trip), null);
+  });
+  arrivalWatch(trip, km);
+}
+
+function liveCard(live, trip, km = null) {
   const loc = live.location;
   return `<section class="card live">
     <div class="row between"><h2>حالة الرحلة</h2><span class="badge ${OP_BADGE[live.status] || ''}">${esc(live.statusText)}</span></div>
@@ -456,7 +498,8 @@ function liveCard(live, trip) {
         <span>${loc.stale ? `⚠️ آخر موقع وصلنا قبل ${loc.ageMin} دقيقة — ممكن الاتصال انقطع في الطريق` : `📍 آخر موقع قبل ${loc.ageMin < 1 ? 'أقل من دقيقة' : loc.ageMin + ' دقيقة'}`}</span>
         <a class="btn sm" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${loc.lat},${loc.lng}">افتح على الخريطة</a>
       </div>`
-      : live.running ? '<span class="muted small">الموقع بيظهر هنا لما جوال الكمساري يرسله.</span>' : ''}
+      : live.running ? '<span class="muted small">الموقع بيظهر هنا لما جوال المضيف يرسله.</span>' : ''}
+    ${!live.arrivedAt && trip.cancelled !== true ? arrivalToggleHTML(trip, km) : ''}
     ${live.events.length ? `<ol class="events">${live.events.map((e) => `<li><b>${esc(e.text)}</b><span>${new Date(e.at).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' })}${e.note ? ` · ${esc(e.note)}` : ''}</span></li>`).join('')}</ol>` : ''}
   </section>`;
 }
@@ -470,12 +513,13 @@ async function viewTrack(token) {
       <main>
         ${t.cancelled ? '<div class="alert err">ألغت الشركة هذه الرحلة.</div>' : ''}
         <section class="card"><b>${esc(t.company)} · ${esc(vehicleName(t.kind, t.vehicle))}</b><span class="muted small">${esc(t.from)}${t.station ? ' — ' + esc(t.station) : ''} ← ${esc(t.to)}</span></section>
-        ${liveCard(d.live, t)}
+        ${liveCard(d.live, t, d.remainingKm)}
         <span class="muted small" style="text-align:center">الصفحة بتتحدّث كل 30 ثانية. ما بتعرض أي بيانات شخصية للركاب.</span>
       </main>`;
+    mountArrivalToggle(app, t, d.remainingKm);
   };
   await paint();
-  timers.push(setInterval(() => { if (!document.hidden) paint().catch(() => {}); }, 30000));
+  timers.push(setInterval(() => { paint().catch(() => {}); }, 30000));
 }
 
 // ---------- 3. المقاعد ----------
@@ -589,14 +633,21 @@ function viewBook() {
               </select></label>
               <label class="field">رقم الإثبات<input class="input ltr" name="idNumber${i}" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="24" required></label>
             </div>
-            <span class="muted small">يطابقه الكمساري مع الإثبات عند الصعود</span>
+            <span class="muted small">يطابقه المضيف مع الإثبات عند الصعود</span>
             </div>
           </div>`).join('')}
+        ${t.points && (t.points.board.length || t.points.drop.length) ? `<div class="card">
+          <h2>وين بتركب ووين بتنزل؟</h2>
+          ${t.points.board.length ? `<label class="field">نقطة الركوب<select class="input" name="boardPoint"><option value="">المحطة الرئيسية${t.station ? ` — ${esc(t.station)}` : ''} (${esc(timeLabel(t.departAt))})</option>${t.points.board.map((p) => `<option value="${p.id}">${esc(p.name)} (${esc(timeLabel(addMin(t.departAt, p.offsetMin)))})</option>`).join('')}</select></label>` : ''}
+          ${t.points.drop.length ? `<label class="field">نقطة النزول<select class="input" name="dropPoint"><option value="">المحطة الرئيسية في ${esc(t.to)}</option>${t.points.drop.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>` : ''}
+        </div>` : ''}
+        ${t.flexiFee ? `<label class="card flexi-pick"><span class="grow"><b>🔄 خليها تذكرة مرنة</b><small>تقدر تغيّر الموعد مرة واحدة بدون رسوم، لحدي 8 ساعات قبل القيام · +${money(t.flexiFee)} للمقعد</small></span><input type="checkbox" name="flexi"></label>` : ''}
         ${menuCard(t.menu || [])}
         <div class="alert err" hidden></div>
         <div class="card flat"><div class="row between"><span>${d.seats.length} × ${money(t.price)}</span><b>${money(t.price * d.seats.length)}</b></div>
           ${d.other ? `<div class="row between"><span>رسوم خدمة «احجز لأهلك» (${d.seats.length} × ${money(t.familyFee)})</span><b>${money(t.familyFee * d.seats.length)}</b></div>` : ''}
           <div class="row between" data-items-row hidden><span>الوجبات والمشروبات</span><b data-items-sum></b></div>
+          <div class="row between" data-flexi-row hidden><span>التذكرة المرنة</span><b>${money((t.flexiFee || 0) * d.seats.length)}</b></div>
           <div class="row between"><span>المجموع</span><b class="price" data-grand>${money(t.price * d.seats.length + (d.other ? t.familyFee * d.seats.length : 0))}</b></div>
           <button class="btn block big" type="submit">احجز وادفع</button>
           <span class="muted small">بعد الضغط يُحجز لك المقعد مؤقتاً حتى ترسل إيصال التحويل</span>
@@ -618,9 +669,12 @@ function viewBook() {
     }
     $('[data-items-row]', form).hidden = !sum;
     $('[data-items-sum]', form).textContent = money(sum);
-    $('[data-grand]', form).textContent = money(base + sum);
+    const fx = form.flexi && form.flexi.checked ? (t.flexiFee || 0) * d.seats.length : 0;
+    $('[data-flexi-row]', form).hidden = !fx;
+    $('[data-grand]', form).textContent = money(base + sum + fx);
     d.items = [...qty].filter(([, v]) => v > 0).map(([itemId, q2]) => ({ itemId, qty: q2 }));
   };
+  if (form.flexi) form.flexi.addEventListener('change', () => paintMenu());
   $$('[data-mi]', form).forEach((b) => b.addEventListener('click', () => {
     const id = Number(b.dataset.mi);
     qty.set(id, Math.min(10, Math.max(0, (qty.get(id) || 0) + Number(b.dataset.step))));
@@ -670,6 +724,9 @@ function viewBook() {
         contactPhone: form.contactPhone.value,
         forOther: d.other,
         items: d.items || [],
+        flexi: Boolean(form.flexi && form.flexi.checked),
+        boardPointId: form.boardPoint && form.boardPoint.value ? Number(form.boardPoint.value) : null,
+        dropPointId: form.dropPoint && form.dropPoint.value ? Number(form.dropPoint.value) : null,
         passengers: d.seats.map((s, i) => ({
           ...(isCompanion(i)
             ? { seatNo: s, name: form[`name${i}`].value, companion: true }
@@ -720,7 +777,7 @@ async function viewOrder(ref, phone) {
     ({ order } = await api('GET', `/api/orders/${encodeURIComponent(ref)}?phone=${encodeURIComponent(phone)}`));
     if (order.status === 'confirmed') cacheTicket(order, phone);
   } catch (ex) {
-    // بدون نت: نعرض التذكرة المحفوظة في الجوال (فيها QR ورمز الكمساري)
+    // بدون نت: نعرض التذكرة المحفوظة في الجوال (فيها QR ورمز المضيف)
     const saved = store.get('rh_tix', {})[order ? order.ref : ref];
     if (ex.code !== 'offline' && ex.status) throw ex;
     if (!saved) throw ex;
@@ -893,7 +950,7 @@ const TI = {
   money: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 3v2.1c1.8.3 3.2 1.4 3.4 3.4h-2.2c-.1-1-.9-1.6-2.2-1.6-1.4 0-2.1.6-2.1 1.4 0 .8.6 1.2 2.6 1.7 2.5.6 4.1 1.5 4.1 3.7 0 1.9-1.4 3-3.6 3.3V21h-2v-2c-2.1-.3-3.7-1.6-3.8-3.7h2.2c.1 1.2 1 1.9 2.6 1.9 1.6 0 2.3-.7 2.3-1.5 0-.9-.6-1.3-2.7-1.8C9.4 13.3 8 12.4 8 10.4c0-1.7 1.3-2.9 3-3.2V3z"/></svg>',
   plate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="2.5" y="6.5" width="19" height="11" rx="2"/><path d="M6 12h3M11 12h7" stroke-linecap="round"/></svg>',
 };
-// التذكرة بهوية الشركة: لونها وشعارها وصورة البص — وتظل فيها هوية رحلتي ورمز الكمساري
+// التذكرة بهوية الشركة: لونها وشعارها وصورة البص — وتظل فيها هوية رحلتي ورمز المضيف
 function brandTicket(order, k, phone) {
   const t = order.trip;
   const color = t.color || '#102C46';
@@ -922,12 +979,13 @@ function brandTicket(order, k, phone) {
         ${row(TI.money, 'قيمة التذكرة', money(k.price))}
         ${row(TI.plate, 'رقم اللوحة', t.plate ? esc(t.plate) : '<span class="muted">يرسل يوم الرحلة</span>')}
         ${row(TI.phone, 'الهاتف', `<span dir="ltr">${esc(k.phone)}</span>`)}
-        ${t.station ? row(TI.pin, 'المحطة', esc(t.station)) : ''}
+        ${order.boardPoint ? row(TI.pin, 'نقطة الركوب', `${esc(order.boardPoint.name)} · ${esc(timeLabel(addMin(t.departAt, order.boardPoint.offsetMin)))}`, 'wide') : t.station ? row(TI.pin, 'المحطة', esc(t.station)) : ''}
+        ${order.dropPoint ? row(TI.pin, 'نقطة النزول', esc(order.dropPoint), 'wide') : ''}
       </div>
       <div class="bt-status ${k.boarded ? 'boarded' : ''}"><span>الحجز:</span><b>${k.boarded ? 'صعد الراكب ✓' : 'تم الدفع ✓'}</b>${k.idText ? `<small>${esc(k.idText)}</small>` : ''}</div>
       <div class="bt-foot">
         <div class="qr bt-qr">${k.qrSvg || ''}</div>
-        <div class="bt-code"><small>رمز الكمساري</small><b>${esc(k.code)}</b><span class="bt-ref" dir="ltr">${esc(order.ref)}</span></div>
+        <div class="bt-code"><small>رمز المضيف</small><b>${esc(k.code)}</b><span class="bt-ref" dir="ltr">${esc(order.ref)}</span></div>
       </div>
     </div>
   </article>`;
@@ -953,10 +1011,11 @@ function renderTickets(order, phone, opts = {}) {
         ${t.cancelled ? '<div class="alert err">ألغت الشركة هذه الرحلة. سنتواصل معك لإرجاع المبلغ.</div>' : ''}
         ${countdown && !t.cancelled ? `<div class="countdown no-print">⏱️ ${esc(countdown)}</div>` : ''}
         ${order.tickets.map((k) => `<div class="stack">${brandTicket(order, k, phone)}
-          <span class="muted small no-print" style="text-align:center;color:#CFE3F0">ما في كاميرا؟ قول الرمز للكمساري وبس</span>
+          <span class="muted small no-print" style="text-align:center;color:#CFE3F0">ما في كاميرا؟ قول الرمز للمضيف وبس</span>
           <a class="btn sun block no-print" target="_blank" rel="noopener" href="${waLink(k.phone, ticketText(order, k, link))}">أرسل التذكرة على واتساب</a></div>`).join('')}
         ${(order.items || []).length ? `<section class="card no-print"><h2>🍽️ طلباتك في الرحلة</h2><span>${esc(order.items.map((i) => `${i.qty} ${i.name}`).join('، '))}</span><span class="muted small">مدفوعة (${money(order.itemsTotal)}) — الشركة بتسلّمها ليك في الرحلة</span></section>` : ''}
         <div class="row no-print"><button class="btn grow" style="background:rgba(255,255,255,.15);color:#fff" data-share-ticket>مشاركة رابط التذكرة</button><button class="btn" style="background:rgba(255,255,255,.15);color:#fff" data-print>طباعة</button></div>
+        ${!t.cancelled && mins > -60 ? `<a class="btn block no-print" style="background:rgba(255,255,255,.15);color:#fff" target="_blank" rel="noopener" href="${esc(order.boardPoint ? mapsLink(order.boardPoint.map || order.boardPoint.name, t.from) : mapsLink(t.station || 'موقف البصات', t.from))}">🧭 وريني الطريق للمحطة</a>` : ''}
         <div class="row no-print">${mins > 0 ? '<button class="btn grow" style="background:rgba(255,255,255,.15);color:#fff" data-ics>📅 أضف للتقويم</button>' : ''}${fromId && toId ? `<a class="btn grow sun" href="#/?from=${toId}&to=${fromId}">↩︎ احجز رحلة العودة</a>` : ''}</div>
         ${opts.offline ? '' : '<div class="stack no-print" data-extras></div>'}
       </main>
@@ -975,7 +1034,8 @@ async function mountExtras(box, order, phone) {
   const trackLink = ex.trackToken ? shareUrl(`#/track/${ex.trackToken}`) : '';
   const cr = ex.cancelRequest;
   box.innerHTML = `
-    ${ex.live ? liveCard(ex.live, t) : ''}
+    ${ex.live ? liveCard(ex.live, t, ex.remainingKm) : ''}
+    ${flexiCard(order)}
     ${trackLink ? `<section class="card"><h2>شارك الرحلة مع أهلك</h2><span class="muted small">رابط فيه حالة الرحلة وموقع البص أثناء الطريق ووقت الوصول المتوقع — بدون بياناتك الشخصية.</span>
       <div class="row"><a class="btn grow" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`تابع رحلتي ${t.from} ← ${t.to} (${dateLabel(t.departAt.slice(0, 10))}):\n${trackLink}`)}">إرسال على واتساب</a><button class="btn soft" data-share-track>مشاركة</button></div></section>` : ''}
     ${ex.amenities.length || ex.policies.baggage || ex.policies.cancel ? `<section class="card">
@@ -992,7 +1052,28 @@ async function mountExtras(box, order, phone) {
       <span class="muted small">السبب: ${esc(cr.reason)}</span>
       ${cr.status === 'approved' || cr.status === 'refunded' ? `<div class="facts"><div class="fact"><span>المبلغ المسترد</span><b>${money(cr.refundAmount)}</b></div>${cr.refundRef ? `<div class="fact"><span>رقم التحويل</span><b dir="ltr" style="text-align:right">${esc(cr.refundRef)}</b></div>` : ''}</div>` : ''}
       ${cr.note ? `<div class="alert info"><span>${esc(cr.note)}</span></div>` : ''}</section>` : ''}
+    ${ex.lost.length || ex.canReportLost ? `<section class="card" data-lost><h2>🧳 المفقودات</h2>
+      ${ex.lost.map((l) => `<div class="lost-row"><div class="row between"><b>${esc(l.description)}</b><span class="badge ${l.status === 'found' || l.status === 'returned' ? 'ok' : l.status === 'closed' ? 'gray' : 'sun'}">${esc(l.statusText)}</span></div>${l.reply ? `<span class="small">رد الشركة: ${esc(l.reply)}</span>` : ''}</div>`).join('')}
+      ${ex.canReportLost ? '<button class="btn soft" data-lost-new>نسيت حاجة في البص؟ بلّغ هنا</button>' : ''}</section>` : ''}
     ${ex.canRequestCancel ? '<button class="btn block" style="background:rgba(255,255,255,.12);color:#fff" data-cancel-req>طلب إلغاء الحجز واسترداد المبلغ</button>' : ''}`;
+  if (ex.live) mountArrivalToggle(box, t, ex.remainingKm);
+  mountFlexi(box, order, phone);
+  // التحديث كل 30 ثانية أثناء الرحلة (حالة البص والمسافة المتبقية)
+  if (ex.live && ex.live.running && !box.dataset.poll) {
+    box.dataset.poll = '1';
+    timers.push(setInterval(() => { if (document.body.contains(box)) mountExtras(box, order, phone); }, 30000));
+  }
+  const ln = $('[data-lost-new]', box);
+  if (ln) ln.addEventListener('click', () => {
+    const s = sheet(`<h2>بلاغ غرض مفقود</h2><span class="muted small">اوصف الغرض كويس (اللون، النوع، وين كان قاعد). الشركة والمضيف بيشوفوا البلاغ ويردوا عليك هنا.</span>
+      <label class="field">وصف الغرض<textarea class="input" name="description" maxlength="300" placeholder="مثلاً: شنطة ظهر سوداء فيها شاحن، كانت تحت المقعد"></textarea></label>
+      <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>إرسال البلاغ</button><button class="btn soft" data-close>رجوع</button></div>`);
+    s.el.querySelector('[data-ok]').addEventListener('click', async (e) => {
+      const err = s.el.querySelector('.alert.err'); err.hidden = true; busy(e.currentTarget, true);
+      try { await api('POST', `/api/orders/${encodeURIComponent(order.ref)}/lost?p=${encodeURIComponent(phone)}`, { description: s.el.querySelector('[name=description]').value }); s.close(); toast('وصل بلاغك للشركة'); mountExtras(box, order, phone); }
+      catch (ex2) { err.textContent = ex2.message; err.hidden = false; busy(e.currentTarget, false); }
+    });
+  });
   const st = $('[data-share-track]', box);
   if (st) st.addEventListener('click', () => shareOrCopy('تتبع رحلتي', `تابع رحلتي ${t.from} ← ${t.to}`, trackLink));
   const rv = $('[data-review]', box);
@@ -1027,11 +1108,41 @@ async function mountExtras(box, order, phone) {
   });
 }
 
+// ---------- التذكرة المرنة: تغيير الموعد ----------
+function flexiCard(order) {
+  const f = order.flexi;
+  if (!f || !f.has) return '';
+  return `<section class="card flexi-card"><div class="row between"><h2>🔄 تذكرة مرنة</h2><span class="badge ${f.canChange ? 'ok' : 'gray'}">${f.used ? 'اتغيّر الموعد' : f.canChange ? 'تقدر تغيّر' : 'مقفولة'}</span></div>
+    ${order.changedFrom ? `<span class="small">الموعد القديم كان ${esc(dateLabel(order.changedFrom.slice(0, 10)))} ${esc(timeLabel(order.changedFrom))}</span>` : ''}
+    <span class="muted small">${f.canChange ? `تقدر تغيّر موعد رحلتك مرة واحدة بدون رسوم، لحدي ${f.deadlineHours} ساعات قبل القيام، لرحلة من نفس الشركة بنفس السعر أو أقل.` : esc(f.why)}</span>
+    ${f.canChange ? '<button class="btn" data-flexi>اختار موعد جديد</button>' : ''}</section>`;
+}
+function mountFlexi(root, order, phone) {
+  const b = $('[data-flexi]', root);
+  if (!b) return;
+  b.addEventListener('click', async () => {
+    busy(b, true);
+    let r;
+    try { r = await api('GET', `/api/orders/${encodeURIComponent(order.ref)}/change-options?p=${encodeURIComponent(phone)}`); } catch (ex) { toast(ex.message, 'err'); busy(b, false); return; }
+    busy(b, false);
+    const s = sheet(`<h2>اختار الموعد الجديد</h2><span class="muted small">رحلات نفس الشركة والمسار بسعر ${money(r.paid)} أو أقل، وفيها ${r.seats} مقعد فاضي على الأقل. التغيير مرة واحدة بس.</span>
+      <div class="stack flexi-list">${r.options.length ? r.options.map((x) => `<button type="button" class="flexi-opt" data-to="${x.id}"><span class="grow"><b>${esc(dateLabel(x.departAt.slice(0, 10)))} · ${esc(timeLabel(x.departAt))}</b><small>${esc(x.vehicle)}${x.station ? ' · ' + esc(x.station) : ''} · ${x.seatsLeft} مقعد فاضي</small></span><b>${money(x.price)}</b></button>`).join('') : '<div class="empty">ما في رحلات متاحة بنفس السعر أو أقل في الـ30 يوم الجاية.</div>'}</div>
+      <div class="alert err" hidden></div><button class="btn soft" data-close>رجوع</button>`);
+    s.el.querySelectorAll('[data-to]').forEach((opt) => opt.addEventListener('click', async () => {
+      if (!(await confirmSheet('تأكيد تغيير الموعد؟ بيتغير رمز المضيف والـ QR، والتغيير ما بيتكرر.', 'غيّر الموعد'))) return;
+      try {
+        const res = await api('POST', `/api/orders/${encodeURIComponent(order.ref)}/change?p=${encodeURIComponent(phone)}`, { tripId: Number(opt.dataset.to) });
+        s.close(); toast(`اتغير الموعد — المقاعد ${res.seats.join('، ')}`); route();
+      } catch (ex) { const er = s.el.querySelector('.alert.err'); er.textContent = ex.message; er.hidden = false; }
+    }));
+  });
+}
+
 function ticketText(order, k, link) {
   const t = order.trip;
   return [`تذكرة رحلتي`, `${t.from} ← ${t.to}`, `${dateLabel(t.departAt.slice(0, 10))} · ${timeLabel(t.departAt)}`,
     `${t.company}${t.station ? ' · ' + t.station : ''}${t.plate ? ' · لوحة ' + t.plate : ''}`, `الحضور ${timeLabel(minusMinutes(t.departAt, t.checkinMin ?? 60))} · القيام ${timeLabel(t.departAt)}`,
-    `المقعد ${k.seatNo} · ${k.name}`, `رمز الكمساري: ${k.code}`, link].join('\n');
+    `المقعد ${k.seatNo} · ${k.name}`, `رمز المضيف: ${k.code}`, link].join('\n');
 }
 function waLink(phone, text) {
   return `https://wa.me/${String(phone).replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
@@ -1239,16 +1350,19 @@ function viewMore() {
         ${item('#/help', TAB.support, 'تواصل معنا', 'سمية وفريقها يردوا عليك فوراً')}
         ${item('', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></svg>', 'شارك رحلتي مع أهلك وأصحابك', 'رابط التطبيق على واتساب', 'data-share-app')}
         ${item('/company', ICONS.bus || TAB.book, 'عندك شركة نقل؟', 'سجّل شركتك وبيع تذاكرك أونلاين')}
+        ${item('', '<b style="font-size:15px">A/ع</b>', lang() === 'en' ? 'اللغة: English' : 'اللغة: العربية', lang() === 'en' ? 'Switch to Arabic — التبديل للعربية' : 'Switch to English — التبديل للإنجليزية', 'data-lang-switch')}
       </div>
       <section class="card"><h2>كيف تحجز؟</h2>
-        <ol class="howto"><li>اختار من وين لوين واليوم والشركة</li><li>اختار مقعدك من خريطة البص، وأضف وجبتك لو داير</li><li>حوّل المبلغ لحساب الشركة وارفع الإيصال ورقم العملية</li><li>تجيك التذكرة فيها QR ورمز الكمساري، وتقدر تشاركها على واتساب</li></ol>
+        <ol class="howto"><li>اختار من وين لوين واليوم والشركة</li><li>اختار مقعدك من خريطة البص، وأضف وجبتك لو داير</li><li>حوّل المبلغ لحساب الشركة وارفع الإيصال ورقم العملية</li><li>تجيك التذكرة فيها QR ورمز المضيف، وتقدر تشاركها على واتساب</li></ol>
       </section>
       <span class="muted small" style="text-align:center">رحلتي · تذاكر السفر بين مدن السودان</span>
     </main>${bottomNav('more')}`;
+  $('[data-lang-switch]', app).addEventListener('click', () => setLang(lang() === 'en' ? 'ar' : 'en'));
   $('[data-share-app]', app).addEventListener('click', () => { shareOrCopy('رحلتي', 'احجز مقعدك في البصات بين مدن السودان من موبايلك — تطبيق رحلتي', location.origin + '/'); });
 }
 
 async function navigate() { paintTabbar(); await route(); paintTabbar(); }
+initI18n();
 window.addEventListener('hashchange', navigate);
 navigate();
 registerSW();

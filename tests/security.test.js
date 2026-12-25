@@ -18,8 +18,8 @@ test.before(async () => {
   await co.login('0933200001', 'company-pass-1');
   await rival.login('0933200002', 'company-pass-2');
   await co.put('/api/company/payment', { bank: 'بنك الخرطوم', account: '1234567', holder: 'الضحية', note: '', password: 'company-pass-1' });
-  await co.post('/api/company/inspectors', { name: 'كمساري', phone: '0944200001', password: 'inspector-pass' });
-  await rival.post('/api/company/inspectors', { name: 'كمساري منافس', phone: '0944200002', password: 'inspector-pass' });
+  await co.post('/api/company/inspectors', { name: 'مضيف', phone: '0944200001', password: 'inspector-pass' });
+  await rival.post('/api/company/inspectors', { name: 'مضيف منافس', phone: '0944200002', password: 'inspector-pass' });
   await ins.login('0944200001', 'inspector-pass');
   await rivalIns.login('0944200002', 'inspector-pass');
   const C = Object.fromEntries((await co.get('/api/cities')).data.cities.map((c) => [c.name, c.id]));
@@ -52,7 +52,7 @@ test('انتحال عنوان IP عبر X-Forwarded-For ما بيتجاوز حد
   assert.ok(blocked, 'لازم يتقفل الرقم بعد محاولات قليلة حتى مع تغيير العنوان');
 });
 
-test('ترويسات الأمان موجودة، والموقع مسموح لصفحاتنا (تتبع الكمساري)', async () => {
+test('ترويسات الأمان موجودة، والموقع مسموح لصفحاتنا (تتبع المضيف)', async () => {
   const r = await raw('/inspector');
   assert.match(r.headers.get('permissions-policy'), /geolocation=\(self\)/);
   assert.match(r.headers.get('content-security-policy'), /script-src 'self'/);
@@ -89,12 +89,12 @@ test('شركة ما تقدر تلمس بيانات شركة تانية (IDOR)', 
     const r = await rival[m](u, b);
     assert.ok([403, 404].includes(r.status), `${m} ${u} رجع ${r.status}`);
   }
-  // كمساري شركة تانية
+  // مضيف شركة تانية
   assert.equal((await rivalIns.get(`/api/inspector/trips/${S.trip}/manifest`)).status, 404);
   assert.equal((await rivalIns.post(`/api/inspector/trips/${S.trip}/status`, { status: 'departed' })).status, 404);
   const tk = db.get().prepare('SELECT id FROM tickets WHERE order_id = ?').get(id).id;
   assert.equal((await rivalIns.post('/api/inspector/board', { tripId: S.trip, items: [{ ticketId: tk, at: Date.now() }] })).status, 404);
-  // الأدوار: شركة ما تدخل الإدارة، وكمساري ما يدخل الشركة
+  // الأدوار: شركة ما تدخل الإدارة، ومضيف ما يدخل الشركة
   assert.equal((await co.get('/api/admin/overview')).status, 403);
   assert.equal((await co.post(`/api/admin/topups/${S.topup}/approve`)).status, 403);
   assert.equal((await ins.get('/api/company/wallet')).status, 403);

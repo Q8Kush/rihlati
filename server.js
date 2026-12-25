@@ -33,7 +33,7 @@ const SECURITY_HEADERS = {
   ].join('; '),
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
-  // الموقع مسموح لصفحاتنا فقط (تطبيق الكمساري يرسل موقع البص) — كان مقفولاً بالكامل ويعطّل التتبع
+  // الموقع مسموح لصفحاتنا فقط (تطبيق المضيف يرسل موقع البص) — كان مقفولاً بالكامل ويعطّل التتبع
   'Permissions-Policy': 'camera=(self), geolocation=(self), microphone=(), payment=(), usb=()',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Resource-Policy': 'same-origin',

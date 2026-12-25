@@ -32,7 +32,7 @@ function allocateCode(db, travelDate) {
   throw new Error('no ticket codes left for ' + travelDate);
 }
 
-// تنظيف ما يكتبه الكمساري: أحرف صغيرة، أرقام عربية، مسافات
+// تنظيف ما يكتبه المضيف: أحرف صغيرة، أرقام عربية، مسافات
 function normalizeCode(input) {
   const s = String(input || '')
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))

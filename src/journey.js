@@ -17,7 +17,7 @@ function companyTrip(companyId, tripId) {
   return t;
 }
 
-// ---------- حالة الرحلة (من الكمساري أو إدارة الشركة) ----------
+// ---------- حالة الرحلة (من المضيف أو إدارة الشركة) ----------
 const OPS = ['boarding', 'departed', 'delayed', 'arrived'];
 function setStatus(companyId, userId, tripId, body) {
   const status = String(body.status || '');
@@ -51,7 +51,7 @@ function events(tripId) {
     .map((e) => ({ ...e, text: e.status === 'delayed' ? `تأخير ${e.delayMin} دقيقة` : tripinfo.OP_AR[e.status] }));
 }
 
-// ---------- الموقع (GPS من جوال الكمساري أثناء الرحلة فقط) ----------
+// ---------- الموقع (GPS من جوال المضيف أثناء الرحلة فقط) ----------
 function pushLocation(companyId, tripId, body) {
   const lat = Number(body.lat), lng = Number(body.lng);
   const acc = body.acc === undefined ? null : Number(body.acc);
@@ -91,6 +91,7 @@ function trackByToken(token) {
       kind: t.kind, vehicle: t.vehicle_label, durationMin: t.duration_min || 0, cancelled: t.status === 'cancelled',
     },
     live: liveView(t),
+    remainingKm: require('./features').remainingKm(t, liveView(t).location),
   };
 }
 
@@ -129,6 +130,9 @@ function orderExtras(ref, phone) {
     canReview: confirmed && !review && (boarded > 0 || Boolean(t.arrived_at)),
     review,
     cancelRequest: cr,
+    lost: require('./features').lostForOrder(o.id),
+    canReportLost: confirmed && Date.parse(t.depart_at + ':00+02:00') <= Date.now() + 3600000 && Date.now() - Date.parse(t.depart_at + ':00+02:00') < 30 * 86400000,
+    remainingKm: confirmed ? require('./features').remainingKm(t, liveView(t).location) : null,
     canRequestCancel: confirmed && !cr && !boarded && !departedOrPast && t.status !== 'cancelled',
   };
 }
@@ -256,6 +260,8 @@ function tripDetails(id) {
     ...base,
     policies: { baggage: t.baggage_policy || '', cancel: t.cancel_policy || '' },
     menu: require('./extras').listMenu(t.company_id),
+    points: require('./features').pointsForTrip(t),
+    eliteStats: require('./features').eliteStats(t.company_id),
     reviews: listReviews(t.company_id, { limit: 5 }).map(({ hidden, ...r }) => r),
   };
 }
@@ -287,12 +293,12 @@ function connections(fromId, toId, date) {
 }
 
 module.exports = {
-  setStatus, pushLocation, liveView, trackByToken, orderExtras, addReview, listReviews, replyReview, hideReview,
+  setStatus, pushLocation, liveView, trackByToken, orderExtras, passengerOrder, addReview, listReviews, replyReview, hideReview,
   requestCancel, listCancelRequests, decideCancel, markRefunded, tripDetails, connections, CR_AR,
 };
 Object.setPrototypeOf(CR_AR, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 
-// ---------- بلاغات الرحلة (الكمساري ← الشركة) ----------
+// ---------- بلاغات الرحلة (المضيف ← الشركة) ----------
 const REPORT_KINDS = { passenger: 'مشكلة راكب', vehicle: 'عطل في البص', safety: 'حادث أو سلامة', delay: 'تأخير', other: 'أخرى' };
 Object.setPrototypeOf(REPORT_KINDS, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 function addReport(companyId, userId, tripId, body) {

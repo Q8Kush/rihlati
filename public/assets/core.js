@@ -569,7 +569,7 @@ export async function download(url, fallbackName) {
 }
 
 
-// ---------- الشريط السفلي المشترك (الشركة والكمساري والمسافر) ----------
+// ---------- الشريط السفلي المشترك (الشركة والمضيف والمسافر) ----------
 export const TICONS = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V10l8-5.5 8 5.5v9.5"/><path d="M9.5 19.5v-5.5h5v5.5"/><path d="M3 20h18"/></svg>',
   trips: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M8.2 6h6.3a3.5 3.5 0 0 1 0 7h-5a3.5 3.5 0 0 0 0 7h6.3"/></svg>',
