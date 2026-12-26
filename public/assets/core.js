@@ -1,6 +1,20 @@
 // أدوات مشتركة لكل أقسام زول سيوبر
-export const LOGO = (bg = '#102C46', mark = '#FFFFFF', pin = '#D6AE65') =>
-  `<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="20" fill="${bg}"/><path d="M14 62 q 10 -10 20 0 t 20 0 t 20 0" fill="none" stroke="${mark}" stroke-width="6" stroke-linecap="round"/><path d="M44 18 c -9 0 -14 7 -14 13 c 0 9 14 21 14 21 s 14 -12 14 -21 c 0 -6 -5 -13 -14 -13 z" fill="${pin}"/><circle cx="44" cy="31" r="5" fill="${bg}"/></svg>`;
+// شعار زول سيوبر: بص بخطوط سرعة يحمل تذكرة فيها Z — من عائلة شعار زول فود. لكل بوابة لونها.
+export const PORTAL = { passenger: '#00A39A', inspector: '#E8A317', company: '#0B63C9', admin: '#6C4AB6' };
+const DARK_PORTAL = { company: '#F2C14E', admin: '#F2C14E' }; // البوابات الغامقة: البص أبيض والتذكرة ذهبية
+export const BUS_MARK = (ink, box, z) =>
+  `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h9M1 29h9" stroke="${box}" stroke-width="5"/>` +
+  `<path d="M24 6H88Q98 6 100 16L102 30V40Q102 44 98 44H24Q18 44 18 38V12Q18 6 24 6Z" stroke="${ink}" stroke-width="5"/>` +
+  `<path d="M84 13H92Q95 13 96 17L97 26H84Z" stroke="${ink}" stroke-width="4"/><rect x="62" y="13" width="15" height="13" rx="3" stroke="${ink}" stroke-width="4"/>` +
+  `<path d="M29 11H51Q56 11 56 16V20A4 4 0 0 0 56 28V32Q56 37 51 37H29Q24 37 24 32V28A4 4 0 0 0 24 20V16Q24 11 29 11Z" fill="${box}" stroke="none"/>` +
+  `<path d="M34 18H46L34 30H46" stroke="${z}" stroke-width="3.8" stroke-linecap="square" stroke-linejoin="miter"/>` +
+  `<circle cx="36" cy="53" r="8" stroke="${ink}" stroke-width="5"/><circle cx="84" cy="53" r="8" stroke="${ink}" stroke-width="5"/></g>`;
+export const LOGO = (bg = PORTAL.passenger, ink = '#111111', box = '#111111', z = bg) =>
+  `<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="20" fill="${bg}"/><g transform="translate(8 22) scale(.6667)">${BUS_MARK(ink, box, z)}</g></svg>`;
+// مربع بلون البوابة (للدخول والتذكرة)
+export const logoTile = (p = 'passenger') => DARK_PORTAL[p] ? LOGO(PORTAL[p], '#FFFFFF', DARK_PORTAL[p], PORTAL[p]) : LOGO(PORTAL[p], '#111111', '#111111', PORTAL[p]);
+// مربع أبيض (فوق الشريط الملوّن)
+export const logoWhite = (p = 'passenger') => LOGO('#FFFFFF', '#111111', PORTAL[p], '#111111');
 
 export const ICONS = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
@@ -137,7 +151,7 @@ export function confirmSheet(message, okLabel = 'تأكيد', danger = false) {
 export function renderLogin(root, { role, title, onSuccess, logo, allowEmail = false }) {
   root.innerHTML = `
     <form class="login" novalidate>
-      <div class="brand">${logo || LOGO()}<span>زول سيوبر</span></div>
+      <div class="brand">${logo || logoTile()}<span>زول سيوبر</span></div>
       <h1>${esc(title)}</h1>
       <div class="card">
         <label class="field">${allowEmail ? 'البريد الإلكتروني أو رقم الهاتف' : 'رقم الهاتف'}<input class="input ltr" name="phone" type="${allowEmail ? 'text' : 'tel'}" inputmode="${allowEmail ? 'email' : 'tel'}" autocapitalize="off" autocomplete="username" required></label>

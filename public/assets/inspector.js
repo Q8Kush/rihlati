@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, mountInstall, tabbarHTML, TICONS, canOfferInstall, toast, confirmSheet, busy, dateLabel, timeLabel, clockLabel, sudanNowDT, $, $$, renderLogin, logout, sheet, registerSW,
+  LOGO, logoTile, logoWhite, ICONS, esc, api, vehicleName, mountInstall, tabbarHTML, TICONS, canOfferInstall, toast, confirmSheet, busy, dateLabel, timeLabel, clockLabel, sudanNowDT, $, $$, renderLogin, logout, sheet, registerSW,
 } from './core.js';
 
 const app = document.getElementById('app');
@@ -129,7 +129,7 @@ async function pollAlerts() {
 // ---------- قائمة الرحلات ----------
 async function viewTrips(tab = 'today') {
   app.innerHTML = `
-    <header class="topbar"><span class="brand">${LOGO('#0F9D94', '#FFFFFF', '#D6AE65')}<span>المضيف</span></span>
+    <header class="topbar"><span class="brand">${logoWhite('inspector')}<span>المضيف</span></span>
       <div class="title" style="text-align:left"><small>${esc(user.company || '')}</small><b>${esc(user.name)}</b></div>
       </header>
     <div class="netbar"></div><div class="stack" data-alerts style="padding:8px 12px 0"></div>
@@ -501,7 +501,7 @@ function insTabs() {
 function viewAccount() {
   const pending = queue.all().length;
   app.innerHTML = `
-    <header class="topbar"><span class="brand">${LOGO('#0F9D94', '#FFFFFF', '#D6AE65')}<span>حسابي</span></span><div class="title"></div></header>
+    <header class="topbar"><span class="brand">${logoWhite('inspector')}<span>حسابي</span></span><div class="title"></div></header>
     <div class="netbar"></div>
     <main>
       <section class="card"><div class="row" style="gap:12px"><span class="avatar-lg">${esc(String(user.name || 'ك').trim().charAt(0))}</span>
@@ -534,7 +534,7 @@ async function boot() {
   }
   if (!me || me.role !== 'inspector') {
     ls.del('rh_ins_user');
-    renderLogin(app, { role: 'inspector', title: 'دخول المضيف', logo: LOGO('#0F9D94', '#FFFFFF', '#D6AE65'), onSuccess: () => location.reload() });
+    renderLogin(app, { role: 'inspector', title: 'دخول المضيف', logo: logoTile('inspector'), onSuccess: () => location.reload() });
     app.querySelector('.login').insertAdjacentHTML('beforeend', '<div data-install></div>');
     mountInstall(app.querySelector('.login [data-install]'), { appName: 'المضيف', className: 'btn soft block' });
     return;

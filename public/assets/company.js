@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, toast, money, dateLabel, timeLabel, addDays, sudanToday, sudanNowDT, busy, $, $$,
+  LOGO, logoTile, logoWhite, ICONS, esc, api, toast, money, dateLabel, timeLabel, addDays, sudanToday, sudanNowDT, busy, $, $$,
   renderLogin, currentUser, logout, sheet, confirmSheet, mountPasswordForm,
   tabbarHTML, TICONS, orderCardHTML, bindOrderCards, mountPaymentForm, companyName, mountChat, vehicleName,
   lineChart, barChart, kpi, KICONS, download,
@@ -84,7 +84,7 @@ function coTabs() {
 }
 function shell(active, title, body, actions = '', sub = '') {
   app.innerHTML = `<header class="co-top">
-      <span class="brand">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}<span>${companyName(user.company || 'زول سيوبر', bookStatus && bookStatus.verified)}</span></span>
+      <span class="brand">${logoWhite('company')}<span>${companyName(user.company || 'زول سيوبر', bookStatus && bookStatus.verified)}</span></span>
       <span class="grow"></span>
       ${pendingCount ? `<a class="badge sun" href="#/orders?status=pending_review">${pendingCount} إيصال</a>` : ''}
       <button type="button" class="icon-btn" data-logout aria-label="خروج" title="خروج">${ICONS.logout}</button>
@@ -1047,7 +1047,7 @@ function route() {
   user = await currentUser();
   if (!user || user.role !== 'company') {
     app.className = 'app';
-    renderLogin(app, { role: 'company', title: 'لوحة الشركة', logo: LOGO('#102C46', '#FFFFFF', '#D6AE65'), onSuccess: () => location.reload() });
+    renderLogin(app, { role: 'company', title: 'لوحة الشركة', logo: logoTile('company'), onSuccess: () => location.reload() });
     return;
   }
   const [c, pay, pend, wal] = await Promise.all([api('GET', '/api/cities'), api('GET', '/api/company/payment'),

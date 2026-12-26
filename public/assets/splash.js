@@ -5,7 +5,7 @@
   try { seen = sessionStorage.getItem('rh_splash' + location.pathname) === '1'; sessionStorage.setItem('rh_splash' + location.pathname, '1'); } catch (e) { /* التخزين مقفول */ }
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (seen) { root.classList.add('no-splash'); return; }
-  var wait = reduce ? 500 : 2100;
+  var wait = reduce ? 500 : 2600;
   var start = Date.now();
   function hide() {
     var el = document.getElementById('splash');

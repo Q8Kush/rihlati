@@ -14,12 +14,29 @@
   --side-bg: var(--navy); --side-active: rgba(255,255,255,.12); --side-active-bar: var(--gold);
   --font: 'Tajawal', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, system-ui, sans-serif;
 }
-body[data-theme="company"] { --primary: var(--navy); --primary-soft: #E7EEF5; --side-bg: var(--navy); --side-active-bar: var(--teal); }
-body[data-theme="admin"] {
-  --primary: #3867D6; --primary-soft: #E9EFFC; --accent: #6750D8; --bg: #F5F7FB;
-  --side-bg: #171D2B; --side-active: linear-gradient(90deg, rgba(56,103,214,.28), rgba(103,80,216,.28)); --side-active-bar: #6750D8;
+/* لكل بوابة لونها (اختيار المالك): العميل فيروزي، المضيف عسلي، الشركة أزرق، الإدارة بنفسجي */
+body[data-theme] { --hero-a: var(--navy); --hero-b: var(--navy-2); --splash-a: var(--primary); --splash-b: var(--navy-2); }
+body[data-theme="passenger"] {
+  --navy: #00756E; --navy-2: #005A55; --nile: #00756E; --nile-dark: #005A55; --nile-soft: #E3F4F2; --nile-line: #C9E5E1;
+  --primary: #00857D; --primary-soft: #E0F4F2; --on-primary: #FFFFFF; --accent: var(--gold);
+  --hero-a: #006B65; --hero-b: #00A39A; --splash-a: #00A39A; --splash-b: #005A55;
+  --shadow: 0 1px 2px rgba(0, 90, 85, .06), 0 8px 24px rgba(0, 90, 85, .08);
 }
-body[data-theme="inspector"] { --primary: var(--navy); --primary-soft: #E7EEF5; --accent: var(--teal); }
+body[data-theme="inspector"] {
+  --navy: #7A4E00; --navy-2: #5C3A00; --nile: #7A4E00; --nile-dark: #5C3A00; --nile-soft: #FDF3DC; --nile-line: #EFDDB0;
+  --primary: #E8A317; --primary-soft: #FDF1D6; --on-primary: #1F1500; --accent: #00A39A;
+  --hero-a: #C98800; --hero-b: #E8A317; --splash-a: #C08400; --splash-b: #6B4500;
+}
+body[data-theme="company"] {
+  --navy: #0B4FA3; --navy-2: #083B7A; --nile: #0B4FA3; --nile-dark: #083B7A; --nile-soft: #E6EFFB; --nile-line: #CCDCF3;
+  --primary: #0B63C9; --primary-soft: #E6EFFB; --on-primary: #FFFFFF; --accent: var(--gold);
+  --side-bg: #0A3F80; --side-active-bar: #F2C14E; --splash-a: #0B63C9; --splash-b: #083B7A;
+}
+body[data-theme="admin"] {
+  --navy: #4F3391; --navy-2: #3A2570; --nile: #4F3391; --nile-dark: #3A2570; --nile-soft: #EFEAFA; --nile-line: #DCD2F2;
+  --primary: #6C4AB6; --primary-soft: #EFEAFA; --on-primary: #FFFFFF; --accent: #F2C14E; --bg: #F6F5FB;
+  --side-bg: #33215F; --side-active: rgba(242,193,78,.18); --side-active-bar: #F2C14E; --splash-a: #6C4AB6; --splash-b: #33215F;
+}
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -396,24 +413,29 @@ tbody tr:hover td { background: #FAFBFD; }
 
 /* ---------- شاشة الافتتاح ---------- */
 .splash { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-  background: radial-gradient(120% 80% at 50% 30%, #17466E 0%, #102C46 55%, #0B2236 100%); color: #fff; overflow: hidden;
+  background: radial-gradient(120% 80% at 50% 30%, var(--splash-a) 0%, var(--splash-b) 100%); color: #fff; overflow: hidden;
   transition: opacity .5s ease, transform .55s cubic-bezier(.7,0,.3,1); }
 .no-splash .splash { display: none; }
 .splash.out { opacity: 0; transform: translateY(-6%) scale(1.04); pointer-events: none; }
-.splash-glow { position: absolute; width: 340px; height: 340px; border-radius: 50%; background: radial-gradient(circle, rgba(15,157,148,.35), transparent 65%); top: calc(50% - 250px); animation: sp-glow 2.2s ease-in-out both; }
+.splash-glow { position: absolute; width: 340px; height: 340px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.22), transparent 65%); top: calc(50% - 250px); animation: sp-glow 2.2s ease-in-out both; }
 .splash-mark { width: 112px; height: 112px; position: relative; filter: drop-shadow(0 14px 30px rgba(0,0,0,.35)); animation: sp-pop .55s cubic-bezier(.2,1.4,.4,1) both; }
 .splash-mark .s-tile { fill: #FFFFFF; }
-.splash-mark .s-road { fill: none; stroke: #102C46; stroke-width: 6; stroke-linecap: round; stroke-dasharray: 80; stroke-dashoffset: 80; animation: sp-draw .7s .35s ease-out forwards; }
-.splash-mark .s-pin path { fill: #D6AE65; }
-.splash-mark .s-pin circle { fill: #FFFFFF; }
-.splash-mark .s-pin { transform-origin: 44px 52px; opacity: 0; animation: sp-drop .65s .85s cubic-bezier(.3,1.6,.5,1) forwards; }
-.splash-mark .s-ring { fill: none; stroke: #0F9D94; stroke-width: 1.6; opacity: 0; transform-origin: 44px 54px; animation: sp-ring .9s 1.25s ease-out forwards; }
-.splash-word { font-size: 40px; font-weight: 800; letter-spacing: .5px; margin-top: 14px; clip-path: inset(0 0 0 100%); animation: sp-wipe .6s 1s cubic-bezier(.6,0,.2,1) forwards; }
-.splash-tag { font-size: 14px; color: #CFE3F0; opacity: 0; transform: translateY(8px); animation: sp-up .5s 1.3s ease-out forwards; }
-.splash-lane { position: absolute; bottom: calc(14% + env(safe-area-inset-bottom)); left: 0; right: 0; height: 40px; }
-.splash-dash { position: absolute; left: 10%; right: 10%; bottom: 4px; border-top: 2px dashed rgba(214,174,101,.45); }
-.splash-bus { position: absolute; bottom: 7px; width: 64px; height: 30px; right: -70px; transform: scaleX(-1); animation: sp-bus 1.7s .45s cubic-bezier(.45,.05,.4,1) forwards; }
-.splash-bus rect { fill: #D6AE65; } .splash-bus .w { fill: #102C46; } .splash-bus .t { fill: #0B2236; stroke: #CFE3F0; stroke-width: 1.5; }
+/* البص يدخل من الطرف وعجلاته بتلف، يقيف بهزة خفيفة، وبعدين التذكرة تنزل في مكانها */
+.splash-mark .s-ink { stroke: #111111; }
+.splash-mark .s-lines { stroke: var(--primary); animation: sp-lines .22s linear 6 alternate, sp-fade .4s 1.25s ease forwards; }
+.splash-mark .s-box { fill: var(--primary); }
+.splash-mark .s-z { stroke: #111111; fill: none; }
+.splash-mark .s-ride { transform: translateX(-130px); animation: sp-ride 1.15s .2s cubic-bezier(.25,.9,.3,1.12) forwards; }
+.splash-mark .s-wheel { transform-box: fill-box; transform-origin: center; animation: sp-spin .32s linear 4 .2s; }
+.splash-mark .s-tick { opacity: 0; transform: translateY(-30px); animation: sp-tick .55s 1.25s cubic-bezier(.3,1.6,.5,1) forwards; }
+.splash-hello { font-size: 15px; font-weight: 500; opacity: 0; margin-top: 16px; animation: sp-up .45s 1.35s ease-out forwards; }
+@keyframes sp-ride { 0% { transform: translateX(-130px); } 80% { transform: translateX(3px); } 100% { transform: none; } }
+@keyframes sp-spin { to { transform: rotate(360deg); } }
+@keyframes sp-lines { from { opacity: 1; } to { opacity: .25; } }
+@keyframes sp-fade { to { opacity: 0; } }
+@keyframes sp-tick { to { opacity: 1; transform: none; } }
+.splash-word { font-size: 40px; font-weight: 800; letter-spacing: .5px; margin-top: 0; line-height: 1.2; clip-path: inset(0 0 0 100%); animation: sp-wipe .6s 1.5s cubic-bezier(.6,0,.2,1) forwards; }
+.splash-tag { font-size: 14px; color: rgba(255,255,255,.85); opacity: 0; transform: translateY(8px); animation: sp-up .5s 1.8s ease-out forwards; }
 @keyframes sp-pop { from { transform: scale(.4) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes sp-draw { to { stroke-dashoffset: 0; } }
 @keyframes sp-drop { 0% { opacity: 0; transform: translateY(-34px) scale(.8); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
@@ -422,8 +444,7 @@ tbody tr:hover td { background: #FAFBFD; }
 @keyframes sp-up { to { opacity: 1; transform: none; } }
 @keyframes sp-bus { 0% { right: -70px; } 100% { right: calc(100% + 70px); } }
 @keyframes sp-glow { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .splash *, .splash { animation-duration: .01s !important; animation-delay: 0s !important; } .splash-bus { display: none; } }
-
+@media (prefers-reduced-motion: reduce) { .splash *, .splash { animation-duration: .01s !important; animation-delay: 0s !important; } 
 /* هوية التذكرة في بوابة الشركة */
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .swatch { width: 40px; height: 40px; border-radius: 12px; border: 3px solid #fff; box-shadow: 0 0 0 1.5px var(--nile-line); cursor: pointer; padding: 0; position: relative; }
@@ -483,3 +504,9 @@ body.has-tabbar { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
 body.has-tabbar .sticky-foot { bottom: calc(72px + env(safe-area-inset-bottom)); padding-bottom: 12px; }
 @media (min-width: 900px) { body.has-tabbar { padding-bottom: 100px; } body.has-tabbar .sticky-foot { bottom: 86px; } }
 .elite-line { border-bottom: 1px dashed var(--nile-line); padding: 6px 0; font-size: 14px; }
+/* المضيف: لون العسلي فاتح، فالنصوص الملوّنة فوق الأبيض تاخد العسلي الغامق عشان تتقري */
+body[data-theme="inspector"] a, body[data-theme="inspector"] .login .brand, body[data-theme="inspector"] .btn.soft,
+body[data-theme="inspector"] .btn.ghost, body[data-theme="inspector"] .icon-btn.light, body[data-theme="inspector"] .bottom-nav a[aria-current="page"],
+body[data-theme="inspector"] .drawer nav a[aria-current="page"], body[data-theme="inspector"] .chat-actions a, body[data-theme="inspector"] .chat-actions button { color: var(--navy); }
+body[data-theme="inspector"] .btn.ghost, body[data-theme="inspector"] .chat-actions a, body[data-theme="inspector"] .chat-actions button { border-color: var(--navy); }
+body[data-theme="inspector"] .status-tabs a[aria-current="page"], body[data-theme="inspector"] .leg-no { color: var(--on-primary); }

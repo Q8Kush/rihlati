@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$,
+  LOGO, logoTile, logoWhite, ICONS, esc, api, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$,
   renderLogin, currentUser, logout, sheet, confirmSheet, menuButton, orderCardHTML, bindOrderCards, mountPasswordForm, companyName, askReason,
   lineChart, barChart, donut, kpi, KICONS, download, vehicleName,
 } from './core.js';
@@ -23,7 +23,7 @@ function shell(active, title, body, actions = '', sub = '') {
     <div class="drawer-backdrop" data-drawer-close></div>
     <div class="shell">
     <nav class="side" aria-label="أقسام الإدارة">
-      <span class="brand">${LOGO('#FFFFFF', '#171D2B', '#D6AE65')}<span>زول سيوبر<small style="display:block;font-size:11px;font-weight:500;opacity:.65">لوحة الإدارة</small></span></span>
+      <span class="brand">${logoWhite('admin')}<span>زول سيوبر<small style="display:block;font-size:11px;font-weight:500;opacity:.65">لوحة الإدارة</small></span></span>
       ${NAV.map(([g, items]) => `<span class="nav-group">${g}</span>${items.map(([k, l, i]) => `<a href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${ico(i)}${l}${badges[k] ? `<span class="count">${badges[k]}</span>` : ''}</a>`).join('')}`).join('')}
       <span class="grow"></span>
       <a href="#" data-logout>${ICONS.logout.replace('<svg', '<svg width="18" height="18"')}خروج</a>
@@ -87,12 +87,12 @@ async function viewHome(q) {
       ${kpi({ label: 'رضا العملاء', value: k.satisfaction.count ? `${k.satisfaction.value}<small style="font-size:14px;color:var(--muted)"> / 5</small>` : '—', sub: `${k.satisfaction.count} تقييم`, icon: KICONS.star, href: '#/reviews' })}
     </div>
     <div class="cols">
-      <section class="panel span-8"><header><h2>اتجاه الحجوزات</h2><span class="legend"><span><i style="background:#3867D6"></i>حجوزات مؤكدة</span></span></header>
-        ${lineChart([{ name: 'الحجوزات', color: '#3867D6', data: o.series.bookings }])}</section>
+      <section class="panel span-8"><header><h2>اتجاه الحجوزات</h2><span class="legend"><span><i style="background:#6C4AB6"></i>حجوزات مؤكدة</span></span></header>
+        ${lineChart([{ name: 'الحجوزات', color: '#6C4AB6', data: o.series.bookings }])}</section>
       <section class="panel span-4"><header><h2>حسب وسيلة النقل</h2><span class="muted">تذاكر مؤكدة</span></header>
-        ${donut(o.byKind.length ? o.byKind.map((x) => ({ name: x.label, v: x.n, color: x.kind === 'train' ? '#6750D8' : '#3867D6' })) : [{ name: 'بصات', v: 0, color: '#3867D6' }], { label: 'تذكرة' })}</section>
+        ${donut(o.byKind.length ? o.byKind.map((x) => ({ name: x.label, v: x.n, color: x.kind === 'train' ? '#E0A800' : '#6C4AB6' })) : [{ name: 'بصات', v: 0, color: '#6C4AB6' }], { label: 'تذكرة' })}</section>
       <section class="panel span-6"><header><h2>إيرادات زول سيوبر اليومية</h2><span class="muted">عمولات ورسوم من محافظ الشركات</span></header>
-        ${barChart(o.series.revenue, { color: '#6750D8', money: true })}</section>
+        ${barChart(o.series.revenue, { color: '#E0A800', money: true })}</section>
       <section class="panel span-6"><header><h2>نمو المسافرين</h2><span class="muted">أرقام جديدة حجزت لأول مرة</span></header>
         ${lineChart([{ name: 'مسافرون جدد', color: '#0F9D94', data: o.series.newPassengers }])}</section>
       <section class="panel span-7"><header><h2>أحدث الحجوزات</h2><a class="btn soft sm" href="#/orders">الكل</a></header>
@@ -239,7 +239,7 @@ async function viewReports(q) {
       ${kpi({ label: 'نسبة الإلغاء', value: `${t.cancelRate}%`, sub: `${t.cancelled} ملغي · ${t.rejected} مرفوض · ${t.expired} انتهت مهلته`, icon: KICONS.x, tone: t.cancelRate > 10 ? 'bad' : '' })}
     </div>
     <div class="cols">
-      <section class="panel span-8"><header><h2>التذاكر والمبيعات يومياً</h2><span class="legend"><span><i style="background:#3867D6"></i>تذاكر</span></span></header>${lineChart([{ name: 'تذاكر', color: '#3867D6', data: r.daily.tickets }])}</section>
+      <section class="panel span-8"><header><h2>التذاكر والمبيعات يومياً</h2><span class="legend"><span><i style="background:#6C4AB6"></i>تذاكر</span></span></header>${lineChart([{ name: 'تذاكر', color: '#6C4AB6', data: r.daily.tickets }])}</section>
       <section class="panel span-4"><header><h2>توزيع التقييمات</h2><span class="muted">${totalRatings} تقييم</span></header>
         <div class="stack">${r.ratings.map((x) => `<div class="hbar"><span>${'★'.repeat(x.stars)}</span><span class="track"><span style="width:${totalRatings ? (x.count / totalRatings) * 100 : 0}%;background:var(--gold)"></span></span><b>${x.count}</b></div>`).join('')}</div></section>
       <section class="panel span-5"><header><h2>المسارات الأكثر طلباً</h2><button class="btn soft sm" data-csv="routes">${ico('download')}CSV</button></header>
@@ -688,7 +688,7 @@ function route() {
   user = await currentUser();
   if (!user || user.role !== 'admin') {
     app.className = 'app';
-    renderLogin(app, { role: 'admin', title: 'دخول الإدارة', allowEmail: true, logo: LOGO('#171D2B', '#FFFFFF', '#D6AE65'), onSuccess: () => location.reload() });
+    renderLogin(app, { role: 'admin', title: 'دخول الإدارة', allowEmail: true, logo: logoTile('admin'), onSuccess: () => location.reload() });
     return;
   }
   await refreshBadges();

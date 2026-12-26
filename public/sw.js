@@ -1,11 +1,11 @@
 // يحفظ واجهة زول سيوبر على الموبايل لتفتح بدون إنترنت (مهم للمشرف في الطريق)
-const VERSION = 'rihlati-v18';
+const VERSION = 'rihlati-v19';
 const SHELL = [
   '/', '/inspector',
   '/assets/base.css', '/assets/passenger.css', '/assets/inspector.css',
   '/assets/core.js', '/assets/splash.js', '/assets/i18n.js', '/assets/passenger.js', '/assets/inspector.js',
   '/manifest.webmanifest', '/inspector.webmanifest',
-  '/icons/icon.svg', '/icons/icon-192.png', '/icons/inspector-192.png',
+  '/icons/icon.svg', '/icons/inspector.svg', '/icons/company.svg', '/icons/admin.svg', '/icons/icon-192.png', '/icons/inspector-192.png',
 ];
 
 self.addEventListener('install', (e) => {

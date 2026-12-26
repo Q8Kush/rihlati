@@ -1,5 +1,5 @@
 import {
-  LOGO, ICONS, esc, api, vehicleName, sheet, confirmSheet, companyName, mountChat, mountInstall, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
+  LOGO, logoTile, logoWhite, ICONS, esc, api, vehicleName, sheet, confirmSheet, companyName, mountChat, mountInstall, canOfferInstall, toast, money, dateLabel, timeLabel, addDays, sudanToday, busy, $, $$, registerSW,
 } from './core.js';
 import { initI18n, lang, setLang } from './i18n.js';
 
@@ -152,7 +152,7 @@ function viewSearch(q = {}) {
   app.innerHTML = `
     <div class="hero">
       <div class="row between" style="padding: 12px 0 6px">
-        <a class="brand" href="#/">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}<span>زول سيوبر</span></a>
+        <a class="brand" href="#/">${logoWhite('passenger')}<span>زول سيوبر</span></a>
         <span class="row" style="gap:6px"><button type="button" class="lang-btn" data-lang data-no-i18n aria-label="${lang() === 'en' ? 'العربية' : 'English'}">${lang() === 'en' ? 'ع' : 'EN'}</button><span data-install></span></span>
       </div>
       <p>${greeting()}</p>
@@ -966,7 +966,7 @@ function brandTicket(order, k, phone) {
     </div>
     <div class="bt-main">
       <header class="bt-head">
-        <span class="bt-brand">${LOGO('#102C46', '#FFFFFF', '#D6AE65')}<span>زول سيوبر</span></span>
+        <span class="bt-brand">${logoTile('passenger')}<span>زول سيوبر</span></span>
         <span class="bt-title"><b>تذكرة إلكترونية</b><small>${companyName(t.company, t.verified)}</small></span>
       </header>
       <div class="bt-grid">
@@ -1004,7 +1004,7 @@ function renderTickets(order, phone, opts = {}) {
       <header class="topbar" style="position:static">
         <a class="icon-btn" href="#/" aria-label="الرئيسية">${ICONS.close}</a>
         <div class="title" style="text-align:center"><b>${order.tickets.length > 1 ? 'تذاكرك جاهزة' : 'تذكرتك جاهزة'}</b></div>
-        <span class="brand">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}</span>
+        <span class="brand">${logoWhite('passenger')}</span>
       </header>
       <main>
         ${opts.offline ? `<div class="alert warn">بدون إنترنت — دي نسخة التذكرة المحفوظة في جوالك (${esc(new Date(opts.savedAt).toLocaleString('ar'))}). الـ QR والرمز شغالين عادي.</div>` : ''}
@@ -1224,7 +1224,7 @@ function postHTML(p) {
     <header class="row" style="gap:10px">${avatar(p.author)}<span class="stack grow" style="gap:0"><b>${esc(p.author)}</b><span class="muted small">${esc(ago(p.createdAt))}</span></span>
       ${p.pinned ? '<span class="badge sun">📌 مثبّت</span>' : ''}<span class="badge ${KIND_CLS[p.kind] || ''}">${esc(p.kindText)}</span></header>
     <p class="post-body">${esc(p.body)}</p>
-    ${p.official ? `<div class="official"><b>${LOGO('#102C46', '#FFFFFF', '#D6AE65')} رد فريق زول سيوبر</b><span>${esc(p.official.body)}</span></div>` : ''}
+    ${p.official ? `<div class="official"><b>${logoTile('passenger')} رد فريق زول سيوبر</b><span>${esc(p.official.body)}</span></div>` : ''}
     <footer class="post-foot">
       <button type="button" class="post-act ${p.liked ? 'liked' : ''}" data-like aria-pressed="${p.liked}">${TAB.heart}<span data-likes>${p.likes}</span> إعجاب</button>
       <button type="button" class="post-act" data-comments aria-expanded="false">${TAB.comment}<span data-ccount>${p.comments}</span> تعليق</button>
@@ -1317,7 +1317,7 @@ async function loadComments(post, id) {
   try {
     const { comments } = await api('GET', `/api/community/${id}/comments`);
     const me = store.get('rh_me', {});
-    box.innerHTML = `${comments.map((c) => `<div class="cmt ${c.official ? 'official-cmt' : ''}">${c.official ? `<span class="avatar">${LOGO('#102C46', '#FFFFFF', '#D6AE65')}</span>` : avatar(c.author)}<div class="grow"><b>${esc(c.author)}</b> <span class="muted small">${esc(ago(c.createdAt))}</span><p>${esc(c.body)}</p></div></div>`).join('') || '<span class="muted small">ما في تعليقات بعد</span>'}
+    box.innerHTML = `${comments.map((c) => `<div class="cmt ${c.official ? 'official-cmt' : ''}">${c.official ? `<span class="avatar">${logoTile('passenger')}</span>` : avatar(c.author)}<div class="grow"><b>${esc(c.author)}</b> <span class="muted small">${esc(ago(c.createdAt))}</span><p>${esc(c.body)}</p></div></div>`).join('') || '<span class="muted small">ما في تعليقات بعد</span>'}
       <form class="cmt-form" novalidate><input class="input" name="author" maxlength="40" placeholder="اسمك" value="${esc(String(me.name || '').trim().split(/\s+/)[0] || '')}" aria-label="اسمك"><input class="input grow" name="body" maxlength="400" placeholder="اكتب تعليقك…" aria-label="تعليقك" required><button class="btn sm" type="submit">إرسال</button></form>`;
     const f = $('.cmt-form', box);
     f.addEventListener('submit', async (e) => {
@@ -1340,7 +1340,7 @@ function viewMore() {
   };
   app.innerHTML = `${topbar('ركن المسافر', 'كل اللي تحتاجه في مكان واحد')}
     <main>
-      <section class="card more-hero"><span class="brand">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}</span><div><b>زول سيوبر</b><span>احجز مقعدك في البصات والقطارات بين مدن السودان، وادفع لحساب الشركة مباشرة.</span></div></section>
+      <section class="card more-hero"><span class="brand">${logoWhite('passenger')}</span><div><b>زول سيوبر</b><span>احجز مقعدك في البصات والقطارات بين مدن السودان، وادفع لحساب الشركة مباشرة.</span></div></section>
       <div class="more-list">
         ${canOfferInstall() ? item('', ICONS.download, 'نزّل التطبيق على جوالك', 'يفتح أسرع ويشتغل بدون إنترنت في الطريق', 'data-install-open="زول سيوبر"') : ''}
         ${item('#/', TAB.book, 'احجز مقعدك', 'رحلة جديدة بين المدن')}

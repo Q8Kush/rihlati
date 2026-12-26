@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>زول سيوبر — المضيف</title>
-<meta name="theme-color" content="#102C46">
+<meta name="theme-color" content="#C08400">
 <link rel="manifest" href="/inspector.webmanifest">
-<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="icon" href="/icons/inspector.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/inspector-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap">
@@ -19,10 +19,11 @@
 <body data-theme="inspector">
 <div class="splash" id="splash" aria-hidden="true">
   <div class="splash-glow"></div>
-  <svg class="splash-mark" viewBox="0 0 88 88"><rect class="s-tile" width="88" height="88" rx="20"/><path class="s-road" d="M14 62 q 10 -10 20 0 t 20 0 t 20 0"/><g class="s-pin"><path d="M44 18 c -9 0 -14 7 -14 13 c 0 9 14 21 14 21 s 14 -12 14 -21 c 0 -6 -5 -13 -14 -13 z"/><circle cx="44" cy="31" r="5"/></g><ellipse class="s-ring" cx="44" cy="54" rx="9" ry="2.6"/></svg>
+
+  <svg class="splash-mark" viewBox="0 0 88 88"><defs><clipPath id="sp-clip"><rect width="88" height="88" rx="20"/></clipPath></defs><rect class="s-tile" width="88" height="88" rx="20"/><g clip-path="url(#sp-clip)"><g transform="translate(8 22) scale(.6667)"><g class="s-ride" fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="s-lines" d="M3 21h9M1 29h9" stroke-width="5"/><path class="s-ink" d="M24 6H88Q98 6 100 16L102 30V40Q102 44 98 44H24Q18 44 18 38V12Q18 6 24 6Z" stroke-width="5"/><path class="s-ink" d="M84 13H92Q95 13 96 17L97 26H84Z" stroke-width="4"/><rect class="s-ink" x="62" y="13" width="15" height="13" rx="3" stroke-width="4"/><g class="s-tick"><path class="s-box" d="M29 11H51Q56 11 56 16V20A4 4 0 0 0 56 28V32Q56 37 51 37H29Q24 37 24 32V28A4 4 0 0 0 24 20V16Q24 11 29 11Z"/><path class="s-z" d="M34 18H46L34 30H46" stroke-width="3.8" stroke-linecap="square" stroke-linejoin="miter"/></g><g class="s-wheel"><circle class="s-ink" cx="36" cy="53" r="8" stroke-width="5"/><path class="s-ink" d="M36 48.5V57.5M31.5 53H40.5" stroke-width="2.4"/></g><g class="s-wheel"><circle class="s-ink" cx="84" cy="53" r="8" stroke-width="5"/><path class="s-ink" d="M84 48.5V57.5M79.5 53H88.5" stroke-width="2.4"/></g></g></g></g></svg>
+  <div class="splash-hello">أهلاً بيك في</div>
   <div class="splash-word">زول سيوبر</div>
   <div class="splash-tag">تطبيق المضيف</div>
-  <div class="splash-lane"><svg class="splash-bus" viewBox="0 0 64 30"><rect x="2" y="3" width="56" height="20" rx="5"/><rect class="w" x="7" y="7" width="9" height="7" rx="1.5"/><rect class="w" x="19" y="7" width="9" height="7" rx="1.5"/><rect class="w" x="31" y="7" width="9" height="7" rx="1.5"/><rect class="w" x="43" y="7" width="11" height="9" rx="1.5"/><circle class="t" cx="15" cy="24" r="4.2"/><circle class="t" cx="47" cy="24" r="4.2"/></svg><span class="splash-dash"></span></div>
 </div>
 <div class="app" id="app"><div class="spinner" role="status" aria-label="جاري التحميل"></div></div>
 </body>

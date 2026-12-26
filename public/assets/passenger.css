@@ -112,7 +112,7 @@
 }
 
 /* الرئيسية */
-.hero { background: linear-gradient(160deg, var(--navy) 0%, #143A5C 60%, #0F5E6A 100%); }
+.hero { background: linear-gradient(160deg, var(--hero-a) 0%, var(--hero-b) 100%); }
 .hero h1 { font-size: 26px; font-weight: 800; }
 .popular { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .pop { background: var(--surface); border-radius: var(--radius-lg); padding: 12px; text-decoration: none; color: var(--ink); display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); border-top: 3px solid var(--teal); }
@@ -227,7 +227,7 @@ img.co-badge { background: #fff; border: 1.5px solid var(--brand, var(--nile-lin
 .cmt-form .grow { min-width: 140px; }
 
 /* ---------- المزيد ---------- */
-.more-hero { flex-direction: row; align-items: center; gap: 12px; background: linear-gradient(160deg, var(--navy), #0F5E6A); color: #fff; }
+.more-hero { flex-direction: row; align-items: center; gap: 12px; background: linear-gradient(160deg, var(--hero-a), var(--hero-b)); color: #fff; }
 .more-hero svg { width: 52px; height: 52px; }
 .more-hero div { display: flex; flex-direction: column; gap: 2px; }
 .more-hero b { font-size: 18px; }
