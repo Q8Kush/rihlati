@@ -1,5 +1,5 @@
 'use strict';
-// أرباح رحلتي: محفظة الشركة، العمولة، رسوم «احجز لأهلك»، الاشتراك، التوثيق، والإبراز
+// أرباح زول سوبر: محفظة الشركة، العمولة، رسوم «احجز لأهلك»، الاشتراك، التوثيق، والإبراز
 const fs = require('node:fs');
 const path = require('node:path');
 const db = require('./db');
@@ -189,7 +189,7 @@ function topupReceipt(topupId, companyId = null) {
   return { __raw: true, buffer: fs.readFileSync(file), headers: { 'Content-Type': type, 'Cache-Control': 'private, no-store' } };
 }
 
-// حساب رحلتي الذي تحوّل عليه الشركات لشحن المحافظ
+// حساب زول سوبر الذي تحوّل عليه الشركات لشحن المحافظ
 function rihlatiAccount() {
   return {
     bank: db.getSetting('pay_bank', ''), account: db.getSetting('pay_account', ''),
@@ -204,7 +204,7 @@ const KIND_AR = {
 Object.setPrototypeOf(KIND_AR, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 Object.setPrototypeOf(RECEIPT_TYPES, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 
-// إيرادات رحلتي = كل ما خُصم من المحافظ ناقص ما أُرجع
+// إيرادات زول سوبر = كل ما خُصم من المحافظ ناقص ما أُرجع
 function revenue(fromMs, toMs) {
   // التعديلات اليدوية من الإدارة ليست إيراداً (تصحيح أو رصيد هدية)، وتُعرض لوحدها
   const rows = db.get().prepare(`SELECT kind, -SUM(amount) AS total, COUNT(*) AS n FROM wallet_tx

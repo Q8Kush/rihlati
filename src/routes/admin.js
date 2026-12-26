@@ -162,7 +162,7 @@ module.exports = function register(r) {
   });
 
   // ---------- الإعدادات ----------
-  // ---------- الأسعار وحساب رحلتي ----------
+  // ---------- الأسعار وحساب زول سوبر ----------
   r.get('/api/admin/pricing', ADMIN, () => ({ pricing: commerce.pricing(), defaults: commerce.DEFAULTS, account: commerce.rihlatiAccount(), familyFee: commerce.familyFeePerTicket() }));
   r.put('/api/admin/pricing', ADMIN, ({ body, user }) => {
     const pricing = commerce.setPricing(body.pricing || {});
@@ -212,7 +212,7 @@ module.exports = function register(r) {
   r.post('/api/admin/topups/:id/reject', ADMIN, ({ params, body, user }) =>
     commerce.reviewTopup(int(params.id, 'الطلب', { min: 1 }), user.id, false, str(body.reason, 'سبب الرفض', { min: 3, max: 200 })));
 
-  // ---------- أرباح رحلتي ----------
+  // ---------- أرباح زول سوبر ----------
   r.get('/api/admin/revenue', ADMIN, ({ query }) => {
     const to = query.to && isValidDate(query.to) ? query.to : sudanNow().date;
     const from = query.from && isValidDate(query.from) ? query.from : to.slice(0, 8) + '01';

@@ -9,9 +9,9 @@ let user;
 const NAV = [
   ['نظرة عامة', [['', 'لوحة القيادة', 'pulse']]],
   ['العمليات', [['trips', 'الرحلات', 'bus'], ['orders', 'الحجوزات والتذاكر', 'ticket'], ['review', 'الإيصالات', 'shield'], ['cancels', 'الإلغاء والاسترداد', 'x']]],
-  ['العملاء والشركاء', [['passengers', 'المسافرون', 'users'], ['companies', 'شركات النقل', 'building'], ['reviews', 'التقييمات', 'star'], ['community', 'مجتمع رحلتي', 'users'], ['support', 'الدعم', 'alert']]],
+  ['العملاء والشركاء', [['passengers', 'المسافرون', 'users'], ['companies', 'شركات النقل', 'building'], ['reviews', 'التقييمات', 'star'], ['community', 'مجتمع زول سوبر', 'users'], ['support', 'الدعم', 'alert']]],
   ['المال والتقارير', [['wallets', 'المالية والمحافظ', 'money'], ['reports', 'التقارير والتحليلات', 'route']]],
-  ['النظام', [['pricing', 'الأسعار وحساب رحلتي', 'money'], ['audit', 'سجل العمليات والأمان', 'shield'], ['system', 'حالة النظام', 'pulse'], ['settings', 'الإعدادات', 'seat']]],
+  ['النظام', [['pricing', 'الأسعار وحساب زول سوبر', 'money'], ['audit', 'سجل العمليات والأمان', 'shield'], ['system', 'حالة النظام', 'pulse'], ['settings', 'الإعدادات', 'seat']]],
 ];
 const STATUS = { held: 'في انتظار الدفع', pending_review: 'نراجع الإيصال', confirmed: 'مؤكد', rejected: 'مرفوض', expired: 'انتهت المهلة', cancelled: 'ملغي' };
 const STATUS_PILL = { held: 'warn', pending_review: 'info', confirmed: 'ok', rejected: 'err', expired: 'gray', cancelled: 'err' };
@@ -23,7 +23,7 @@ function shell(active, title, body, actions = '', sub = '') {
     <div class="drawer-backdrop" data-drawer-close></div>
     <div class="shell">
     <nav class="side" aria-label="أقسام الإدارة">
-      <span class="brand">${LOGO('#FFFFFF', '#171D2B', '#D6AE65')}<span>رحلتي<small style="display:block;font-size:11px;font-weight:500;opacity:.65">لوحة الإدارة</small></span></span>
+      <span class="brand">${LOGO('#FFFFFF', '#171D2B', '#D6AE65')}<span>زول سوبر<small style="display:block;font-size:11px;font-weight:500;opacity:.65">لوحة الإدارة</small></span></span>
       ${NAV.map(([g, items]) => `<span class="nav-group">${g}</span>${items.map(([k, l, i]) => `<a href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${ico(i)}${l}${badges[k] ? `<span class="count">${badges[k]}</span>` : ''}</a>`).join('')}`).join('')}
       <span class="grow"></span>
       <a href="#" data-logout>${ICONS.logout.replace('<svg', '<svg width="18" height="18"')}خروج</a>
@@ -77,7 +77,7 @@ async function viewHome(q) {
     <div class="kpis">
       ${kpi({ label: 'المسافرون في الفترة', value: k.passengers.value.toLocaleString('en-US'), delta: k.passengers.delta, sub: `${k.passengers.total} إجمالاً`, icon: KICONS.users, href: '#/passengers' })}
       ${kpi({ label: 'الحجوزات المؤكدة', value: k.bookings.value.toLocaleString('en-US'), delta: k.bookings.delta, sub: `${k.bookings.tickets} تذكرة`, icon: KICONS.ticket, href: '#/orders' })}
-      ${kpi({ label: 'إيرادات رحلتي', value: money(k.revenue.value), delta: k.revenue.delta, sub: 'عمولات ورسوم واشتراكات', icon: KICONS.money, tone: 'good', href: '#/wallets' })}
+      ${kpi({ label: 'إيرادات زول سوبر', value: money(k.revenue.value), delta: k.revenue.delta, sub: 'عمولات ورسوم واشتراكات', icon: KICONS.money, tone: 'good', href: '#/wallets' })}
       ${kpi({ label: 'مبيعات التذاكر (للشركات)', value: money(k.ticketSales.value), sub: 'تُدفع مباشرة لشركات النقل', icon: KICONS.money })}
       ${kpi({ label: 'شركات النقل', value: k.companies.value, sub: `${k.companies.verified} موثقة`, icon: KICONS.building, href: '#/companies' })}
       ${kpi({ label: 'الرحلات في الفترة', value: k.trips.value, sub: `${k.trips.upcoming} رحلة قادمة`, icon: KICONS.bus, href: '#/trips' })}
@@ -91,7 +91,7 @@ async function viewHome(q) {
         ${lineChart([{ name: 'الحجوزات', color: '#3867D6', data: o.series.bookings }])}</section>
       <section class="panel span-4"><header><h2>حسب وسيلة النقل</h2><span class="muted">تذاكر مؤكدة</span></header>
         ${donut(o.byKind.length ? o.byKind.map((x) => ({ name: x.label, v: x.n, color: x.kind === 'train' ? '#6750D8' : '#3867D6' })) : [{ name: 'بصات', v: 0, color: '#3867D6' }], { label: 'تذكرة' })}</section>
-      <section class="panel span-6"><header><h2>إيرادات رحلتي اليومية</h2><span class="muted">عمولات ورسوم من محافظ الشركات</span></header>
+      <section class="panel span-6"><header><h2>إيرادات زول سوبر اليومية</h2><span class="muted">عمولات ورسوم من محافظ الشركات</span></header>
         ${barChart(o.series.revenue, { color: '#6750D8', money: true })}</section>
       <section class="panel span-6"><header><h2>نمو المسافرين</h2><span class="muted">أرقام جديدة حجزت لأول مرة</span></header>
         ${lineChart([{ name: 'مسافرون جدد', color: '#0F9D94', data: o.series.newPassengers }])}</section>
@@ -189,7 +189,7 @@ async function viewPassengers(q) {
   const d = await api('GET', `/api/admin/passengers${q.q ? `?q=${encodeURIComponent(q.q)}` : ''}`);
   shell('passengers', 'المسافرون', `
     <form class="toolbar" data-s><input class="input grow" name="q" value="${esc(q.q || '')}" placeholder="ابحث بالاسم أو رقم الجوال" style="min-width:240px"><button class="btn" type="submit">بحث</button></form>
-    <div class="alert info">المسافر في رحلتي ما محتاج حساب: بيحجز بجواله وإثباته. الدليل دا مبني من الحجوزات المؤكدة والملغية، والمرافقون بدون إثبات ما بيظهروا لوحدهم.</div>
+    <div class="alert info">المسافر في زول سوبر ما محتاج حساب: بيحجز بجواله وإثباته. الدليل دا مبني من الحجوزات المؤكدة والملغية، والمرافقون بدون إثبات ما بيظهروا لوحدهم.</div>
     ${d.passengers.length ? `<div class="table-wrap"><table><thead><tr><th>المسافر</th><th>الحجوزات</th><th>رحلات ركبها</th><th>ملغية</th><th>آخر رحلة</th><th>الشركات</th><th></th></tr></thead><tbody>
     ${d.passengers.map((p) => `<tr><td><b>${esc(p.name)}</b><div class="muted" dir="ltr" style="text-align:right">${esc(p.phone)}</div></td><td>${p.orders}</td><td>${p.trips}</td><td>${p.cancelled ? pill('err', p.cancelled) : '0'}</td>
       <td>${p.lastTrip ? esc(dateLabel(p.lastTrip.slice(0, 10), false)) : '—'}</td><td>${p.companies}</td><td><button class="btn soft sm" data-p="${esc(p.phone)}" data-n="${esc(p.name)}">الملف</button></td></tr>`).join('')}
@@ -358,7 +358,7 @@ async function viewWallets(q) {
   ]);
   const kinds = [['commission', 'عمولة التذاكر'], ['family_fee', 'رسوم احجز لأهلك'], ['subscription', 'الاشتراكات'], ['verification', 'التوثيق'], ['promotion', 'الإبراز (الإعلانات)']];
   shell('wallets', 'المالية والمحافظ', `
-    <div class="alert info">قيمة التذاكر يدفعها المسافر لحساب شركة النقل مباشرة — رحلتي ما بتستلمها. إيرادات رحلتي هي العمولة ورسوم «احجز لأهلك» والاشتراكات والتوثيق والإبراز، وكلها بتتخصم من محافظ الشركات المشحونة مقدماً.</div>
+    <div class="alert info">قيمة التذاكر يدفعها المسافر لحساب شركة النقل مباشرة — زول سوبر ما بتستلمها. إيرادات زول سوبر هي العمولة ورسوم «احجز لأهلك» والاشتراكات والتوثيق والإبراز، وكلها بتتخصم من محافظ الشركات المشحونة مقدماً.</div>
     <form class="row wrap" data-range>
       <label class="field" style="flex-direction:row;align-items:center;gap:6px">من<input class="input" type="date" name="from" value="${rev.from}" style="width:auto"></label>
       <label class="field" style="flex-direction:row;align-items:center;gap:6px">إلى<input class="input" type="date" name="to" value="${rev.to}" style="width:auto"></label>
@@ -366,7 +366,7 @@ async function viewWallets(q) {
       <button class="btn soft" type="button" data-wcsv>${ico('download')}تصدير الحركة CSV</button>
     </form>
     <div class="status-grid">
-      <div class="stat alertish"><span>صافي أرباح رحلتي</span><b>${money(rev.net)}</b></div>
+      <div class="stat alertish"><span>صافي أرباح زول سوبر</span><b>${money(rev.net)}</b></div>
       ${kinds.map(([k, l]) => `<div class="stat"><span>${l}</span><b>${money(rev.byKind[k]?.total || 0)}</b><span>${rev.byKind[k]?.count || 0} عملية</span></div>`).join('')}
       ${rev.refunds ? `<div class="stat"><span>مُرجع للشركات</span><b class="money-out">${money(rev.refunds)}</b></div>` : ''}
       ${rev.adjustments && (rev.adjustments.credited || rev.adjustments.debited) ? `<div class="stat"><span>تعديلات يدوية (خارج الأرباح)</span><b>+${money(rev.adjustments.credited)} / −${money(rev.adjustments.debited)}</b></div>` : ''}
@@ -402,11 +402,11 @@ async function viewWallets(q) {
       try { const blob = await api('GET', `/api/admin/topups/${id}/receipt`, undefined, { blob: true }); box.innerHTML = `<img class="receipt-img" alt="صورة إيصال الشحن" src="${URL.createObjectURL(blob)}">`; }
       catch (e) { box.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
     });
-    // الاعتماد بالمبلغ الواصل فعلاً في حساب رحلتي (ممكن يكون أقل من المطلوب)
+    // الاعتماد بالمبلغ الواصل فعلاً في حساب زول سوبر (ممكن يكون أقل من المطلوب)
     $('[data-approve]', card).addEventListener('click', () => {
       const t = tops.topups.find((x) => String(x.id) === String(id));
       const s = sheet(`<h2>اعتماد شحن ${esc(t.company)}</h2>
-        <div class="alert info">اتأكد من كشف حساب رحلتي إن العملية <b dir="ltr">${esc(t.paymentRef)}</b> وصلت فعلاً قبل الاعتماد.</div>
+        <div class="alert info">اتأكد من كشف حساب زول سوبر إن العملية <b dir="ltr">${esc(t.paymentRef)}</b> وصلت فعلاً قبل الاعتماد.</div>
         <label class="field">المبلغ الواصل فعلاً (ج)<input class="input ltr" name="amount" inputmode="numeric" value="${t.amount}"></label>
         <span class="muted small">المطلوب ${money(t.amount)}. لو الواصل أقل، اكتب الواصل فقط.</span>
         <div class="alert err" hidden></div>
@@ -441,14 +441,14 @@ async function viewWallets(q) {
   })));
 }
 
-// ---------- الأسعار وحساب رحلتي ----------
+// ---------- الأسعار وحساب زول سوبر ----------
 async function viewPricing() {
-  loading('pricing', 'الأسعار وحساب رحلتي');
+  loading('pricing', 'الأسعار وحساب زول سوبر');
   const { pricing: p, account: a, familyFee } = await api('GET', '/api/admin/pricing');
   const num = (k, label, hint = '') => `<label class="field">${label}<input class="input ltr" name="${k}" inputmode="decimal" value="${p[k]}">${hint ? `<span class="muted small">${hint}</span>` : ''}</label>`;
-  shell('pricing', 'الأسعار وحساب رحلتي', `
+  shell('pricing', 'الأسعار وحساب زول سوبر', `
     <form class="stack" data-pricing novalidate style="max-width:760px">
-      <div class="card"><h2>حساب رحلتي (تحوّل عليه الشركات لشحن المحافظ)</h2>
+      <div class="card"><h2>حساب زول سوبر (تحوّل عليه الشركات لشحن المحافظ)</h2>
         <div class="grid2"><label class="field">اسم البنك<input class="input" name="bank" value="${esc(a.bank)}"></label>
         <label class="field">رقم الحساب<input class="input ltr" name="account" value="${esc(a.account)}"></label></div>
         <label class="field">اسم صاحب الحساب<input class="input" name="holder" value="${esc(a.holder)}"></label>
@@ -481,14 +481,14 @@ async function viewPricing() {
   });
 }
 
-// ---------- إشراف مجتمع رحلتي ----------
+// ---------- إشراف مجتمع زول سوبر ----------
 async function viewCommunity(q) {
-  loading('community', 'مجتمع رحلتي');
+  loading('community', 'مجتمع زول سوبر');
   const status = ['visible', 'hidden'].includes(q.status) ? q.status : 'all';
   const { posts } = await api('GET', `/api/admin/community?status=${status}`);
   const when = (ms) => new Date(ms + 2 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
-  shell('community', 'مجتمع رحلتي', `
-    <span class="muted small">اقتراحات وآراء المسافرين. ثبّت المفيد، ردّ رسمياً باسم «فريق رحلتي»، وأخفِ المسيء أو اللي فيه أرقام وبيانات شخصية.</span>
+  shell('community', 'مجتمع زول سوبر', `
+    <span class="muted small">اقتراحات وآراء المسافرين. ثبّت المفيد، ردّ رسمياً باسم «فريق زول سوبر»، وأخفِ المسيء أو اللي فيه أرقام وبيانات شخصية.</span>
     <nav class="seg">${[['all', 'الكل'], ['visible', 'الظاهرة'], ['hidden', 'المخفية']].map(([k, l]) => `<a href="#/community?status=${k}" ${k === status ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
     ${posts.length ? posts.map((p) => `<article class="card ${p.hidden ? 'muted' : ''}" data-p="${p.id}">
       <div class="row between wrap"><b>${esc(p.author)}</b><span class="row"><span class="badge">${esc(p.kindText)}</span>${p.pinned ? '<span class="badge sun">مثبّت</span>' : ''}${p.hidden ? '<span class="badge gray">مخفي</span>' : ''}</span></div>
@@ -508,7 +508,7 @@ async function viewCommunity(q) {
     $('[data-hide]', card).addEventListener('click', (e) => guard(async () => { await api('POST', `/api/admin/community/${id}/hide`, { hidden: e.currentTarget.dataset.to === '1' }); toast('تم'); route(); }));
     $('[data-pin]', card).addEventListener('click', (e) => guard(async () => { await api('POST', `/api/admin/community/${id}/pin`, { pinned: e.currentTarget.dataset.to === '1' }); toast('تم'); route(); }));
     $('[data-reply]', card).addEventListener('click', () => {
-      const sh = sheet(`<h2>رد فريق رحلتي</h2><span class="muted small">الرد بيظهر تحت المنشور باسم «فريق رحلتي» لكل المسافرين.</span>
+      const sh = sheet(`<h2>رد فريق زول سوبر</h2><span class="muted small">الرد بيظهر تحت المنشور باسم «فريق زول سوبر» لكل المسافرين.</span>
         <label class="field">الرد<textarea class="input" name="body" maxlength="600" rows="4"></textarea></label>
         <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>نشر الرد</button><button class="btn soft" data-close>رجوع</button></div>`);
       sh.el.querySelector('[data-ok]').addEventListener('click', async () => {
@@ -589,7 +589,7 @@ async function viewCompanies() {
     await api('PATCH', `/api/admin/companies/${b.dataset.toggle}`, { active: on }); route();
   })));
   $$('[data-pct]', app).forEach((b) => b.addEventListener('click', () => {
-    const s = sheet(`<h2>نسبة عمولة رحلتي</h2><label class="field">النسبة %<input class="input ltr" name="pct" inputmode="decimal" value="${esc(b.dataset.v)}"></label>
+    const s = sheet(`<h2>نسبة عمولة زول سوبر</h2><label class="field">النسبة %<input class="input ltr" name="pct" inputmode="decimal" value="${esc(b.dataset.v)}"></label>
       <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>حفظ</button><button class="btn soft" data-close>رجوع</button></div>`);
     $('[data-ok]', s.el).addEventListener('click', async () => {
       try { await api('PATCH', `/api/admin/companies/${b.dataset.pct}`, { commissionPct: Number($('input', s.el).value) }); s.close(); route(); }
@@ -603,7 +603,7 @@ function newCompany() {
     <form class="stack" novalidate>
       <label class="field">اسم الشركة<input class="input" name="name" required></label>
       <div class="grid2"><label class="field">هاتف الشركة<input class="input ltr" name="phone" type="tel" required></label>
-      <label class="field">عمولة رحلتي %<input class="input ltr" name="pct" inputmode="decimal" value="5" required></label></div>
+      <label class="field">عمولة زول سوبر %<input class="input ltr" name="pct" inputmode="decimal" value="5" required></label></div>
       <h3 style="margin:4px 0 0">حساب مسؤول الشركة</h3>
       <div class="grid2"><label class="field">الاسم<input class="input" name="ownerName" required></label>
       <label class="field">رقم الهاتف (للدخول)<input class="input ltr" name="ownerPhone" type="tel" required></label></div>
@@ -632,13 +632,13 @@ async function viewSettlements(q) {
   const day = q.day || addDays(sudanToday(), -1);
   const { rows } = await api('GET', `/api/admin/settlements?day=${day}`);
   const totals = rows.reduce((a, r) => ({ gross: a.gross + r.gross, commission: a.commission + r.commission, net: a.net + r.net }), { gross: 0, commission: 0, net: 0 });
-  shell('settlements', 'عمولة رحلتي من الشركات', `
-    <div class="alert info">المسافرون يحوّلون على حسابات الشركات، والشركة تدفع لرحلتي العمولة عن كل يوم سفر.</div>
+  shell('settlements', 'عمولة زول سوبر من الشركات', `
+    <div class="alert info">المسافرون يحوّلون على حسابات الشركات، والشركة تدفع لزول سوبر العمولة عن كل يوم سفر.</div>
     <form class="row wrap" data-day><label class="field" style="flex-direction:row;align-items:center;gap:8px">يوم السفر<input class="input" type="date" name="day" value="${day}" max="${sudanToday()}" style="width:auto"></label><button class="btn soft" type="submit">عرض</button></form>
     <div class="grid3"><div class="stat"><span>إجمالي المبيعات</span><b>${money(totals.gross)}</b></div>
-      <div class="stat"><span>عمولة رحلتي</span><b>${money(totals.commission)}</b></div>
+      <div class="stat"><span>عمولة زول سوبر</span><b>${money(totals.commission)}</b></div>
       <div class="stat"><span>صافي الشركات</span><b>${money(totals.net)}</b></div></div>
-    <div class="table-wrap"><table><thead><tr><th>الشركة</th><th>تذاكر</th><th>المبيعات</th><th>عمولة رحلتي</th><th>صافي الشركة</th><th></th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>الشركة</th><th>تذاكر</th><th>المبيعات</th><th>عمولة زول سوبر</th><th>صافي الشركة</th><th></th></tr></thead><tbody>
     ${rows.map((r) => `<tr><td><b>${esc(r.company)}</b></td><td>${r.tickets}</td><td>${money(r.gross)}</td><td>${money(r.commission)} <span class="muted small">(${r.commissionPct}%)</span></td>
       <td><b>${money(r.net)}</b></td><td>${r.paid ? `<span class="badge ok">استلمنا العمولة ${esc(new Date(r.paid.at).toLocaleDateString('ar-u-nu-latn'))}</span>`
         : r.gross ? `<button class="btn sm" data-pay="${r.companyId}" data-net="${r.commission}" data-name="${esc(r.company)}">سجّل استلام العمولة</button>` : '<span class="muted small">لا شيء</span>'}</td></tr>`).join('')}

@@ -155,7 +155,7 @@ function createOrder({ tripId, passengers, contactName, contactPhone, forOther, 
     if (taken.length) throw conflict(`المقعد ${taken.join('، ')} اتحجز قبل شوية، اختار مقعد تاني`, 'seat_taken');
 
     const { price } = priceFor(trip);
-    // «احجز لأهلك»: رسوم خدمة على كل تذكرة تُضاف للمبلغ، وتذهب لمحفظة رحلتي عند التأكيد
+    // «احجز لأهلك»: رسوم خدمة على كل تذكرة تُضاف للمبلغ، وتذهب لمحفظة زول سوبر عند التأكيد
     const familyFee = forOther ? commerce.familyFeePerTicket() * passengers.length : 0;
     // الوجبات والمشروبات: أسعار الشركة وقت الحجز، تُدفع مع التذكرة لنفس حساب الشركة (بدون عمولة)
     const menu = extras.priceItems(d, trip.company_id, rawItems);
@@ -260,7 +260,7 @@ function cancelOrder(orderId, adminId, reason, companyId = null, opts = {}) {
     // الشركة ما تقدر تلغي حجز بعد تحرك الرحلة (عشان ما تسترجع العمولة على رحلة اتنفذت). الإدارة تقدر عند الضرورة
     if (companyId && !opts.allowAfterDeparture) {
       const t = d.prepare('SELECT depart_at, departed_at FROM trips WHERE id = ?').get(order.trip_id);
-      if (t.departed_at || t.depart_at <= sudanNow().dateTime) throw conflict('الرحلة اتحركت — الإلغاء بعد التحرك من إدارة رحلتي فقط', 'departed');
+      if (t.departed_at || t.depart_at <= sudanNow().dateTime) throw conflict('الرحلة اتحركت — الإلغاء بعد التحرك من إدارة زول سوبر فقط', 'departed');
     }
     d.prepare("UPDATE orders SET status = 'cancelled', reject_reason = ? WHERE id = ?").run(reason, order.id);
     d.prepare("UPDATE tickets SET status = 'void' WHERE order_id = ?").run(order.id);

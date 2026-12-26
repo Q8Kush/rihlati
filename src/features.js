@@ -1,5 +1,5 @@
 'use strict';
-// مميزات المسافر الجديدة: التذكرة المرنة، نقاط الركوب والنزول، المفقودات، شارة «نخبة رحلتي»، وإحداثيات المدن
+// مميزات المسافر الجديدة: التذكرة المرنة، نقاط الركوب والنزول، المفقودات، شارة «نخبة زول سوبر»، وإحداثيات المدن
 const db = require('./db');
 const codes = require('./codes');
 const { bad, notFound, conflict, str, int, sudanNow } = require('./util');
@@ -28,7 +28,7 @@ function remainingKm(t, loc) {
 
 const departMs = (dt) => Date.parse(dt + ':00+02:00');
 
-// ---------- شارة «نخبة رحلتي»: تقييم عالي + التزام بالمواعيد + إلغاء قليل (آخر 60 يوم) ----------
+// ---------- شارة «نخبة زول سوبر»: تقييم عالي + التزام بالمواعيد + إلغاء قليل (آخر 60 يوم) ----------
 const ELITE = { minRating: 4.3, minReviews: 5, minOnTime: 0.85, minTrips: 5, maxCancel: 0.1, lateMin: 15 };
 let eliteCache = { at: 0, map: new Map() };
 function eliteStats(companyId) {

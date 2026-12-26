@@ -60,7 +60,7 @@ test('الشركة: حساب الاستلام مطلوب قبل فتح الحج�
 });
 
 test('المحفظة: الشركة تشحن بإيصال ورقم عملية والإدارة توافق', async () => {
-  await admin.put('/api/admin/pricing', { account: { bank: 'بنك رحلتي', account: '999888', holder: 'رحلتي', note: '' } });
+  await admin.put('/api/admin/pricing', { account: { bank: 'بنك زول سوبر', account: '999888', holder: 'زول سوبر', note: '' } });
   const w0 = await company.get('/api/company/wallet');
   assert.equal(w0.data.status.balance, 0);
   assert.equal(w0.data.account.account, '999888');
