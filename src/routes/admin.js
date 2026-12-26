@@ -19,13 +19,18 @@ function settlementRows(day) {
     LEFT JOIN tickets tk ON tk.order_id = o.id AND tk.status = 'active'
     GROUP BY c.id ORDER BY c.name`).all(day);
   const paid = db.get().prepare('SELECT * FROM settlements WHERE day = ?').all(day);
+  // العمولة المخصومة فعلاً من المحفظة لحجوزات اليوم دا (من الدفتر) — للمطابقة مع الكشف
+  const ledgerRows = db.get().prepare(`SELECT t.company_id, COALESCE(-SUM(w.amount), 0) AS c FROM wallet_tx w
+    JOIN orders o ON o.id = w.ref_id AND w.kind = 'commission' JOIN trips t ON t.id = o.trip_id
+    WHERE t.depart_date = ? AND o.status = 'confirmed' GROUP BY t.company_id`).all(day);
+  const ledgerMap = new Map(ledgerRows.map((x) => [x.company_id, x.c]));
   const paidMap = new Map(paid.map((p) => [p.company_id, p]));
   return rows.map((r) => {
     const commission = Math.round((r.gross * r.commission_pct) / 100);
     const p = paidMap.get(r.company_id);
     return {
       companyId: r.company_id, company: r.name, commissionPct: r.commission_pct, tickets: r.tickets,
-      gross: r.gross, commission, net: r.gross - commission,
+      gross: r.gross, commission, net: r.gross - commission, ledgerCommission: ledgerMap.get(r.company_id) || 0,
       paid: p ? { at: p.paid_at, net: p.net, note: p.note } : null,
     };
   });
@@ -34,6 +39,22 @@ function settlementRows(day) {
 module.exports = function register(r) {
   // ---------- التحليلات والتشغيل ----------
   const analytics = require('../analytics');
+  // ---------- المكتب الإلكتروني ويحيى ----------
+  const office = require('../office');
+  r.get('/api/admin/office', ADMIN, () => office.overview());
+  // اسم المالك في التحية: الاسم الأول، وحساب الإدارة العام («الإدارة») يتنادى باسم المالك
+  const boss = (u) => { const f = String(u.name || '').trim().split(/\s+/)[0]; return f && !f.startsWith('ال') ? f : 'مجاهد'; };
+  r.get('/api/admin/office/report', ADMIN, ({ query, user }) => office.report(isValidDate(query.date) ? query.date : undefined, boss(user)));
+  r.post('/api/admin/office/chat', ADMIN, ({ body, user }) => {
+    auth.rateLimit('yahya:' + user.id, 60, 10 * 60000);
+    return office.chat(str(body.message, 'الرسالة', { max: 600 }), boss(user));
+  });
+  // ---------- المركز المالي ----------
+  const finance = require('../finance');
+  r.get('/api/admin/finance/summary', ADMIN, ({ query }) => finance.summary(query));
+  r.get('/api/admin/finance/balances', ADMIN, () => ({ companies: finance.balances(), minTopup: commerce.pricing().min_topup }));
+  r.get('/api/admin/finance/ledger', ADMIN, ({ query }) => finance.ledger(query));
+  r.get('/api/admin/finance/integrity', ADMIN, () => finance.integrity());
   r.get('/api/admin/overview', ADMIN, ({ query }) => analytics.adminOverview(query));
   r.get('/api/admin/trips', ADMIN, ({ query }) => analytics.listTrips(query));
   r.get('/api/admin/trips/:id/board', ADMIN, ({ params }) => {

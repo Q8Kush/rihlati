@@ -295,6 +295,16 @@ function migrate(d) {
     refunded_at INTEGER
   );
   CREATE INDEX IF NOT EXISTS cancel_company ON cancel_requests (company_id, status);`);
+  // سجل عمل الموظفين الإلكترونيين: كل رد = سطر (بدون نص المحادثة، للخصوصية). منه يتبني المكتب الإلكتروني وتقرير يحيى
+  d.exec(`CREATE TABLE IF NOT EXISTS ai_log (
+    id INTEGER PRIMARY KEY,
+    employee TEXT NOT NULL,
+    audience TEXT NOT NULL DEFAULT 'passenger',
+    intent TEXT NOT NULL DEFAULT '',
+    handoff INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS ai_log_emp ON ai_log (employee, created_at);`);
 
   // دفتر المحافظ وسجل العمليات للإضافة فقط: لا تعديل ولا حذف حتى لو حصل اختراق للتطبيق
   d.exec(`CREATE TRIGGER IF NOT EXISTS wallet_tx_no_update BEFORE UPDATE ON wallet_tx BEGIN SELECT RAISE(ABORT, 'wallet_tx is append-only'); END;

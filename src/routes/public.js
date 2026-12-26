@@ -232,7 +232,7 @@ module.exports = function register(r) {
     const p = phone(body.phone, 'رقم الجوال');
     const message = str(body.message, 'الموضوع', { min: 3, max: 1000 });
     const transcript = typeof body.transcript === 'string' ? body.transcript.slice(0, 6000) : '';
-    const employee = Object.prototype.hasOwnProperty.call(assistant.EMPLOYEES, body.employee) ? body.employee : 'yahya';
+    const employee = Object.prototype.hasOwnProperty.call(assistant.EMPLOYEES, body.employee) && !assistant.EMPLOYEES[body.employee].exec ? body.employee : 'sara';
     const audience = user && user.role === 'company' ? 'company' : 'passenger';
     const id = assistant.createTicket({ employee, name: user && user.company_name ? `${name} — ${user.company_name}` : name, phone: p, message, transcript, audience });
     return { id };

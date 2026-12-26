@@ -56,8 +56,8 @@ async function groq(key, system, message) {
   return data?.choices?.[0]?.message?.content?.trim() || null;
 }
 
-async function answer({ message, employee, audience }) {
-  const system = systemPrompt(employee, audience);
+async function answer({ message, employee, audience, system: custom }) {
+  const system = custom || systemPrompt(employee, audience);
   try {
     if (process.env.GEMINI_API_KEY) {
       const a = await withTimeout(gemini(process.env.GEMINI_API_KEY, system, message), 8000);

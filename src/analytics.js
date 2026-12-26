@@ -68,6 +68,22 @@ function adminOverview(query) {
     FROM orders o JOIN trips t ON t.id = o.trip_id JOIN companies c ON c.id = t.company_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
     ORDER BY o.id DESC LIMIT 8`).all().map((x) => ({ ...x, statusText: booking.STATUS_AR[x.status] }));
 
+  // أفضل الخطوط والشركات في الفترة، مع ترتيبها في الفترة السابقة (عشان الأسهم ↑↓)
+  const rank = (sql, a, b) => d.prepare(sql).all(a, b);
+  const routeSql = `SELECT t.from_city_id || '-' || t.to_city_id AS k, fc.name AS fromCity, tc.name AS toCity, COUNT(tk.id) AS tickets, COALESCE(SUM(tk.price), 0) AS sales
+    FROM tickets tk JOIN orders o ON o.id = tk.order_id JOIN trips t ON t.id = tk.trip_id JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
+    WHERE o.status = 'confirmed' AND o.created_at BETWEEN ? AND ? GROUP BY k ORDER BY tickets DESC, sales DESC LIMIT 6`;
+  const coSql = `SELECT c.id AS k, c.name, COUNT(tk.id) AS tickets, COALESCE(SUM(tk.price), 0) AS sales,
+      (SELECT ROUND(AVG(rv.rating), 1) FROM reviews rv WHERE rv.company_id = c.id AND rv.hidden = 0) AS rating
+    FROM tickets tk JOIN orders o ON o.id = tk.order_id JOIN trips t ON t.id = tk.trip_id JOIN companies c ON c.id = t.company_id
+    WHERE o.status = 'confirmed' AND o.created_at BETWEEN ? AND ? GROUP BY c.id ORDER BY tickets DESC, sales DESC LIMIT 6`;
+  const withRank = (now, before) => { const pr = new Map(before.map((x, i) => [String(x.k), { i: i + 1, tickets: x.tickets }])); return now.map((x, i) => { const p = pr.get(String(x.k)); return { ...x, rank: i + 1, prevRank: p ? p.i : null, delta: pct(x.tickets, p ? p.tickets : 0) }; }); };
+  let topRoutes = [], topCompanies = [];
+  try {
+    topRoutes = withRank(rank(routeSql, r.fromMs, r.toMs), rank(routeSql, r.prevFromMs, r.prevToMs));
+    topCompanies = withRank(rank(coSql, r.fromMs, r.toMs), rank(coSql, r.prevFromMs, r.prevToMs));
+  } catch (e) { console.error('ranking', e.message); }
+
   const live = liveTrips();
   const missingTotal = live.filter((t) => t.departed && t.missing > 0).length;
   return {
@@ -87,6 +103,7 @@ function adminOverview(query) {
     series,
     byKind: byKind.map((k) => ({ kind: k.kind, label: k.kind === 'train' ? 'قطارات' : 'بصات', n: k.n })),
     recent,
+    topRoutes, topCompanies,
     live: live.slice(0, 12),
     alerts: {
       pendingReview: d.prepare("SELECT COUNT(*) AS n FROM orders WHERE status = 'pending_review'").get().n,
@@ -443,4 +460,4 @@ function companyPassengers(companyId, query = {}) {
   return { from, to, passengers: rows.map((x) => ({ ...x, companion: x.idType === 'companion', statusText: booking.STATUS_AR[x.status] })) };
 }
 
-module.exports = { toCsv, range, adminOverview, liveTrips, listTrips, passengers, passengerDetail, reports, exportCsv, auditLog, system, allCancelRequests, companyOverview, companyPassengers };
+module.exports = { LOCAL_DAY, dayStart, dayEnd, days, fill, pct, toCsv, range, adminOverview, liveTrips, listTrips, passengers, passengerDetail, reports, exportCsv, auditLog, system, allCancelRequests, companyOverview, companyPassengers };

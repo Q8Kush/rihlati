@@ -7,11 +7,12 @@ import {
 const app = document.getElementById('app');
 let user;
 const NAV = [
-  ['نظرة عامة', [['', 'لوحة القيادة', 'pulse']]],
-  ['العمليات', [['trips', 'الرحلات', 'bus'], ['orders', 'الحجوزات والتذاكر', 'ticket'], ['review', 'الإيصالات', 'shield'], ['cancels', 'الإلغاء والاسترداد', 'x']]],
-  ['العملاء والشركاء', [['passengers', 'المسافرون', 'users'], ['companies', 'شركات النقل', 'building'], ['reviews', 'التقييمات', 'star'], ['community', 'مجتمع زول سيوبر', 'users'], ['support', 'الدعم', 'alert']]],
-  ['المال والتقارير', [['wallets', 'المالية والمحافظ', 'money'], ['reports', 'التقارير والتحليلات', 'route']]],
-  ['النظام', [['pricing', 'الأسعار وحساب زول سيوبر', 'money'], ['audit', 'سجل العمليات والأمان', 'shield'], ['system', 'حالة النظام', 'pulse'], ['settings', 'الإعدادات', 'seat']]],
+  ['الرئيسية', [['', 'لوحة القيادة', 'pulse'], ['office', 'المكتب الإلكتروني', 'office']]],
+  ['التشغيل اليومي', [['trips', 'الرحلات', 'bus'], ['orders', 'الحجوزات والتذاكر', 'ticket'], ['review', 'الإيصالات', 'shield'], ['cancels', 'الإلغاء والاسترداد', 'x'], ['support', 'الدعم والرسائل', 'alert']]],
+  ['العملاء والشركاء', [['passengers', 'المسافرون', 'users'], ['companies', 'شركات النقل', 'building'], ['reviews', 'التقييمات', 'star'], ['community', 'مجتمع زول سيوبر', 'users']]],
+  ['المال', [['finance', 'المركز المالي', 'money'], ['pricing', 'الأسعار والعمولات', 'seat']]],
+  ['التقارير', [['reports', 'التقارير والتحليلات', 'chart']]],
+  ['النظام', [['audit', 'سجل العمليات والأمان', 'shield'], ['system', 'حالة النظام', 'pulse'], ['settings', 'الإعدادات', 'seat']]],
 ];
 const STATUS = { held: 'في انتظار الدفع', pending_review: 'نراجع الإيصال', confirmed: 'مؤكد', rejected: 'مرفوض', expired: 'انتهت المهلة', cancelled: 'ملغي' };
 const STATUS_PILL = { held: 'warn', pending_review: 'info', confirmed: 'ok', rejected: 'err', expired: 'gray', cancelled: 'err' };
@@ -48,7 +49,7 @@ const DATA_NOTE = '<span class="data-note">● كل الأرقام من بيان
 async function refreshBadges() {
   try {
     const d = await api('GET', '/api/admin/dashboard');
-    badges = { review: d.pendingReview, support: d.openSupport, wallets: d.pendingTopups };
+    badges = { review: d.pendingReview, support: d.openSupport, wallets: d.pendingTopups, finance: d.pendingTopups };
     const c = await api('GET', '/api/admin/cancel-requests?status=pending');
     badges.cancels = c.requests.length;
   } catch { /* */ }
@@ -57,27 +58,15 @@ async function refreshBadges() {
 // ---------- لوحة القيادة التنفيذية ----------
 async function viewHome(q) {
   loading('', 'لوحة القيادة');
-  const o = await api('GET', `/api/admin/overview?days=${q.days || 30}`);
+  const [o, off] = await Promise.all([api('GET', `/api/admin/overview?days=${q.days || 30}`), api('GET', '/api/admin/office').catch(() => ({ openItems: [] }))]);
   const k = o.kpis, al = o.alerts;
-  badges = { ...badges, review: al.pendingReview, support: al.openSupport, wallets: al.pendingTopups, cancels: al.cancelRequests };
-  const alerts = [
-    [al.pendingReview, `${al.pendingReview} إيصال ينتظر مراجعة الشركات`, '#/review', 'info'],
-    [al.pendingTopups, `${al.pendingTopups} طلب شحن محفظة`, '#/wallets', 'warn'],
-    [al.cancelRequests, `${al.cancelRequests} طلب إلغاء/استرداد مفتوح`, '#/cancels', 'warn'],
-    [al.openSupport, `${al.openSupport} رسالة دعم مفتوحة`, '#/support', 'warn'],
-    [al.delayed, `${al.delayed} رحلة متأخرة الآن`, '#/trips?status=delayed', 'err'],
-    [al.tripsWithMissing, `${al.tripsWithMissing} رحلة فيها ركاب ما صعدوا`, '#/trips', 'err'],
-    [al.companiesWithoutPayment, `${al.companiesWithoutPayment} شركة بدون حساب استلام`, '#/companies', 'warn'],
-    [al.refundsOverdue, `${al.refundsOverdue} استرداد متأخر أكثر من 48 ساعة`, '#/cancels?status=approved', 'err'],
-    [al.payoutChanges, `${al.payoutChanges} شركة غيّرت حساب الاستلام هذا الأسبوع — راجع`, '#/audit?q=company.payment', 'warn'],
-    [al.cancelledTripsWithBookings, `${al.cancelledTripsWithBookings} رحلة ملغية فيها حجوزات مدفوعة`, '#/orders?status=confirmed', 'err'],
-  ].filter((x) => x[0]);
+  badges = { ...badges, review: al.pendingReview, support: al.openSupport, wallets: al.pendingTopups, finance: al.pendingTopups, cancels: al.cancelRequests };
   shell('', 'لوحة القيادة', `
-    ${alerts.length ? `<div class="toolbar" role="list" aria-label="تنبيهات تحتاج إجراء">${alerts.map(([, t, h, c]) => `<a role="listitem" class="pill ${c}" style="text-decoration:none;min-height:34px" href="${h}">${esc(t)}</a>`).join('')}</div>` : '<span class="pill ok">لا توجد تنبيهات تحتاج إجراء</span>'}
+    <section class="panel decisions-panel"><header><h2>قرارات تنتظرك</h2><a class="btn soft sm" href="#/office">المكتب الإلكتروني ←</a></header>${decisionsTable(off.openItems || [])}</section>
     <div class="kpis">
       ${kpi({ label: 'المسافرون في الفترة', value: k.passengers.value.toLocaleString('en-US'), delta: k.passengers.delta, sub: `${k.passengers.total} إجمالاً`, icon: KICONS.users, href: '#/passengers' })}
       ${kpi({ label: 'الحجوزات المؤكدة', value: k.bookings.value.toLocaleString('en-US'), delta: k.bookings.delta, sub: `${k.bookings.tickets} تذكرة`, icon: KICONS.ticket, href: '#/orders' })}
-      ${kpi({ label: 'إيرادات زول سيوبر', value: money(k.revenue.value), delta: k.revenue.delta, sub: 'عمولات ورسوم واشتراكات', icon: KICONS.money, tone: 'good', href: '#/wallets' })}
+      ${kpi({ label: 'إيرادات زول سيوبر', value: money(k.revenue.value), delta: k.revenue.delta, sub: 'عمولات ورسوم واشتراكات', icon: KICONS.money, tone: 'good', href: '#/finance' })}
       ${kpi({ label: 'مبيعات التذاكر (للشركات)', value: money(k.ticketSales.value), sub: 'تُدفع مباشرة لشركات النقل', icon: KICONS.money })}
       ${kpi({ label: 'شركات النقل', value: k.companies.value, sub: `${k.companies.verified} موثقة`, icon: KICONS.building, href: '#/companies' })}
       ${kpi({ label: 'الرحلات في الفترة', value: k.trips.value, sub: `${k.trips.upcoming} رحلة قادمة`, icon: KICONS.bus, href: '#/trips' })}
@@ -95,6 +84,14 @@ async function viewHome(q) {
         ${barChart(o.series.revenue, { color: '#E0A800', money: true })}</section>
       <section class="panel span-6"><header><h2>نمو المسافرين</h2><span class="muted">أرقام جديدة حجزت لأول مرة</span></header>
         ${lineChart([{ name: 'مسافرون جدد', color: '#0F9D94', data: o.series.newPassengers }])}</section>
+      <section class="panel span-6"><header><h2>أفضل الخطوط</h2><span class="muted">بعدد التذاكر · السهم = التغيّر في الترتيب</span></header>
+        ${o.topRoutes && o.topRoutes.length ? `<div class="table-wrap"><table class="rank"><thead><tr><th>#</th><th>الخط</th><th>تذاكر</th><th>المبيعات</th><th>التغيير</th></tr></thead><tbody>
+        ${o.topRoutes.map((x) => `<tr><td><b>${x.rank}</b> ${rankMove(x)}</td><td>${esc(x.fromCity)} ← ${esc(x.toCity)}</td><td class="num">${nf(x.tickets)}</td><td class="num">${money(x.sales)}</td><td>${arrow(x.delta)}</td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="empty">مافي تذاكر في الفترة</div>'}</section>
+      <section class="panel span-6"><header><h2>ترتيب شركات النقل</h2><span class="muted">بعدد التذاكر في الفترة</span></header>
+        ${o.topCompanies && o.topCompanies.length ? `<div class="table-wrap"><table class="rank"><thead><tr><th>#</th><th>الشركة</th><th>تذاكر</th><th>المبيعات</th><th>التقييم</th><th>التغيير</th></tr></thead><tbody>
+        ${o.topCompanies.map((x) => `<tr><td><b>${x.rank}</b> ${rankMove(x)}</td><td>${esc(x.name)}</td><td class="num">${nf(x.tickets)}</td><td class="num">${money(x.sales)}</td><td>${x.rating ? `★ ${x.rating}` : '<span class="muted">—</span>'}</td><td>${arrow(x.delta)}</td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="empty">مافي تذاكر في الفترة</div>'}</section>
       <section class="panel span-7"><header><h2>أحدث الحجوزات</h2><a class="btn soft sm" href="#/orders">الكل</a></header>
         ${o.recent.length ? `<div class="table-wrap"><table><thead><tr><th>الحجز</th><th>المسار</th><th>الشركة</th><th>المبلغ</th><th>الحالة</th></tr></thead><tbody>
         ${o.recent.map((x) => `<tr><td><b dir="ltr">${esc(x.ref)}</b><div class="muted">${esc(x.name)} · ${x.seats} مقعد</div></td><td>${esc(x.fromCity)} ← ${esc(x.toCity)}<div class="muted">${esc(dateLabel(x.departAt.slice(0, 10), false))} ${esc(timeLabel(x.departAt))}</div></td><td>${esc(x.company)}</td><td>${money(x.total)}</td><td>${pill(STATUS_PILL[x.status], x.statusText)}</td></tr>`).join('')}
@@ -348,99 +345,6 @@ async function viewOrders(q) {
   bindOrderCards(app, '/api/admin', route);
 }
 
-// ---------- المحافظ والأرباح ----------
-async function viewWallets(q) {
-  loading('wallets', 'المالية والمحافظ');
-  const [rev, wal, tops] = await Promise.all([
-    api('GET', `/api/admin/revenue${q.from ? `?from=${q.from}&to=${q.to || ''}` : ''}`),
-    api('GET', '/api/admin/wallets'),
-    api('GET', '/api/admin/topups?status=pending'),
-  ]);
-  const kinds = [['commission', 'عمولة التذاكر'], ['family_fee', 'رسوم احجز لأهلك'], ['subscription', 'الاشتراكات'], ['verification', 'التوثيق'], ['promotion', 'الإبراز (الإعلانات)']];
-  shell('wallets', 'المالية والمحافظ', `
-    <div class="alert info">قيمة التذاكر يدفعها المسافر لحساب شركة النقل مباشرة — زول سيوبر ما بتستلمها. إيرادات زول سيوبر هي العمولة ورسوم «احجز لأهلك» والاشتراكات والتوثيق والإبراز، وكلها بتتخصم من محافظ الشركات المشحونة مقدماً.</div>
-    <form class="row wrap" data-range>
-      <label class="field" style="flex-direction:row;align-items:center;gap:6px">من<input class="input" type="date" name="from" value="${rev.from}" style="width:auto"></label>
-      <label class="field" style="flex-direction:row;align-items:center;gap:6px">إلى<input class="input" type="date" name="to" value="${rev.to}" style="width:auto"></label>
-      <button class="btn soft" type="submit">عرض</button>
-      <button class="btn soft" type="button" data-wcsv>${ico('download')}تصدير الحركة CSV</button>
-    </form>
-    <div class="status-grid">
-      <div class="stat alertish"><span>صافي أرباح زول سيوبر</span><b>${money(rev.net)}</b></div>
-      ${kinds.map(([k, l]) => `<div class="stat"><span>${l}</span><b>${money(rev.byKind[k]?.total || 0)}</b><span>${rev.byKind[k]?.count || 0} عملية</span></div>`).join('')}
-      ${rev.refunds ? `<div class="stat"><span>مُرجع للشركات</span><b class="money-out">${money(rev.refunds)}</b></div>` : ''}
-      ${rev.adjustments && (rev.adjustments.credited || rev.adjustments.debited) ? `<div class="stat"><span>تعديلات يدوية (خارج الأرباح)</span><b>+${money(rev.adjustments.credited)} / −${money(rev.adjustments.debited)}</b></div>` : ''}
-    </div>
-
-    <h2 class="section-title">طلبات شحن تنتظر المراجعة (${tops.topups.length})</h2>
-    ${tops.topups.length ? tops.topups.map((t) => `<article class="order-card pending" data-topup="${t.id}">
-      <div class="row between wrap"><b>${esc(t.company)}</b><span class="badge sun">قيد المراجعة</span></div>
-      <div class="facts"><div class="fact hl"><span>رقم العملية</span><b>${esc(t.paymentRef)}</b></div>
-        <div class="fact"><span>المبلغ</span><b>${money(t.amount)}</b></div>
-        <div class="fact"><span>التاريخ</span><b>${esc(dateLabel(tsDate(t.at), false))}</b></div></div>
-      <div data-img><button class="btn soft block" data-show>عرض صورة الإيصال</button></div>
-      <div class="row wrap"><button class="btn grow" data-approve>المبلغ وصل — أضفه للرصيد</button><button class="btn danger" data-reject>رفض</button></div>
-    </article>`).join('') : '<div class="card empty">لا توجد طلبات شحن</div>'}
-
-    <h2 class="section-title">محافظ الشركات</h2>
-    <div class="table-wrap"><table><thead><tr><th>الشركة</th><th>الرصيد</th><th>الاشتراك</th><th>التوثيق</th><th>الإبراز</th><th>الحجز</th><th></th></tr></thead><tbody>
-    ${wal.companies.map((c) => `<tr><td>${companyName(c.name, c.verified)}</td>
-      <td><span class="${c.balance < 0 ? 'money-out' : ''}">${money(c.balance)}</span></td>
-      <td>${c.subscriptionActive ? `<span class="badge ok">حتى ${esc(dateLabel(tsDate(c.subscriptionUntil), false))}</span>` : '<span class="badge err">منتهي</span>'}</td>
-      <td>${c.verified ? `حتى ${esc(dateLabel(tsDate(c.verifiedUntil), false))}` : '—'}</td>
-      <td>${c.featured ? `حتى ${esc(dateLabel(tsDate(c.featuredUntil), false))}` : '—'}</td>
-      <td>${c.bookable ? '<span class="badge ok">مفتوح</span>' : `<span class="badge sun" title="${esc(c.reasons.join('، '))}">مقفول</span>`}</td>
-      <td><div class="row"><button class="btn soft sm" data-tx="${c.id}" data-name="${esc(c.name)}">الحركة</button><button class="btn soft sm" data-adjust="${c.id}" data-name="${esc(c.name)}">تعديل الرصيد</button></div></td></tr>`).join('')}
-    </tbody></table></div>`);
-
-  $('[data-range]', app).addEventListener('submit', (e) => { e.preventDefault(); const f = e.currentTarget; location.hash = `#/wallets?from=${f.from.value}&to=${f.to.value}`; });
-  $('[data-wcsv]', app).addEventListener('click', (e) => guard(async () => { const f = $('[data-range]', app); busy(e.currentTarget, true); try { await download(`/api/admin/export/wallet?from=${f.from.value}&to=${f.to.value}`, 'wallet.csv'); } finally { busy(e.currentTarget, false); } }));
-  $$('[data-topup]', app).forEach((card) => {
-    const id = card.dataset.topup;
-    $('[data-show]', card).addEventListener('click', async () => {
-      const box = $('[data-img]', card); box.innerHTML = '<div class="spinner"></div>';
-      try { const blob = await api('GET', `/api/admin/topups/${id}/receipt`, undefined, { blob: true }); box.innerHTML = `<img class="receipt-img" alt="صورة إيصال الشحن" src="${URL.createObjectURL(blob)}">`; }
-      catch (e) { box.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
-    });
-    // الاعتماد بالمبلغ الواصل فعلاً في حساب زول سيوبر (ممكن يكون أقل من المطلوب)
-    $('[data-approve]', card).addEventListener('click', () => {
-      const t = tops.topups.find((x) => String(x.id) === String(id));
-      const s = sheet(`<h2>اعتماد شحن ${esc(t.company)}</h2>
-        <div class="alert info">اتأكد من كشف حساب زول سيوبر إن العملية <b dir="ltr">${esc(t.paymentRef)}</b> وصلت فعلاً قبل الاعتماد.</div>
-        <label class="field">المبلغ الواصل فعلاً (ج)<input class="input ltr" name="amount" inputmode="numeric" value="${t.amount}"></label>
-        <span class="muted small">المطلوب ${money(t.amount)}. لو الواصل أقل، اكتب الواصل فقط.</span>
-        <div class="alert err" hidden></div>
-        <div class="row"><button class="btn grow" data-ok>اعتماد وإضافة للرصيد</button><button class="btn soft" data-close>رجوع</button></div>`);
-      s.el.querySelector('[data-ok]').addEventListener('click', async (ev) => {
-        const err = s.el.querySelector('.alert.err'); err.hidden = true; busy(ev.currentTarget, true);
-        try {
-          const amount = Number(String(s.el.querySelector('[name=amount]').value).replace(/[^\d]/g, ''));
-          await api('POST', `/api/admin/topups/${id}/approve`, { amount }); s.close(); toast(`أُضيف ${money(amount)} لرصيد الشركة`); route();
-        } catch (ex) { err.textContent = ex.message; err.hidden = false; busy(ev.currentTarget, false); }
-      });
-    });
-    $('[data-reject]', card).addEventListener('click', () => askReason('سبب رفض طلب الشحن', ['المبلغ لم يصل', 'الإيصال غير واضح', 'رقم العملية غير صحيح'],
-      async (reason) => { await api('POST', `/api/admin/topups/${id}/reject`, { reason }); toast('تم الرفض'); route(); }));
-  });
-  $$('[data-adjust]', app).forEach((b) => b.addEventListener('click', () => {
-    const s = sheet(`<h2>تعديل رصيد ${esc(b.dataset.name)}</h2>
-      <label class="field">المبلغ (موجب للإضافة، سالب للخصم)<input class="input ltr" name="amount" inputmode="numeric" placeholder="مثال: 500000 أو -20000"></label>
-      <label class="field">السبب<input class="input" name="note" maxlength="200" placeholder="مثال: رصيد ترحيبي"></label>
-      <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>حفظ</button><button class="btn soft" data-close>رجوع</button></div>`);
-    $('[data-ok]', s.el).addEventListener('click', async () => {
-      try { await api('POST', `/api/admin/wallets/${b.dataset.adjust}/adjust`, { amount: Number($('[name=amount]', s.el).value), note: $('[name=note]', s.el).value }); s.close(); toast('تم التعديل'); route(); }
-      catch (ex) { const e = $('.alert', s.el); e.textContent = ex.message; e.hidden = false; }
-    });
-  }));
-  $$('[data-tx]', app).forEach((b) => b.addEventListener('click', () => guard(async () => {
-    const { tx } = await api('GET', `/api/admin/wallets/${b.dataset.tx}/tx`);
-    sheet(`<div class="row between"><h2>حركة محفظة ${esc(b.dataset.name)}</h2><button class="icon-btn light" data-close aria-label="إغلاق">${ICONS.close}</button></div>
-      ${tx.length ? `<div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th>المبلغ</th></tr></thead><tbody>
-      ${tx.map((t) => `<tr><td>${esc(dateLabel(tsDate(t.at), false))}</td><td>${esc(t.kindText)}</td><td>${esc(t.note)}</td><td><span class="${t.amount > 0 ? 'money-in' : 'money-out'}">${t.amount > 0 ? '+' : ''}${Number(t.amount).toLocaleString('en-US')}</span></td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="empty">لا توجد حركة</div>'}`);
-  })));
-}
-
 // ---------- الأسعار وحساب زول سيوبر ----------
 async function viewPricing() {
   loading('pricing', 'الأسعار وحساب زول سيوبر');
@@ -539,7 +443,7 @@ async function viewReviews() {
 }
 
 // ---------- رسائل الدعم ----------
-const EMP_NAME = { somaya: 'سمية', omar: 'عمر', samia: 'سامية', yahya: 'يحيى', khalid: 'خالد' };
+const EMP_NAME = { sara: 'سارة', omar: 'عمر', noura: 'نورة', yahya: 'يحيى', khalid: 'خالد', somaya: 'سارة', samia: 'نورة' };
 async function viewSupport(q) {
   loading('support', 'رسائل الدعم');
   const status = q.status === 'closed' ? 'closed' : 'open';
@@ -626,35 +530,6 @@ function newCompany() {
   });
 }
 
-// ---------- التسويات ----------
-async function viewSettlements(q) {
-  loading('settlements', 'التسويات');
-  const day = q.day || addDays(sudanToday(), -1);
-  const { rows } = await api('GET', `/api/admin/settlements?day=${day}`);
-  const totals = rows.reduce((a, r) => ({ gross: a.gross + r.gross, commission: a.commission + r.commission, net: a.net + r.net }), { gross: 0, commission: 0, net: 0 });
-  shell('settlements', 'عمولة زول سيوبر من الشركات', `
-    <div class="alert info">المسافرون يحوّلون على حسابات الشركات، والشركة تدفع لزول سيوبر العمولة عن كل يوم سفر.</div>
-    <form class="row wrap" data-day><label class="field" style="flex-direction:row;align-items:center;gap:8px">يوم السفر<input class="input" type="date" name="day" value="${day}" max="${sudanToday()}" style="width:auto"></label><button class="btn soft" type="submit">عرض</button></form>
-    <div class="grid3"><div class="stat"><span>إجمالي المبيعات</span><b>${money(totals.gross)}</b></div>
-      <div class="stat"><span>عمولة زول سيوبر</span><b>${money(totals.commission)}</b></div>
-      <div class="stat"><span>صافي الشركات</span><b>${money(totals.net)}</b></div></div>
-    <div class="table-wrap"><table><thead><tr><th>الشركة</th><th>تذاكر</th><th>المبيعات</th><th>عمولة زول سيوبر</th><th>صافي الشركة</th><th></th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><td><b>${esc(r.company)}</b></td><td>${r.tickets}</td><td>${money(r.gross)}</td><td>${money(r.commission)} <span class="muted small">(${r.commissionPct}%)</span></td>
-      <td><b>${money(r.net)}</b></td><td>${r.paid ? `<span class="badge ok">استلمنا العمولة ${esc(new Date(r.paid.at).toLocaleDateString('ar-u-nu-latn'))}</span>`
-        : r.gross ? `<button class="btn sm" data-pay="${r.companyId}" data-net="${r.commission}" data-name="${esc(r.company)}">سجّل استلام العمولة</button>` : '<span class="muted small">لا شيء</span>'}</td></tr>`).join('')}
-    </tbody></table></div>`);
-  $('[data-day]', app).addEventListener('submit', (e) => { e.preventDefault(); location.hash = `#/settlements?day=${e.currentTarget.day.value}`; });
-  $$('[data-pay]', app).forEach((b) => b.addEventListener('click', () => {
-    const s = sheet(`<h2>استلام عمولة ${money(b.dataset.net)} من ${esc(b.dataset.name)}</h2>
-      <label class="field">ملاحظة (رقم العملية مثلاً)<input class="input" name="note" maxlength="200"></label>
-      <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>تم الاستلام</button><button class="btn soft" data-close>رجوع</button></div>`);
-    $('[data-ok]', s.el).addEventListener('click', async () => {
-      try { await api('POST', '/api/admin/settlements', { companyId: Number(b.dataset.pay), day, note: $('input', s.el).value }); s.close(); toast('تم التسجيل'); route(); }
-      catch (ex) { const e = $('.alert', s.el); e.textContent = ex.message; e.hidden = false; }
-    });
-  }));
-}
-
 // ---------- الإعدادات ----------
 function viewSettings() {
   shell('settings', 'الإعدادات', `
@@ -675,12 +550,358 @@ function viewSettings() {
   });
 }
 
+// ---------- أدوات مشتركة للصفحات الجديدة ----------
+const nf = (n) => Math.round(n || 0).toLocaleString('en-US');
+const arrow = (d, { invert = false } = {}) => {
+  if (d === null || d === undefined) return '<span class="delta flat">—</span>';
+  const good = invert ? d < 0 : d > 0;
+  if (d === 0) return '<span class="delta flat" dir="ltr">● 0%</span>';
+  return `<span class="delta ${good ? 'up' : 'down'}" dir="ltr">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}%</span>`;
+};
+const rankMove = (x) => {
+  if (!x.prevRank) return '<span class="rank-move new" title="جديد في الترتيب">جديد</span>';
+  const m = x.prevRank - x.rank;
+  if (!m) return '<span class="rank-move same" title="نفس الترتيب">●</span>';
+  return `<span class="rank-move ${m > 0 ? 'up' : 'down'}" title="${m > 0 ? 'طلع' : 'نزل'} ${Math.abs(m)}">${m > 0 ? '▲' : '▼'}${Math.abs(m)}</span>`;
+};
+const PRIO = { 1: ['err', 'عاجل'], 2: ['warn', 'اليوم'], 3: ['info', 'متابعة'] };
+const timeAgo = (ms) => {
+  const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  if (m < 1) return 'الآن';
+  if (m < 60) return `قبل ${m} د`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `قبل ${h} س` : `قبل ${Math.round(h / 24)} يوم`;
+};
+const decisionsTable = (items) => items.length ? `<div class="table-wrap"><table class="decisions"><thead><tr><th>الأولوية</th><th>الموضوع</th><th>العدد</th><th>المسؤول</th><th></th></tr></thead><tbody>
+  ${items.map((x) => `<tr class="prio-${x.prio}"><td>${pill(PRIO[x.prio][0], PRIO[x.prio][1])}</td><td>${esc(x.text)}</td><td><b class="num">${x.n}</b></td>
+    <td><span class="who"><span class="avatar av-${esc(x.who)}">${esc((EMP_NAME[x.who] || '؟')[0])}</span>${esc(EMP_NAME[x.who] || '')}</span></td>
+    <td><a class="btn soft sm" href="${esc(x.href)}">افتح <span aria-hidden="true">←</span></a></td></tr>`).join('')}
+  </tbody></table></div>` : '<div class="all-clear">✓ مافي أي حاجة معلّقة عليك — كل شي ماشي.</div>';
+
+// ---------- المكتب الإلكتروني ----------
+const STATE_CLS = { working: 'working', waiting: 'waiting', ready: 'ready', alert: 'alert' };
+const khClock = () => new Date().toLocaleTimeString('ar-u-nu-latn', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Africa/Khartoum' });
+let officeTimer = null, officeLive = null;
+function deskHTML(e) {
+  const bubble = e.exec
+    ? (e.open ? `بيتابع ${e.open} ${e.open === 1 ? 'موضوع' : 'مواضيع'} محتاجة قرارك` : 'كل الفريق شغال تمام')
+    : e.state === 'working' && e.lastDone ? `بيشتغل: ${e.lastDone.text}` : e.tasks[0] ? `${e.tasks[0].n} ${e.tasks[0].text}` : e.lastDone ? `آخر شغل: ${e.lastDone.text}` : 'جاهز لأي عميل';
+  return `<a class="desk s-${STATE_CLS[e.state] || 'ready'}${e.exec ? ' exec' : ''}" href="${e.exec ? '#/office' : `#/support`}" style="--c:${esc(e.color)}" data-key="${esc(e.key)}">
+    <div class="d-bubble" data-f="bubble">${esc(bubble)}</div>
+    <div class="d-scene" aria-hidden="true">
+      <div class="d-monitor"><div class="d-screen"><i></i><i></i><i></i><i></i></div><div class="d-stand"></div></div>
+      <div class="d-person"><span class="d-head">${esc(e.name[0])}</span><span class="d-body"></span></div>
+      <div class="d-desk"></div>
+    </div>
+    <div class="d-plate"><b>${esc(e.name)}</b><small>${esc(e.title)}</small></div>
+    <div class="d-drawers">
+      <div><span>${e.exec ? 'ردود الفريق اليوم' : 'أنجز اليوم'}</span><b class="num" data-f="today">${nf(e.today)}</b></div>
+      <div><span>${e.exec ? 'تنتظر قرارك' : 'محتاج قرارك'}</span><b class="num" data-f="open">${nf(e.open)}</b></div>
+      ${e.exec ? '' : `<div><span>هذا الأسبوع</span><b class="num" data-f="week">${nf(e.week)}</b></div>`}
+    </div>
+    <div class="d-tag"><span class="dot"></span><span data-f="state">${esc(e.stateAr)}</span></div>
+  </a>`;
+}
+function feedHTML(feed) {
+  if (!feed.length) return '<span class="muted">أول ما الموظفين يردوا على عميل، شغلهم بيظهر هنا مباشرة.</span>';
+  return feed.map((f) => `<span class="tk"><b class="av-text-${esc(f.who)}">${esc(f.name)}</b> ${esc(f.text)}${f.audience === 'company' ? ' (شركة)' : ''}${f.handoff ? ' ← حوّل للإدارة' : ''} <small>${timeAgo(f.at)}</small></span>`).join('');
+}
+async function viewOffice() {
+  loading('office', 'المكتب الإلكتروني');
+  const [o, rep] = await Promise.all([api('GET', '/api/admin/office'), api('GET', '/api/admin/office/report')]);
+  const exec = o.employees.find((e) => e.exec);
+  const team = o.employees.filter((e) => !e.exec);
+  const board = (emps) => `<span>بيشتغلوا الآن <b class="num">${emps.filter((e) => e.state === 'working').length}</b></span><span>جاهزين <b class="num">${emps.filter((e) => e.state === 'ready').length}</b></span><span>محتاجين قرارك <b class="num">${o.openItems.length}</b></span><span>ردود اليوم <b class="num">${nf(exec ? exec.today : 0)}</b></span>`;
+  shell('office', 'المكتب الإلكتروني', `
+    <section class="office" aria-label="المكتب الإلكتروني">
+      <div class="o-wall">
+        <div class="o-sign"><b>زول سيوبر</b><small>المكتب الإلكتروني · ${o.employees.length} موظفين</small></div>
+        <div class="o-board" data-board>${board(o.employees)}</div>
+        <div class="o-clock"><b class="num" data-clock>${khClock()}</b><small>توقيت الخرطوم</small></div>
+      </div>
+      <div class="o-floor">
+        <div class="o-exec">${exec ? deskHTML(exec) : ''}<span class="o-exec-label">مكتب المدير التنفيذي</span></div>
+        <div class="o-desks" data-desks>${team.map(deskHTML).join('')}</div>
+      </div>
+      <div class="o-ticker"><span class="live"><span class="dot"></span>مباشر</span><div class="tk-track" data-feed>${feedHTML(o.feed)}</div></div>
+    </section>
+
+    <div class="cols">
+      <section class="panel span-7 yahya-report">
+        <header><h2><span class="avatar av-yahya">ي</span> تقرير يحيى اليومي</h2><span class="muted">${esc(dateLabel(rep.date, false))}</span></header>
+        <p class="yr-head">${esc(rep.headline)}</p>
+        <div class="table-wrap"><table class="metrics"><thead><tr><th>المؤشر</th><th>اليوم</th><th>أمس</th><th>التغيير</th></tr></thead><tbody>
+          ${rep.metrics.map((m) => `<tr><td>${esc(m.label)}</td><td><b class="num">${m.money ? money(m.value) : nf(m.value)}</b></td><td class="muted num">${m.money ? money(m.prev) : nf(m.prev)}</td><td>${arrow(m.delta, { invert: m.key === 'cancelled' })}</td></tr>`).join('')}
+        </tbody></table></div>
+        <h3 class="sub-h">توصيات يحيى</h3>
+        <ol class="recs">${rep.recommendations.map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
+        <h3 class="sub-h">قرارات تنتظرك</h3>
+        ${decisionsTable(rep.openItems)}
+        <h3 class="sub-h">شغل الفريق اليوم</h3>
+        <div class="table-wrap"><table><thead><tr><th>الموظف</th><th>القسم</th><th>ردود</th><th>حوّل للإدارة</th></tr></thead><tbody>
+          ${rep.team.map((e) => `<tr><td><span class="who"><span class="avatar av-${esc(e.key)}">${esc(e.name[0])}</span>${esc(e.name)}</span></td><td class="muted">${esc(e.title)}</td><td><b class="num">${nf(e.handled)}</b></td><td class="num">${nf(e.handoffs)}</td></tr>`).join('')}
+        </tbody></table></div>
+      </section>
+      <section class="panel span-5 yahya-chat">
+        <header><h2>اسأل يحيى</h2><span class="muted">للمالك فقط · ما بينفّذ عمليات مالية</span></header>
+        <div class="yc-log" data-ylog aria-live="polite"></div>
+        <div class="yc-sugg" data-ysugg></div>
+        <form class="chat-form" data-yform novalidate><input class="input" name="m" maxlength="600" autocomplete="off" placeholder="مثلاً: شنو المطلوب مني اليوم؟" aria-label="رسالتك ليحيى"><button class="btn" type="submit">إرسال</button></form>
+      </section>
+    </div>`, '<button class="btn soft sm" data-orefresh>تحديث</button>', 'الموظفون الإلكترونيون شغالين ٢٤ ساعة — كل رقم هنا من شغلهم الفعلي');
+
+  // يحيى: محادثة محفوظة في الجلسة
+  const KEY = 'rh_yahya';
+  let log; try { log = JSON.parse(sessionStorage.getItem(KEY)) || []; } catch { log = []; }
+  const ylog = $('[data-ylog]', app), sugg = $('[data-ysugg]', app), form = $('[data-yform]', app);
+  const SUG = ['التقرير اليومي', 'شنو المطلوب مني؟', 'الإيرادات الأسبوع', 'حالة الشركات', 'أكثر الخطوط', 'شغل الفريق اليوم'];
+  const paint = () => {
+    ylog.innerHTML = log.map((m) => m.me ? `<div class="msg me"><div class="bubble">${esc(m.text)}</div></div>`
+      : `<div class="msg bot"><span class="avatar av-yahya">ي</span><div><div class="who">يحيى</div><div class="bubble">${esc(m.text)}</div>${m.actions && m.actions.length ? `<div class="chat-actions">${m.actions.map((a) => `<a href="${esc(a.href)}">${esc(a.label)}</a>`).join('')}</div>` : ''}</div></div>`).join('');
+    ylog.scrollTop = ylog.scrollHeight;
+  };
+  sugg.innerHTML = SUG.map((s) => `<button type="button" class="chip" data-s="${esc(s)}">${esc(s)}</button>`).join('');
+  const ask = async (text) => {
+    if (!text.trim()) return;
+    log.push({ me: true, text }); paint();
+    try { const r = await api('POST', '/api/admin/office/chat', { message: text }); log.push({ text: r.text, actions: r.actions }); }
+    catch (e) { log.push({ text: e.message }); }
+    log = log.slice(-30); try { sessionStorage.setItem(KEY, JSON.stringify(log)); } catch { /* */ }
+    paint();
+  };
+  if (!log.length) log.push({ text: `أهلاً يا ${((f) => (f && !f.startsWith('ال') ? f : 'مجاهد'))(String(user.name || '').trim().split(/\s+/)[0])}، أنا يحيى. اسألني عن الوضع اليوم، الإيرادات، الشركات، أو أي حاجة محتاجة قرارك.` });
+  paint();
+  sugg.addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (b) ask(b.dataset.s); });
+  form.addEventListener('submit', (e) => { e.preventDefault(); const v = form.m.value; form.m.value = ''; ask(v); });
+  $('[data-orefresh]', app).addEventListener('click', () => route());
+
+  // تحديث حي بدون إعادة رسم الصفحة كلها
+  clearInterval(officeTimer); clearInterval(officeLive);
+  officeTimer = setInterval(() => {
+    const c = $('[data-clock]', app);
+    if (!c) { clearInterval(officeTimer); return; }
+    c.textContent = khClock();
+  }, 1000);
+  officeLive = setInterval(async () => {
+    const desks = $('[data-desks]', app);
+    if (!desks) { clearInterval(officeLive); return; }
+    if (document.hidden) return;
+    try {
+      const n = await api('GET', '/api/admin/office');
+      const all = n.employees;
+      $('[data-board]', app).innerHTML = board(all);
+      const ex = all.find((e) => e.exec);
+      const execBox = $('.o-exec', app);
+      if (ex && execBox) execBox.innerHTML = deskHTML(ex) + '<span class="o-exec-label">مكتب المدير التنفيذي</span>';
+      desks.innerHTML = all.filter((e) => !e.exec).map(deskHTML).join('');
+      $('[data-feed]', app).innerHTML = feedHTML(n.feed);
+    } catch { /* الشبكة: نحاول المرة الجاية */ }
+  }, 8000);
+}
+
+// ---------- المركز المالي ----------
+const FIN_TABS = [['overview', 'الملخص وقائمة الدخل', 'chart'], ['topups', 'طلبات الشحن', 'upload'], ['balances', 'أرصدة الشركات', 'building'], ['daily', 'الكشف اليومي', 'calendar'], ['ledger', 'دفتر الحركات', 'book'], ['integrity', 'سلامة الدفاتر', 'shield']];
+const FIN_PRESETS = [['today', 'اليوم'], ['yesterday', 'أمس'], ['week', 'آخر 7 أيام'], ['month', 'هذا الشهر'], ['last_month', 'الشهر الماضي'], ['year', 'هذا العام']];
+const finQS = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && v !== null)).toString();
+function finShell(tab, q, body, { period = true, sub = '' } = {}) {
+  const preset = q.from ? '' : (q.preset || (tab === 'ledger' ? 'month' : 'week'));
+  const tabs = `<nav class="fin-tabs" aria-label="أقسام المركز المالي">${FIN_TABS.map(([k, l, i]) => `<a href="#/finance?${finQS({ tab: k, preset: q.preset, from: q.from, to: q.to })}" ${k === tab ? 'aria-current="page"' : ''}>${ico(i)}${l}${k === 'topups' && badges.wallets ? `<span class="count">${badges.wallets}</span>` : ''}</a>`).join('')}</nav>`;
+  const bar = period ? `<form class="fin-period" data-fperiod>
+      <div class="seg" role="group" aria-label="الفترة">${FIN_PRESETS.map(([k, l]) => `<a href="#/finance?${finQS({ tab, preset: k, company: q.company, kind: q.kind })}" ${preset === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</div>
+      <span class="grow"></span>
+      <label class="small muted">من</label><input class="input" type="date" name="from" value="${esc(q.from || '')}">
+      <label class="small muted">إلى</label><input class="input" type="date" name="to" value="${esc(q.to || '')}">
+      <button class="btn soft sm" type="submit">عرض</button>
+    </form>` : '';
+  shell('finance', 'المركز المالي', `${tabs}${bar}${body}`, '', sub || 'كل الأرقام من دفتر المحافظ (لا يُعدّل ولا يُحذف) — قيمة التذاكر تُدفع للشركات مباشرة');
+  const f = $('[data-fperiod]', app);
+  if (f) f.addEventListener('submit', (e) => { e.preventDefault(); if (!f.from.value || !f.to.value) { toast('اختار التاريخين'); return; } location.hash = `#/finance?${finQS({ tab, from: f.from.value, to: f.to.value, company: q.company, kind: q.kind })}`; });
+}
+async function viewFinance(q) {
+  const tab = FIN_TABS.some(([k]) => k === q.tab) ? q.tab : 'overview';
+  loading('finance', 'المركز المالي');
+  if (tab === 'overview') return finOverview(q);
+  if (tab === 'topups') return finTopups(q);
+  if (tab === 'balances') return finBalances(q);
+  if (tab === 'daily') return finDaily(q);
+  if (tab === 'ledger') return finLedger(q);
+  return finIntegrity(q);
+}
+async function finOverview(q) {
+  const s = await api('GET', `/api/admin/finance/summary?${finQS({ preset: q.preset, from: q.from, to: q.to })}`);
+  const I = s.income, V = s.volume;
+  const maxCo = Math.max(1, ...s.byCompany.map((c) => c.net));
+  finShell('overview', q, `
+    <div class="kpis">
+      ${kpi({ label: 'صافي إيرادات زول سيوبر', value: money(I.net), delta: I.netDelta, sub: `${esc(s.period.label)} · مقارنة بالفترة السابقة`, icon: KICONS.money, tone: 'good' })}
+      ${kpi({ label: 'مبيعات التذاكر (للشركات)', value: money(V.sales), delta: V.salesDelta, sub: `${nf(V.orders)} حجز · متوسط التذكرة ${money(V.avgTicket)}`, icon: KICONS.ticket })}
+      ${kpi({ label: 'التذاكر المؤكدة', value: nf(V.tickets), delta: V.ticketsDelta, sub: `نسبة إيرادنا من المبيعات ${V.takeRate}%`, icon: KICONS.bus })}
+      ${kpi({ label: 'شحن المحافظ المعتمد', value: money(V.topupAmount), sub: `${nf(V.topups)} عملية · ${s.pendingTopups.count ? `${s.pendingTopups.count} تنتظر (${money(s.pendingTopups.amount)})` : 'مافي شحن معلق'}`, icon: KICONS.upload, tone: s.pendingTopups.count ? 'warn' : '', href: '#/finance?tab=topups' })}
+    </div>
+    <div class="cols">
+      <section class="panel span-7"><header><h2>قائمة الدخل</h2><span class="muted">${esc(s.period.from)} ← ${esc(s.period.to)} · السابقة ${esc(s.period.prevFrom)} ← ${esc(s.period.prevTo)}</span></header>
+        <div class="table-wrap"><table class="income"><thead><tr><th>البند</th><th>عمليات</th><th>الفترة الحالية</th><th>الفترة السابقة</th><th>التغيير</th></tr></thead><tbody>
+          ${I.lines.map((l) => `<tr><td>${esc(l.label)}</td><td class="num muted">${nf(l.count)}</td><td class="num">${money(l.value)}</td><td class="num muted">${money(l.prev)}</td><td>${arrow(l.delta)}</td></tr>`).join('')}
+          <tr class="subtotal"><td>إجمالي الإيرادات</td><td></td><td class="num">${money(I.gross)}</td><td class="num muted">${money(I.prevGross)}</td><td>${arrow(I.grossDelta)}</td></tr>
+          <tr><td>ناقص: عمولات رجعت للشركات (حجوزات ملغية)</td><td></td><td class="num money-out"><span dir="ltr">−${money(I.refunds)}</span></td><td class="num muted"><span dir="ltr">−${money(I.prevRefunds)}</span></td><td></td></tr>
+          <tr class="total"><td>صافي الإيرادات</td><td></td><td class="num">${money(I.net)}</td><td class="num muted">${money(I.prevNet)}</td><td>${arrow(I.netDelta)}</td></tr>
+        </tbody></table></div>
+        ${I.adjustments.credited || I.adjustments.debited ? `<p class="muted small">تعديلات يدوية من الإدارة (خارج الإيرادات): +${money(I.adjustments.credited)} / −${money(I.adjustments.debited)}</p>` : ''}
+        <div class="row wrap" style="margin-top:10px"><button class="btn soft sm" data-fcsv>${ico('download')}تصدير حركة الفترة CSV</button></div>
+      </section>
+      <section class="panel span-5"><header><h2>الإيرادات اليومية</h2><span class="muted">من محافظ الشركات</span></header>${barChart(s.series.revenue, { color: '#6C4AB6', money: true })}
+        <header style="margin-top:14px"><h2>مبيعات التذاكر اليومية</h2></header>${lineChart([{ name: 'المبيعات', color: '#E0A800', data: s.series.sales }])}</section>
+      <section class="panel span-12"><header><h2>الإيرادات حسب الشركة</h2><span class="muted">مرتبة من الأعلى</span></header>
+        ${s.byCompany.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>الشركة</th><th>تذاكر</th><th>مبيعاتها</th><th>العمولة</th><th>اشتراك وتوثيق وإبراز</th><th>مُرجع</th><th>صافي لنا</th><th style="width:22%">الحصة</th></tr></thead><tbody>
+        ${s.byCompany.map((c, i) => `<tr><td class="muted">${i + 1}</td><td><b>${esc(c.name)}</b></td><td class="num">${nf(c.tickets)}</td><td class="num">${money(c.sales)}</td><td class="num">${money(c.commission)}</td><td class="num">${money(c.fees)}</td><td class="num ${c.refunds ? 'money-out' : 'muted'}">${c.refunds ? `<span dir="ltr">−${money(c.refunds)}</span>` : '—'}</td><td class="num"><b>${money(c.net)}</b></td>
+          <td><div class="bar"><span style="width:${Math.max(2, Math.round((c.net / maxCo) * 100))}%"></span></div></td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="empty">مافي إيرادات في الفترة دي</div>'}</section>
+    </div>`);
+  $('[data-fcsv]', app).addEventListener('click', (e) => guard(async () => { busy(e.currentTarget, true); try { await download(`/api/admin/export/wallet?from=${s.period.from}&to=${s.period.to}`, `wallet-${s.period.from}-${s.period.to}.csv`); } finally { busy(e.currentTarget, false); } }));
+}
+async function finTopups(q) {
+  const tops = await api('GET', '/api/admin/topups?status=pending');
+  const total = tops.topups.reduce((a, t) => a + t.amount, 0);
+  finShell('topups', q, `
+    <div class="status-grid"><div class="stat ${tops.topups.length ? 'alertish' : ''}"><span>طلبات تنتظر الاعتماد</span><b>${tops.topups.length}</b></div><div class="stat"><span>مجموع المبالغ المطلوبة</span><b>${money(total)}</b></div></div>
+    <div class="alert info">قبل الاعتماد: افتح كشف حساب زول سيوبر واتأكد إن رقم العملية والمبلغ وصلوا فعلاً. لو الواصل أقل من المطلوب، اعتمد الواصل بس.</div>
+    ${tops.topups.length ? `<div class="table-wrap"><table><thead><tr><th>الشركة</th><th>رقم العملية</th><th>المبلغ</th><th>التاريخ</th><th>الإيصال</th><th></th></tr></thead><tbody>
+      ${tops.topups.map((t) => `<tr data-topup="${t.id}"><td><b>${esc(t.company)}</b></td><td><b dir="ltr">${esc(t.paymentRef)}</b></td><td class="num">${money(t.amount)}</td><td>${esc(dateLabel(tsDate(t.at), false))} <span class="muted small">${esc(tsTime(t.at))}</span></td>
+        <td><button class="btn soft sm" data-show>عرض الإيصال</button></td>
+        <td><div class="row"><button class="btn sm" data-approve>اعتماد</button><button class="btn danger sm" data-reject>رفض</button></div></td></tr>
+        <tr class="receipt-row" hidden data-imgrow="${t.id}"><td colspan="6"><div data-img></div></td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="all-clear">✓ مافي طلبات شحن معلقة</div>'}`, { period: false });
+  $$('[data-topup]', app).forEach((row) => {
+    const id = row.dataset.topup;
+    const t = tops.topups.find((x) => String(x.id) === String(id));
+    $('[data-show]', row).addEventListener('click', async () => {
+      const r = $(`[data-imgrow="${id}"]`, app); r.hidden = !r.hidden; if (r.hidden) return;
+      const box = $('[data-img]', r); box.innerHTML = '<div class="spinner"></div>';
+      try { const blob = await api('GET', `/api/admin/topups/${id}/receipt`, undefined, { blob: true }); box.innerHTML = `<img class="receipt-img" alt="صورة إيصال الشحن" src="${URL.createObjectURL(blob)}">`; }
+      catch (e) { box.innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
+    });
+    $('[data-approve]', row).addEventListener('click', () => {
+      const s = sheet(`<h2>اعتماد شحن ${esc(t.company)}</h2>
+        <div class="alert info">اتأكد من كشف حساب زول سيوبر إن العملية <b dir="ltr">${esc(t.paymentRef)}</b> وصلت فعلاً قبل الاعتماد.</div>
+        <label class="field">المبلغ الواصل فعلاً (ج)<input class="input ltr" name="amount" inputmode="numeric" value="${t.amount}"></label>
+        <span class="muted small">المطلوب ${money(t.amount)}. لو الواصل أقل، اكتب الواصل فقط.</span>
+        <div class="alert err" hidden></div>
+        <div class="row"><button class="btn grow" data-ok>اعتماد وإضافة للرصيد</button><button class="btn soft" data-close>رجوع</button></div>`);
+      s.el.querySelector('[data-ok]').addEventListener('click', async (ev) => {
+        const err = s.el.querySelector('.alert.err'); err.hidden = true; busy(ev.currentTarget, true);
+        try {
+          const amount = Number(String(s.el.querySelector('[name=amount]').value).replace(/[^\d]/g, ''));
+          await api('POST', `/api/admin/topups/${id}/approve`, { amount }); s.close(); toast(`أُضيف ${money(amount)} لرصيد الشركة`); await refreshBadges(); route();
+        } catch (ex) { err.textContent = ex.message; err.hidden = false; busy(ev.currentTarget, false); }
+      });
+    });
+    $('[data-reject]', row).addEventListener('click', () => askReason('سبب رفض طلب الشحن', ['المبلغ لم يصل', 'الإيصال غير واضح', 'رقم العملية غير صحيح'],
+      async (reason) => { await api('POST', `/api/admin/topups/${id}/reject`, { reason }); toast('تم الرفض'); await refreshBadges(); route(); }));
+  });
+}
+async function finBalances(q) {
+  const { companies, minTopup } = await api('GET', '/api/admin/finance/balances');
+  const sum = companies.reduce((a, c) => a + c.balance, 0);
+  const LV = { neg: ['err', 'بالسالب'], low: ['warn', 'قرب يخلص'], ok: ['ok', 'كافي'] };
+  finShell('balances', q, `
+    <div class="status-grid">
+      <div class="stat"><span>مجموع أرصدة الشركات</span><b>${money(sum)}</b><span>أموال مدفوعة مقدماً</span></div>
+      <div class="stat ${companies.some((c) => c.level === 'neg') ? 'alertish' : ''}"><span>رصيد بالسالب</span><b>${companies.filter((c) => c.level === 'neg').length}</b></div>
+      <div class="stat"><span>رصيد قرب يخلص</span><b>${companies.filter((c) => c.level === 'low').length}</b><span>أقل من ${money(minTopup)} أو أقل من 7 أيام</span></div>
+      <div class="stat"><span>الحجز مقفول</span><b>${companies.filter((c) => !c.bookable).length}</b></div>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>الشركة</th><th>الرصيد</th><th>الحالة</th><th>صرف 30 يوم</th><th>متوسط يومي</th><th>يكفي لـ</th><th>آخر شحن</th><th>الاشتراك</th><th>الحجز</th><th></th></tr></thead><tbody>
+    ${companies.map((c) => `<tr><td>${companyName(c.name, c.verified)}</td>
+      <td class="num"><b class="${c.balance < 0 ? 'money-out' : ''}">${money(c.balance)}</b></td>
+      <td>${pill(LV[c.level][0], LV[c.level][1])}</td>
+      <td class="num">${money(c.spend30)}</td><td class="num muted">${money(c.dailySpend)}</td>
+      <td class="num">${c.runwayDays === null ? '<span class="muted">—</span>' : `${c.runwayDays} يوم`}</td>
+      <td>${c.lastTopup ? `${money(c.lastTopup.amount)} <span class="muted small">${esc(dateLabel(tsDate(c.lastTopup.at), false))}</span>` : '<span class="muted">لم تشحن</span>'}</td>
+      <td>${c.subscriptionActive ? `<span class="badge ok">حتى ${esc(dateLabel(tsDate(c.subscriptionUntil), false))}</span>` : '<span class="badge err">منتهي</span>'}</td>
+      <td>${c.bookable ? '<span class="badge ok">مفتوح</span>' : `<span class="badge sun" title="${esc(c.reasons.join('، '))}">مقفول</span>`}</td>
+      <td><div class="row"><a class="btn soft sm" href="#/finance?tab=ledger&preset=year&company=${c.id}">الحركة</a><button class="btn soft sm" data-adjust="${c.id}" data-name="${esc(c.name)}">تعديل</button></div></td></tr>`).join('')}
+    </tbody></table></div>`, { period: false });
+  $$('[data-adjust]', app).forEach((b) => b.addEventListener('click', () => {
+    const s = sheet(`<h2>تعديل رصيد ${esc(b.dataset.name)}</h2>
+      <div class="alert info">التعديل اليدوي ما بيتحسب إيراد، وبيتسجل في الدفتر وسجل العمليات باسمك.</div>
+      <label class="field">المبلغ (موجب للإضافة، سالب للخصم)<input class="input ltr" name="amount" inputmode="numeric" placeholder="مثال: 500000 أو -20000"></label>
+      <label class="field">السبب<input class="input" name="note" maxlength="200" placeholder="مثال: رصيد ترحيبي"></label>
+      <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>حفظ</button><button class="btn soft" data-close>رجوع</button></div>`);
+    $('[data-ok]', s.el).addEventListener('click', async () => {
+      try { await api('POST', `/api/admin/wallets/${b.dataset.adjust}/adjust`, { amount: Number($('[name=amount]', s.el).value), note: $('[name=note]', s.el).value }); s.close(); toast('تم التعديل'); route(); }
+      catch (ex) { const e = $('.alert.err', s.el); e.textContent = ex.message; e.hidden = false; }
+    });
+  }));
+}
+async function finDaily(q) {
+  const day = q.day || addDays(sudanToday(), -1);
+  const { rows } = await api('GET', `/api/admin/settlements?day=${day}`);
+  const live = rows.filter((r) => r.gross || r.tickets);
+  const t = live.reduce((a, r) => ({ gross: a.gross + r.gross, commission: a.commission + r.commission, ledger: a.ledger + r.ledgerCommission, net: a.net + r.net, closed: a.closed + (r.paid ? 1 : 0) }), { gross: 0, commission: 0, ledger: 0, net: 0, closed: 0 });
+  finShell('daily', q, `
+    <form class="fin-period" data-day><label class="small muted">يوم السفر</label><input class="input" type="date" name="day" value="${day}" max="${sudanToday()}">
+      <button class="btn soft sm" type="submit">عرض</button>
+      <a class="btn soft sm" href="#/finance?tab=daily&day=${addDays(day, -1)}">← اليوم السابق</a>${day < sudanToday() ? `<a class="btn soft sm" href="#/finance?tab=daily&day=${addDays(day, 1)}">اليوم التالي →</a>` : ''}</form>
+    <div class="alert info">كشف كل شركة ليوم سفر واحد: مبيعاتها، والعمولة المحسوبة، والعمولة المخصومة فعلاً من محفظتها (من الدفتر). لو العمودين متطابقين ✓ اعتمد الكشف عشان يتقفل اليوم.</div>
+    <div class="status-grid"><div class="stat"><span>مبيعات اليوم</span><b>${money(t.gross)}</b></div><div class="stat"><span>العمولة المحسوبة</span><b>${money(t.commission)}</b></div>
+      <div class="stat ${t.ledger !== t.commission ? 'alertish' : ''}"><span>المخصوم من المحافظ</span><b>${money(t.ledger)}</b><span>${t.ledger === t.commission ? 'مطابق ✓' : 'في فرق — راجع'}</span></div>
+      <div class="stat"><span>الكشوف المعتمدة</span><b>${t.closed} / ${live.length}</b></div></div>
+    ${live.length ? `<div class="table-wrap"><table><thead><tr><th>الشركة</th><th>تذاكر</th><th>المبيعات</th><th>العمولة المحسوبة</th><th>المخصوم من المحفظة</th><th>المطابقة</th><th>صافي الشركة</th><th></th></tr></thead><tbody>
+    ${live.map((r) => { const diff = r.ledgerCommission - r.commission; return `<tr><td><b>${esc(r.company)}</b></td><td class="num">${r.tickets}</td><td class="num">${money(r.gross)}</td><td class="num">${money(r.commission)} <span class="muted small">(${r.commissionPct}%)</span></td>
+      <td class="num">${money(r.ledgerCommission)}</td><td>${diff === 0 ? '<span class="badge ok">مطابق ✓</span>' : `<span class="badge err">فرق ${money(diff)}</span>`}</td>
+      <td class="num"><b>${money(r.net)}</b></td>
+      <td>${r.paid ? `<span class="badge ok">معتمد ${esc(new Date(r.paid.at).toLocaleDateString('ar-u-nu-latn'))}</span>` : `<button class="btn sm" data-close-day="${r.companyId}" data-net="${r.commission}" data-name="${esc(r.company)}">اعتماد الكشف</button>`}</td></tr>`; }).join('')}
+    </tbody></table></div>` : '<div class="empty">مافي رحلات بتذاكر مؤكدة في اليوم دا</div>'}`, { period: false });
+  $('[data-day]', app).addEventListener('submit', (e) => { e.preventDefault(); location.hash = `#/finance?tab=daily&day=${e.currentTarget.day.value}`; });
+  $$('[data-close-day]', app).forEach((b) => b.addEventListener('click', () => {
+    const s = sheet(`<h2>اعتماد كشف ${esc(b.dataset.name)} ليوم ${esc(day)}</h2>
+      <p class="muted">العمولة ${money(b.dataset.net)}. الاعتماد بيقفل الكشف وبيتسجل باسمك في سجل العمليات.</p>
+      <label class="field">ملاحظة (اختياري)<input class="input" name="note" maxlength="200"></label>
+      <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>اعتماد</button><button class="btn soft" data-close>رجوع</button></div>`);
+    $('[data-ok]', s.el).addEventListener('click', async () => {
+      try { await api('POST', '/api/admin/settlements', { companyId: Number(b.dataset.closeDay), day, note: $('input', s.el).value }); s.close(); toast('اتعتمد الكشف'); route(); }
+      catch (ex) { const e = $('.alert.err', s.el); e.textContent = ex.message; e.hidden = false; }
+    });
+  }));
+}
+async function finLedger(q) {
+  const [L, cos] = await Promise.all([
+    api('GET', `/api/admin/finance/ledger?${finQS({ preset: q.preset || (q.from ? '' : 'month'), from: q.from, to: q.to, company: q.company, kind: q.kind })}`),
+    api('GET', '/api/admin/finance/balances'),
+  ]);
+  finShell('ledger', { ...q, preset: q.preset || (q.from ? '' : 'month') }, `
+    <form class="row wrap fin-filters" data-lf>
+      <select class="input" name="company" aria-label="الشركة"><option value="">كل الشركات</option>${cos.companies.map((c) => `<option value="${c.id}" ${String(q.company) === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <select class="input" name="kind" aria-label="نوع الحركة"><option value="">كل الأنواع</option>${Object.entries(L.kinds).map(([k, v]) => `<option value="${k}" ${q.kind === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+      <button class="btn soft sm" type="submit">تصفية</button>
+    </form>
+    <div class="status-grid"><div class="stat"><span>داخل للمحافظ</span><b class="money-in">+${money(L.totals.in)}</b></div><div class="stat"><span>خارج من المحافظ</span><b class="money-out">−${money(L.totals.out)}</b></div><div class="stat"><span>عدد الحركات</span><b>${L.rows.length}${L.truncated ? '+' : ''}</b><span>${esc(L.period.label)}</span></div></div>
+    ${L.rows.length ? `<div class="table-wrap"><table class="ledger"><thead><tr><th>#</th><th>التاريخ</th><th>الشركة</th><th>النوع</th><th>التفاصيل</th><th>بواسطة</th><th>المبلغ</th></tr></thead><tbody>
+      ${L.rows.map((r) => `<tr><td class="muted num">${r.id}</td><td>${esc(dateLabel(tsDate(r.at), false))} <span class="muted small">${esc(tsTime(r.at))}</span></td><td>${esc(r.company)}</td><td>${pill(r.amount > 0 ? 'ok' : r.kind === 'adjust' ? 'warn' : 'info', r.kindText)}</td><td class="small">${esc(r.note)}</td><td class="muted small">${esc(r.by || 'النظام')}</td>
+        <td class="num"><b class="${r.amount > 0 ? 'money-in' : 'money-out'}" dir="ltr">${r.amount > 0 ? '+' : '−'}${nf(Math.abs(r.amount))}</b></td></tr>`).join('')}
+    </tbody></table></div>${L.truncated ? '<p class="muted small">بيظهر آخر 400 حركة — ضيّق الفترة أو صدّر CSV من الملخص.</p>' : ''}` : '<div class="empty">مافي حركات بالتصفية دي</div>'}`);
+  $('[data-lf]', app).addEventListener('submit', (e) => { e.preventDefault(); const f = e.currentTarget; location.hash = `#/finance?${finQS({ tab: 'ledger', preset: q.preset, from: q.from, to: q.to, company: f.company.value, kind: f.kind.value })}`; });
+}
+async function finIntegrity(q) {
+  const r = await api('GET', '/api/admin/finance/integrity');
+  const bad = r.checks.filter((c) => !c.ok);
+  finShell('integrity', q, `
+    <div class="integrity-head ${r.ok ? 'ok' : 'err'}">${r.ok ? `${ico('check')}<div><b>الدفاتر سليمة</b><span>كل الفحوصات الأساسية ناجحة${bad.length ? ` · ${bad.length} تنبيه للمتابعة` : ''}</span></div>` : `${ico('alert')}<div><b>في فروقات محتاجة مراجعة</b><span>${bad.filter((c) => c.level === 'err').length} فحص فشل</span></div>`}
+      <span class="grow"></span><span class="muted small">${nf(r.ledger.entries)} حركة في الدفتر · آخر فحص ${esc(tsTime(r.at))}</span></div>
+    <div class="checks">${r.checks.map((c) => `<div class="check ${c.ok ? 'ok' : c.level}">
+      <span class="c-ico">${c.ok ? ico('check') : ico('alert')}</span>
+      <div class="grow"><b>${esc(c.label)}</b>${c.ok ? '<span class="muted small">سليم ✓</span>' : `<span class="small">${c.n} — ${esc(c.detail)}${c.sample.length ? `: ${c.sample.map((x) => `<bdi>${esc(x.ref)}</bdi>`).join('، ')}` : ''}</span>`}</div>
+      ${c.ok ? '' : `<a class="btn soft sm" href="${esc(c.href)}">افتح ←</a>`}</div>`).join('')}</div>
+    <button class="btn soft sm" data-recheck style="margin-top:12px">إعادة الفحص</button>`, { period: false, sub: 'فحوصات تلقائية بتطابق الحجوزات والشحن مع دفتر المحافظ' });
+  $('[data-recheck]', app).addEventListener('click', () => route());
+}
+
 function route() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
   if (path.startsWith('trip/')) { guard(() => viewTrip(Number(path.slice(5)))); return; }
-  const views = { '': () => viewHome(q), trips: () => viewTrips(q), passengers: () => viewPassengers(q), cancels: () => viewCancels(q), reports: () => viewReports(q), audit: () => viewAudit(q), system: viewSystem, reviews: viewReviews, community: () => viewCommunity(q), support: () => viewSupport(q), wallets: () => viewWallets(q), pricing: viewPricing, review: viewReview, orders: () => viewOrders(q), companies: viewCompanies, settlements: () => viewSettlements(q), settings: viewSettings };
+  const views = { '': () => viewHome(q), trips: () => viewTrips(q), passengers: () => viewPassengers(q), cancels: () => viewCancels(q), reports: () => viewReports(q), audit: () => viewAudit(q), system: viewSystem, reviews: viewReviews, community: () => viewCommunity(q), support: () => viewSupport(q), office: viewOffice, finance: () => viewFinance(q), wallets: () => viewFinance({ ...q, tab: 'overview' }), pricing: viewPricing, review: viewReview, orders: () => viewOrders(q), companies: viewCompanies, settlements: () => viewFinance({ ...q, tab: 'daily' }), settings: viewSettings };
   guard(views[path] || (() => viewHome(q)));
 }
 

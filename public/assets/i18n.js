@@ -97,7 +97,7 @@ const EXACT = {
   // ركن المسافر
   'كل اللي تحتاجه في مكان واحد': 'Everything you need in one place', 'رحلة جديدة بين المدن': 'A new intercity trip', 'تذاكري وحجوزاتي': 'My tickets & bookings',
   'القادمة والسابقة والملغية': 'Upcoming, past & cancelled', 'لو حجزت من جوال تاني': 'If you booked on another phone', 'اكتب اقتراحك وشوف آراء المسافرين': "Share ideas and read other travelers' views",
-  'سمية وفريقها يردوا عليك فوراً': 'Sumaya and team reply instantly', 'شارك زول سيوبر مع أهلك وأصحابك': 'Share Zol Super with family & friends', 'رابط التطبيق على واتساب': 'App link on WhatsApp',
+  'سارة وفريقها يردوا عليك فوراً': 'Sara and team reply instantly', 'شارك زول سيوبر مع أهلك وأصحابك': 'Share Zol Super with family & friends', 'رابط التطبيق على واتساب': 'App link on WhatsApp',
   'عندك شركة نقل؟': 'Own a bus company?', 'سجّل شركتك وبيع تذاكرك أونلاين': 'Register and sell tickets online', 'نزّل التطبيق على جوالك': 'Install the app on your phone',
   'يفتح أسرع ويشتغل بدون إنترنت في الطريق': 'Opens faster and works offline on the road', 'كيف تحجز؟': 'How to book?',
   'اختار من وين لوين واليوم والشركة': 'Choose from, to, date and company', 'اختار مقعدك من خريطة البص، وأضف وجبتك لو داير': 'Pick your seat on the bus map and add a meal if you like',
@@ -109,8 +109,8 @@ const EXACT = {
   // الدعم
   'تتبع الرحلة': 'Track trip', 'اكتب سؤالك هنا…': 'Type your question…', 'رسالتك': 'Your message', 'تحويل للإدارة': 'Contact admin', 'متابعة حجزي': 'Track my booking',
   'داير أحجز رحلة': 'I want to book a trip', 'داير أتابع حجزي': 'Track my booking', 'داير أحجز لأهلي': 'Book for my family',
-  'أهلاً وسهلاً بيك في زول سيوبر 🌊 أنا سمية. معاي عمر للرحلات، وسامية لاحجز لأهلك والمرافقين، ويحيى للتذاكر والشكاوى. اسألنا أي حاجة.': "Welcome to Zol Super 🌊 I'm Sumaya, with Omar for trips, Samia for family bookings & companions, and Yahya for tickets & complaints. Ask us anything.",
-  'سمية': 'Sumaya', 'عمر': 'Omar', 'سامية': 'Samia', 'يحيى': 'Yahya', 'خالد': 'Khalid', 'التذاكر والشكاوى': 'Tickets & complaints', 'الاستقبال والدفع': 'Front desk & payments',
+  'أهلاً وسهلاً بيك في زول سيوبر 🌊 أنا سارة من الاستقبال. معاي عمر للرحلات والشكاوى، ونورة لاحجز لأهلك والمرافقين والتذاكر. اسألنا أي حاجة.': "Welcome to Zol Super 🌊 I'm Sara from reception, with Omar for trips & complaints, and Noura for family bookings, companions & tickets. Ask us anything.",
+  'سارة': 'Sara', 'عمر': 'Omar', 'نورة': 'Noura', 'يحيى': 'Yahya', 'خالد': 'Khalid', 'الرحلات والشكاوى': 'Trips & complaints', 'احجز لأهلك والتذاكر': 'Family & tickets', 'التذاكر والشكاوى': 'Tickets & complaints', 'الاستقبال والدفع': 'Front desk & payments',
   'الرحلات': 'Trips', 'الشركات': 'Companies', 'يكتب…': 'typing…',
   // عام
   'حصل خطأ، حاول تاني': 'Something went wrong, try again', 'ما في اتصال بالإنترنت، حاول تاني': 'No internet connection, try again', 'حاول تاني': 'Try again',

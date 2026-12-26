@@ -104,7 +104,7 @@ with sync_playwright() as p:
     shot(ad, '12-admin-orders')
     ad.goto(BASE + '/admin#/companies'); ad.wait_for_selector('table')
     shot(ad, '13-admin-companies')
-    ad.goto(BASE + '/admin#/settlements'); ad.wait_for_selector('table')
+    ad.goto(BASE + '/admin#/finance?tab=daily'); ad.wait_for_selector('.fin-tabs')
     shot(ad, '14-admin-settlements')
     ad.goto(BASE + '/admin#/settings'); ad.wait_for_selector('[data-city]')
     shot(ad, '15-admin-settings')

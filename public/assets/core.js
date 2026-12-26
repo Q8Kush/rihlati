@@ -355,15 +355,18 @@ export function mountPaymentForm(el) {
 
 // ---------- الدردشة مع الموظفين الإلكترونيين ----------
 const TEAM = [
-  ['somaya', 'سمية', 'الاستقبال والدفع'], ['omar', 'عمر', 'الرحلات'], ['samia', 'سامية', 'احجز لأهلك'],
-  ['yahya', 'يحيى', 'التذاكر والشكاوى'], ['khalid', 'خالد', 'الشركات'],
+  ['sara', 'سارة', 'الاستقبال والدفع'], ['omar', 'عمر', 'الرحلات والشكاوى'], ['noura', 'نورة', 'احجز لأهلك والتذاكر'],
+  ['khalid', 'خالد', 'الشركات'],
 ];
 export function mountChat(el, { audience = 'passenger', storeKey = 'rh_chat' } = {}) {
   let state;
   try { state = JSON.parse(sessionStorage.getItem(storeKey)) || null; } catch { state = null; }
   if (!state) state = { context: {}, log: [] };
+  const RENAMED = { somaya: 'sara', samia: 'noura', yahya: 'sara' }; // محادثات محفوظة بأسماء الموظفين القديمة
+  if (RENAMED[state.context.employee]) delete state.context.employee;
+  state.log = state.log.filter((m) => m.me || !RENAMED[m.emp]);
   const save = () => { try { sessionStorage.setItem(storeKey, JSON.stringify({ ...state, log: state.log.slice(-40) })); } catch { /* */ } };
-  const team = audience === 'company' ? TEAM.filter((t) => t[0] === 'khalid') : TEAM.filter((t) => t[0] !== 'khalid').concat([TEAM[4]]);
+  const team = audience === 'company' ? TEAM.filter((t) => t[0] === 'khalid') : TEAM.filter((t) => t[0] !== 'khalid');
   el.innerHTML = `<div class="chat">
     <div class="team">${team.map(([k, n, r]) => `<div class="member"><span class="avatar av-${k}">${n[0]}</span><b>${n}</b><span>${r}</span></div>`).join('')}</div>
     <div class="chat-log" aria-live="polite"></div>
@@ -391,7 +394,7 @@ export function mountChat(el, { audience = 'passenger', storeKey = 'rh_chat' } =
       state.employee = r.employee.key;
       state.log.push({ emp: r.employee.key, name: r.employee.name, text: r.text, actions: r.actions, handoff: r.handoff });
     } catch (e) {
-      state.log.push({ emp: 'somaya', name: 'سمية', text: e.message });
+      state.log.push({ emp: 'sara', name: 'سارة', text: e.message });
     }
     typing.hidden = true;
     save();
@@ -416,9 +419,9 @@ export function mountChat(el, { audience = 'passenger', storeKey = 'rh_chat' } =
       const err = s.el.querySelector('.alert'); err.hidden = true;
       busy(ev.currentTarget, true);
       try {
-        await api('POST', '/api/assistant/handoff', { name: s.el.querySelector('[name=name]').value, phone: s.el.querySelector('[name=phone]').value, message: s.el.querySelector('[name=message]').value, employee: state.employee || 'yahya', transcript });
+        await api('POST', '/api/assistant/handoff', { name: s.el.querySelector('[name=name]').value, phone: s.el.querySelector('[name=phone]').value, message: s.el.querySelector('[name=message]').value, employee: state.employee || 'sara', transcript });
         s.close();
-        state.log.push({ emp: 'yahya', name: 'يحيى', text: 'وصلت رسالتك للإدارة ✓ بيتواصلوا معاك على جوالك في أقرب وقت.' });
+        state.log.push({ emp: 'sara', name: 'سارة', text: 'وصلت رسالتك للإدارة ✓ بيتواصلوا معاك على جوالك في أقرب وقت.' });
         save(); paint();
       } catch (ex) { err.textContent = ex.message; err.hidden = false; busy(ev.currentTarget, false); }
     });
@@ -426,7 +429,7 @@ export function mountChat(el, { audience = 'passenger', storeKey = 'rh_chat' } =
   if (!state.log.length) {
     state.log.push(audience === 'company'
       ? { emp: 'khalid', name: 'خالد', text: 'أهلاً بيك، أنا خالد من خدمة الشركات في زول سيوبر 🤝 اسألني عن المحفظة، الاشتراك، التوثيق، الإعلان، أو تأكيد الإيصالات.' }
-      : { emp: 'somaya', name: 'سمية', text: 'أهلاً وسهلاً بيك في زول سيوبر 🌊 أنا سمية. معاي عمر للرحلات، وسامية لاحجز لأهلك والمرافقين، ويحيى للتذاكر والشكاوى. اسألنا أي حاجة.', actions: [{ label: 'داير أحجز رحلة', send: 'داير أحجز رحلة' }, { label: 'متابعة حجزي', send: 'داير أتابع حجزي' }, { label: 'احجز لأهلي', send: 'داير أحجز لأهلي' }] });
+      : { emp: 'sara', name: 'سارة', text: 'أهلاً وسهلاً بيك في زول سيوبر 🌊 أنا سارة من الاستقبال. معاي عمر للرحلات والشكاوى، ونورة لاحجز لأهلك والمرافقين والتذاكر. اسألنا أي حاجة.', actions: [{ label: 'داير أحجز رحلة', send: 'داير أحجز رحلة' }, { label: 'متابعة حجزي', send: 'داير أتابع حجزي' }, { label: 'احجز لأهلي', send: 'داير أحجز لأهلي' }] });
     save();
   }
   paint();
@@ -556,6 +559,12 @@ export function kpi({ label, value, sub = '', delta = null, icon = '', tone = ''
   return `<${tag} class="kpi ${tone}" ${href ? `href="${href}"` : ''}>${icon ? `<span class="k-ico">${icon}</span>` : ''}<span class="k-label">${esc(label)}</span><span class="k-val">${value}</span><span class="k-sub">${d} ${sub}</span></${tag}>`;
 }
 export const KICONS = {
+  office: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="3.5" width="16" height="10" rx="1.8"/><path d="M9 17.5h6M12 13.5v4M3 21h18"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v16H6.5A1.5 1.5 0 0 0 5 20.5zM5 20.5A1.5 1.5 0 0 0 6.5 22H19M9 7h6M9 11h6"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/></svg>',
+  upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.6c1.9.7 3.1 2.5 3.5 5.4"/></svg>',
   bus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3.5" y="3" width="17" height="14" rx="3"/><path d="M3.5 11h17M7 17v3M17 17v3"/><circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/></svg>',
   ticket: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8a2 2 0 0 0 0 4v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4a2 2 0 0 0 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z"/><path d="M14 4v14" stroke-dasharray="2 2"/></svg>',

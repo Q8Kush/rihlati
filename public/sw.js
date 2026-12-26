@@ -1,5 +1,5 @@
 // يحفظ واجهة زول سيوبر على الموبايل لتفتح بدون إنترنت (مهم للمشرف في الطريق)
-const VERSION = 'rihlati-v20';
+const VERSION = 'rihlati-v21';
 const SHELL = [
   '/', '/inspector',
   '/assets/base.css', '/assets/passenger.css', '/assets/inspector.css',

@@ -1150,7 +1150,7 @@ function waLink(phone, text) {
 
 // ---------- تحدث معنا ----------
 function viewHelp() {
-  app.innerHTML = `${topbar('تواصل معنا', 'سمية وفريقها يردوا عليك فوراً')}<main><div data-chat></div></main>${bottomNav('support')}`;
+  app.innerHTML = `${topbar('تواصل معنا', 'سارة وفريقها يردوا عليك فوراً')}<main><div data-chat></div></main>${bottomNav('support')}`;
   mountChat($('[data-chat]', app), { audience: 'passenger' });
 }
 
@@ -1347,7 +1347,7 @@ function viewMore() {
         ${item('#/my', TAB.tickets, 'تذاكري وحجوزاتي', 'القادمة والسابقة والملغية')}
         ${item('#/my', ICONS.search, 'ابحث عن حجز برقمه', 'لو حجزت من جوال تاني')}
         ${item('#/community', TAB.community, 'شاركنا رأيك', 'اكتب اقتراحك وشوف آراء المسافرين')}
-        ${item('#/help', TAB.support, 'تواصل معنا', 'سمية وفريقها يردوا عليك فوراً')}
+        ${item('#/help', TAB.support, 'تواصل معنا', 'سارة وفريقها يردوا عليك فوراً')}
         ${item('', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/></svg>', 'شارك زول سيوبر مع أهلك وأصحابك', 'رابط التطبيق على واتساب', 'data-share-app')}
         ${item('/company', ICONS.bus || TAB.book, 'عندك شركة نقل؟', 'سجّل شركتك وبيع تذاكرك أونلاين')}
         ${item('', '<b style="font-size:15px">A/ع</b>', lang() === 'en' ? 'اللغة: English' : 'اللغة: العربية', lang() === 'en' ? 'Switch to Arabic — التبديل للعربية' : 'Switch to English — التبديل للإنجليزية', 'data-lang-switch')}
