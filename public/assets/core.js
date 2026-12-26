@@ -246,7 +246,8 @@ window.addEventListener('hashchange', () => setDrawer(false));
 const ORDER_TONE = { pending_review: 'pending', confirmed: 'ok', rejected: 'bad', cancelled: 'bad' };
 const ORDER_BADGE = { held: 'sun', pending_review: 'sun', confirmed: 'ok', rejected: 'err', expired: 'gray', cancelled: 'err' };
 
-export function orderCardHTML(o, { showCompany = false } = {}) {
+export function orderCardHTML(o, { showCompany = false, admin = false } = {}) {
+  const canReview = admin || o.collect !== 'platform';
   const when = `${dateLabel(o.departAt.slice(0, 10))} · ${timeLabel(o.departAt)}`;
   const created = new Date(o.createdAt + 2 * 3600000).toISOString();
   return `<article class="order-card ${ORDER_TONE[o.status] || ''}" data-order="${o.id}">
@@ -256,6 +257,7 @@ export function orderCardHTML(o, { showCompany = false } = {}) {
       <div class="row"><span class="badge ${ORDER_BADGE[o.status]}">${esc(o.statusText)}</span><span class="badge" dir="ltr">${esc(o.ref)}</span></div>
     </div>
     ${o.tripCancelled ? '<div class="alert err">الرحلة ملغية: لا تؤكد الحجز، وأرجع المبلغ للمسافر</div>' : ''}
+    ${o.collect === 'platform' ? `<div class="alert info">«احجز لأهلك»: المسافر دفع لحساب زول سيوبر. ${o.status === 'pending_review' ? 'الإدارة بتراجع الإيصال وتأكد الحجز.' : ''} حق التذاكر (${money(o.total - (o.familyFee || 0))}) بيتحوّل للشركة ضمن التحويل اليومي.</div>` : ''}
     ${o.rejectReason ? `<div class="alert err">السبب: ${esc(o.rejectReason)}</div>` : ''}
     <div class="facts">
       <div class="fact hl"><span>رقم العملية</span><b>${esc(o.paymentRef || '—')}</b></div>
@@ -273,7 +275,7 @@ export function orderCardHTML(o, { showCompany = false } = {}) {
         <span dir="ltr" style="text-align:right">${esc(p.phone)}${p.code ? ` · ${esc(p.code)}` : ''}</span>
       </div>`).join('')}</div>
     ${o.hasReceipt ? '<div data-img><button type="button" class="btn soft block" data-show>عرض صورة الإيصال</button></div>' : '<span class="muted small">لم يرفع الإيصال بعد</span>'}
-    ${o.status === 'pending_review' ? `<div class="row wrap"><button type="button" class="btn grow" data-confirm ${o.tripCancelled ? 'disabled' : ''}>${ICONS.check.replace('<svg', '<svg width="20" height="20"')}المبلغ وصل — أكّد الحجز</button>
+    ${o.status === 'pending_review' && canReview ? `<div class="row wrap"><button type="button" class="btn grow" data-confirm ${o.tripCancelled ? 'disabled' : ''}>${ICONS.check.replace('<svg', '<svg width="20" height="20"')}المبلغ وصل — أكّد الحجز</button>
       <button type="button" class="btn danger" data-reject>رفض</button></div>` : ''}
     ${o.status === 'confirmed' ? '<div class="row"><button type="button" class="btn danger sm" data-cancel>إلغاء الحجز وإرجاع المبلغ</button></div>' : ''}
   </article>`;
@@ -305,9 +307,9 @@ export function bindOrderCards(root, base, onChange) {
       ['المبلغ ناقص', 'الإيصال غير واضح', 'التحويل لم يصل للحساب', 'رقم العملية غير صحيح'],
       async (reason) => { await api('POST', `${base}/orders/${id}/reject`, { reason }); toast('تم الرفض وتحرّر المقعد'); onChange(); }));
     const cancelBtn = card.querySelector('[data-cancel]');
-    if (cancelBtn) cancelBtn.addEventListener('click', () => askReason('سبب إلغاء الحجز — المسافر بيسترد كامل المبلغ، والعمولة بترجع لمحفظتك',
+    if (cancelBtn) cancelBtn.addEventListener('click', () => askReason('سبب إلغاء الحجز — المسافر بيسترد كامل المبلغ',
       ['طلب المسافر', 'ألغت الشركة الرحلة'],
-      async (reason) => { await api('POST', `${base}/orders/${id}/cancel`, { reason }); toast('تم الإلغاء ورجعت العمولة للمحفظة. حوّل للمسافر كامل المبلغ وسجّل رقم التحويل في «الإلغاء والاسترداد»'); onChange(); }));
+      async (reason) => { await api('POST', `${base}/orders/${id}/cancel`, { reason }); toast('تم الإلغاء. المسافر بيسترد كامل المبلغ — تابعه في «الإلغاء والاسترداد»'); onChange(); }));
   });
 }
 

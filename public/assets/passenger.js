@@ -793,7 +793,7 @@ async function viewOrder(ref, phone) {
   if (order.status === 'confirmed') return renderTickets(order, phone);
 
   const box = {
-    pending_review: `<div class="alert info">${ICONS.refresh.replace('<svg', '<svg width="20" height="20"')}<span>استلمنا الإيصال ورقم العملية، والشركة تراجعه الآن. التذكرة تظهر هنا بعد التأكيد، والصفحة تتحدّث تلقائياً.</span></div>`,
+    pending_review: `<div class="alert info">${ICONS.refresh.replace('<svg', '<svg width="20" height="20"')}<span>استلمنا الإيصال ورقم العملية، و${order.collect === 'platform' ? 'إدارة زول سيوبر' : 'الشركة'} تراجعه الآن. التذكرة تظهر هنا بعد التأكيد، والصفحة تتحدّث تلقائياً.</span></div>`,
     rejected: `<div class="alert err">لم نقبل الإيصال: ${esc(order.rejectReason)}. تواصل معنا أو احجز من جديد.</div>`,
     expired: '<div class="alert warn">انتهت مهلة الدفع وتحرّر المقعد. تقدر تحجز من جديد.</div>',
     cancelled: `<div class="alert err">الحجز ملغي${order.rejectReason ? ': ' + esc(order.rejectReason) : ''}.</div>`,
@@ -842,8 +842,8 @@ function renderPay(order, phone, sub) {
     <main>
       <div class="alert warn"><span>المقعد محجوز لك لمدة <b class="timer" data-timer>--:--</b> لحين إرسال الإيصال</span></div>
       <div class="card">
-        <div class="row between"><h2>حوّل المبلغ لحساب الشركة</h2><b class="price">${money(order.total)}</b></div>
-        <span class="muted small">التحويل يكون مباشرة لحساب ${esc(p.company || order.trip.company)}، وهي تراجع الإيصال وتؤكد حجزك</span>
+        <div class="row between"><h2>${p.platform ? 'حوّل المبلغ لحساب زول سيوبر' : 'حوّل المبلغ لحساب الشركة'}</h2><b class="price">${money(order.total)}</b></div>
+        <span class="muted small">${p.platform ? `«احجز لأهلك»: بتحوّل لحساب زول سيوبر، وإدارة زول سيوبر بتراجع الإيصال وتأكد الحجز، والتذكرة بتصل أهلك. ونحن بنحوّل حق التذاكر لـ ${esc(order.trip.company)}.` : `التحويل يكون مباشرة لحساب ${esc(p.company || order.trip.company)}، وهي تراجع الإيصال وتؤكد حجزك`}</span>
         ${p.account ? `
         <div class="copy-box">
           <div class="grow"><span class="muted small">${esc(p.bank)}</span><b>${esc(p.account)}</b><span class="muted small">${esc(p.holder)}</span></div>

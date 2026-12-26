@@ -19,7 +19,7 @@ function settlementRows(day) {
     LEFT JOIN tickets tk ON tk.order_id = o.id AND tk.status = 'active'
     GROUP BY c.id ORDER BY c.name`).all(day);
   const paid = db.get().prepare('SELECT * FROM settlements WHERE day = ?').all(day);
-  // العمولة المخصومة فعلاً من المحفظة لحجوزات اليوم دا (من الدفتر) — للمطابقة مع الكشف
+  // (قديم) العمولة المخصومة من المحفظة لحجوزات يوم سفر — قبل إلغاء العمولة
   const ledgerRows = db.get().prepare(`SELECT t.company_id, COALESCE(-SUM(w.amount), 0) AS c FROM wallet_tx w
     JOIN orders o ON o.id = w.ref_id AND w.kind = 'commission' JOIN trips t ON t.id = o.trip_id
     WHERE t.depart_date = ? AND o.status = 'confirmed' GROUP BY t.company_id`).all(day);
@@ -49,6 +49,12 @@ module.exports = function register(r) {
     auth.rateLimit('yahya:' + user.id, 60, 10 * 60000);
     return office.chat(str(body.message, 'الرسالة', { max: 600 }), boss(user));
   });
+  // ---------- مستحقات الشركات من «احجز لأهلك» ----------
+  const payouts = require('../payouts');
+  r.get('/api/admin/payouts', ADMIN, () => ({ companies: payouts.overview() }));
+  r.get('/api/admin/payouts/:id', ADMIN, ({ params }) => { const id = int(params.id, 'الشركة', { min: 1 }); return { statement: payouts.statement(id), history: payouts.history(id) }; });
+  r.post('/api/admin/payouts', ADMIN, ({ body, user }) => payouts.recordPayout(int(body.companyId, 'الشركة', { min: 1 }), user.id, { amount: body.amount, transferRef: body.transferRef, note: body.note }));
+  r.post('/api/admin/cancel-requests/:id/refunded', ADMIN, ({ params, body, user }) => require('../journey').markRefunded(null, user.id, int(params.id, 'الطلب', { min: 1 }), body, { admin: true }));
   // ---------- المركز المالي ----------
   const finance = require('../finance');
   r.get('/api/admin/finance/summary', ADMIN, ({ query }) => finance.summary(query));
@@ -125,7 +131,8 @@ module.exports = function register(r) {
   r.post('/api/admin/companies', ADMIN, ({ body, user }) => {
     const name = str(body.name, 'اسم الشركة', { min: 2, max: 80 });
     const companyPhone = phone(body.phone, 'هاتف الشركة');
-    const pct = Number(body.commissionPct);
+    // لا عمولة على التذاكر — الحقل باقي للتوافق بس، والافتراضي صفر
+    const pct = body.commissionPct === undefined ? 0 : Number(body.commissionPct);
     if (!Number.isFinite(pct) || pct < 0 || pct > 50) throw bad('نسبة العمولة بين 0 و 50');
     const ownerName = str(body.ownerName, 'اسم مسؤول الشركة', { min: 2, max: 80 });
     const ownerPhone = phone(body.ownerPhone, 'هاتف مسؤول الشركة');

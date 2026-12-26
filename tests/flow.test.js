@@ -162,8 +162,11 @@ test('المسافر: حجز مقعدين ثم منع حجز نفس المقعد
   const view = await passenger.get(`/api/orders/${S.ref}?phone=0912000002`);
   assert.equal(view.status, 200);
   assert.equal(view.data.order.status, 'held');
-  assert.equal(view.data.order.payment.account, '1234567');
-  assert.equal(view.data.order.payment.company, 'شركة النيل');
+  // «احجز لأهلك»: الدفع لحساب زول سيوبر، ما لحساب الشركة
+  assert.equal(view.data.order.payment.account, '999888');
+  assert.equal(view.data.order.payment.company, 'زول سيوبر');
+  assert.equal(view.data.order.payment.platform, true);
+  assert.equal(view.data.order.collect, 'platform');
   assert.equal(view.data.order.tickets[0].code, null);
   // المسافر يرى آخر 3 أرقام فقط من الإثبات
   assert.equal(view.data.order.tickets[0].idText, 'رقم وطني ••••344');
@@ -234,6 +237,11 @@ test('الإدارة: مراجعة الإيصال وتأكيد الحجز يُص
   assert.equal(img.status, 200);
   assert.ok(Buffer.isBuffer(img.data));
   assert.equal((await company.get(`/api/admin/orders/${order.id}/receipt`)).status, 403);
+  // الشركة ما بتقدر تأكد حجز فلوسه عند زول سيوبر
+  const byCo = await company.post(`/api/company/orders/${order.id}/confirm`);
+  assert.equal(byCo.status, 409);
+  assert.equal(byCo.data.code, 'platform_collect');
+  assert.equal((await company.post(`/api/company/orders/${order.id}/reject`, { reason: 'تجربة' })).status, 409);
   const c = await admin.post(`/api/admin/orders/${order.id}/confirm`);
   assert.equal(c.status, 200);
   assert.equal((await admin.post(`/api/admin/orders/${order.id}/confirm`)).status, 409);
@@ -246,8 +254,10 @@ test('الإدارة: مراجعة الإيصال وتأكيد الحجز يُص
   }
   assert.notEqual(tickets[0].code, tickets[1].code);
   S.codes = tickets.map((t) => t.code);
-  // خصم العمولة 5% (17,500) ورسوم احجز لأهلك (28,000) من محفظة الشركة
-  assert.equal((await company.get('/api/company/wallet')).data.status.balance, 1000000 - 17500 - 28000);
+  // لا عمولة ولا خصم من المحفظة — رسوم احجز لأهلك عند زول سيوبر، وحق التذاكر مستحق للشركة
+  assert.equal((await company.get('/api/company/wallet')).data.status.balance, 1000000);
+  const due = (await company.get('/api/company/payouts')).data.statement;
+  assert.equal(due.owed, 378000 - 28000);
   // البحث بالرمز في لوحة الإدارة
   const byCode = await admin.get(`/api/admin/orders?q=${S.codes[0]}`);
   assert.equal(byCode.data.orders[0].ref, S.ref);
@@ -396,7 +406,7 @@ test('الاشتراك والتوثيق والإبراز: الشراء من ال
   assert.equal(poor.data.code, 'insufficient_balance');
   // الأرباح عند الإدارة
   const rev = (await admin.get('/api/admin/revenue')).data;
-  assert.ok(rev.byKind.commission.total >= 17500);
+  assert.ok(!rev.byKind.commission, 'ما في عمولة تذاكر');
   assert.ok(rev.byKind.verification.total > 0);
   assert.ok(rev.net > 0);
 });

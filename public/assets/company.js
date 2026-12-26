@@ -55,7 +55,7 @@ const NAV = [
   ['نظرة عامة', [['', 'لوحة القيادة', 'pulse'], ['reports', 'التقارير والأداء', 'route']]],
   ['التشغيل', [['trips', 'الرحلات', 'bus'], ['new', 'رحلة جديدة', 'clock'], ['orders', 'الحجوزات والإيصالات', 'ticket'], ['passengers', 'المسافرون', 'users'], ['incidents', 'بلاغات الرحلات', 'alert'], ['cancels', 'طلبات الإلغاء', 'x'], ['lost', 'المفقودات', 'alert'], ['points', 'نقاط الركوب والنزول', 'route'], ['menu', 'الوجبات والمشروبات', 'ticket']]],
   ['الأسطول والفريق', [['vehicles', 'البصات والقطارات', 'seat'], ['inspectors', 'المشرفون', 'shield'], ['prices', 'الأسعار المؤقتة', 'money']]],
-  ['الحساب', [['profile', 'هوية التذكرة والسياسات', 'building'], ['reviews', 'التقييمات', 'star'], ['wallet', 'المحفظة والاشتراك', 'money'], ['account', 'حساب الاستلام وكلمة المرور', 'shield'], ['help', 'الدعم — خالد', 'users']]],
+  ['الحساب', [['profile', 'هوية التذكرة والسياسات', 'building'], ['reviews', 'التقييمات', 'star'], ['wallet', 'المحفظة والاشتراك', 'money'], ['payouts', 'مستحقاتي من زول سيوبر', 'building'], ['account', 'حساب الاستلام وكلمة المرور', 'shield'], ['help', 'الدعم — خالد', 'users']]],
 ];
 let openIncidents = 0;
 let openLost = 0;
@@ -287,7 +287,7 @@ async function viewTrip(id) {
   });
   const cancel = $('[data-cancel]', app);
   if (cancel) cancel.addEventListener('click', () => guard(async () => {
-    if (!(await confirmSheet('إلغاء الرحلة؟ الحجوزات غير المدفوعة تُلغى فوراً، وكل مسافر دفع بيتفتح ليه «استرداد كامل» في طلبات الإلغاء — لازم تحوّل ليه المبلغ وتسجل رقم التحويل. عمولة زول سيوبر بترجع لمحفظتك.', 'نعم، ألغِ الرحلة', true))) return;
+    if (!(await confirmSheet('إلغاء الرحلة؟ الحجوزات غير المدفوعة تُلغى فوراً، وكل مسافر دفع بيتفتح ليه «استرداد كامل» في طلبات الإلغاء — لازم تحوّل ليه المبلغ وتسجل رقم التحويل. (حجوزات «احجز لأهلك» زول سيوبر بترجع فلوسها للمسافر.)', 'نعم، ألغِ الرحلة', true))) return;
     const res = await api('POST', `/api/company/trips/${id}/cancel`);
     toast(res.refunds ? `اتلغت الرحلة — عندك ${res.refunds} استرداد لازم تحوّله من «طلبات الإلغاء»` : 'تم إلغاء الرحلة'); route();
   }));
@@ -363,24 +363,28 @@ async function viewWallet() {
       ${best ? '<span class="badge sun">الأوفر</span>' : ''}
       <button class="btn sm" data-buy="${p.key}" data-label="${esc(p.label)}" data-price="${p.price}">شراء من الرصيد</button></div>`;
   shell('wallet', 'المحفظة والاشتراك', `
-    ${!st.bookable ? `<div class="alert warn">الحجز مقفول على رحلاتك: ${esc(st.reasons.join('، '))}</div>` : '<div class="alert ok">الحجز مفتوح على رحلاتك</div>'}
-    <div class="status-grid">
-      <div class="stat"><span>رصيد المحفظة</span><b class="${st.balance < 0 ? 'money-out' : ''}">${money(st.balance)}</b>${st.reserved ? `<span>محجوز لحجوزات معلقة ${money(st.reserved)} · المتاح ${money(st.available)}</span>` : ''}</div>
-      <div class="stat"><span>الاشتراك الشهري</span><b>${st.subscriptionActive ? 'ساري' : 'منتهي'}</b><span>${st.subscriptionRequired ? (st.subscriptionUntil ? 'حتى ' + esc(dateLabel(until(st.subscriptionUntil), false)) : '') : 'غير مطلوب حالياً'}</span></div>
-      <div class="stat"><span>التوثيق</span><b>${st.verified ? companyName('موثّقة', true) : 'غير موثّقة'}</b><span>${st.verified ? 'حتى ' + esc(dateLabel(until(st.verifiedUntil), false)) : ''}</span></div>
-      <div class="stat"><span>الإبراز أعلى القائمة</span><b>${st.featured ? 'مفعّل' : 'غير مفعّل'}</b><span>${st.featured ? 'حتى ' + esc(dateLabel(until(st.featuredUntil), false)) : ''}</span></div>
-    </div>
+    ${!st.bookable ? `<div class="alert warn">الحجز مقفول على رحلاتك: ${esc(st.reasons.join('، '))}</div>` : ''}
+    <section class="wallet-card" aria-label="بطاقة المحفظة">
+      <div class="wc-top"><span class="wc-brand">${logoWhite('company')}<span>زول سيوبر<small>محفظة الشركة</small></span></span><span class="wc-chip" aria-hidden="true"></span></div>
+      <div class="wc-name">${esc(user.company || 'شركتك')}${st.verified ? ' <span class="wc-verified" title="موثّقة">✓</span>' : ''}</div>
+      <div class="wc-label">الرصيد المتاح للشراء</div>
+      <div class="wc-balance ${st.balance < 0 ? 'neg' : ''}"><bdi>${Number(st.balance).toLocaleString('en-US')}</bdi> <small>ج.س</small></div>
+      <div class="wc-tags">
+        <span class="${st.subscriptionActive ? 'on' : 'off'}">الاشتراك ${st.subscriptionActive ? (st.subscriptionUntil ? 'حتى ' + esc(dateLabel(until(st.subscriptionUntil), false)) : 'ساري') : 'منتهي'}</span>
+        <span class="${st.verified ? 'on' : 'off'}">${st.verified ? 'موثّقة حتى ' + esc(dateLabel(until(st.verifiedUntil), false)) : 'غير موثّقة'}</span>
+        <span class="${st.featured ? 'on' : 'off'}">${st.featured ? 'مميّزة حتى ' + esc(dateLabel(until(st.featuredUntil), false)) : 'بدون إبراز'}</span>
+      </div>
+      <div class="wc-actions"><a class="btn" href="#/wallet" data-jump="[data-topup]">اشحن الرصيد</a><a class="btn soft" href="#/wallet" data-jump="[data-products]">اشترِ من الرصيد</a></div>
+    </section>
 
     <div class="card">
       <h2>كيف تعمل المحفظة؟</h2>
       <ol class="muted wallet-how">
-        <li>تشحن المحفظة مقدّماً بتحويل لحساب زول سيوبر، والإدارة تعتمد المبلغ الواصل.</li>
-        <li>لحظة ما تأكد أي حجز، بتنخصم تلقائياً عمولة زول سيوبر (${w.commissionPct ?? ''}% من سعر التذاكر)${w.familyFee ? `، و${money(w.familyFee)} عن كل تذكرة «احجز لأهلك» (المسافر دفعها ضمن المبلغ)` : ''}. فلوس التذاكر نفسها بتجيك مباشرة من المسافر.</li>
-        <li>الحجوزات اللي لسه ما اتأكدت بتحجز عمولتها من رصيدك، عشان رصيدك يكفي لما تأكدها.</li>
-        <li>لو ألغيت حجز أو رحلة بنفسك: العمولة بترجع لمحفظتك كاملة، ولازم ترجع للمسافر كل مبلغه وتسجل رقم التحويل.</li>
-        <li>لو المسافر طلب الإلغاء: العمولة بترجع بنفس نسبة المبلغ اللي رجعته ليه (لو رجعت نصه، يرجع ليك نص العمولة).</li>
-        <li>الاشتراك والتوثيق والإبراز ما بينخصموا براهم — إنت البتشتريهم من الرصيد.</li>
-        <li>لو الرصيد ما كفى، الحجز الجديد على رحلاتك بيتقفل لحدي ما تشحن. كل حركة بتلقاها في «حركة المحفظة».</li>
+        <li><b>ما في عمولة على التذاكر:</b> كل فلوس التذاكر ليك، والمسافر بيحوّلها لحسابك مباشرة.</li>
+        <li>المحفظة رصيد مقدّم بتشتري منه الاشتراك الشهري والتوثيق (العلامة الزرقاء) والإبراز أعلى القائمة — ما في أي خصم تلقائي على حجوزاتك.</li>
+        <li>بتشحنها بتحويل لحساب زول سيوبر، والإدارة بتعتمد المبلغ الواصل وبيظهر في رصيدك.</li>
+        <li><b>«احجز لأهلك»:</b> المغترب بيدفع لحساب زول سيوبر، والإدارة بتأكد الحجز، وبنحوّل ليك حق التذاكر كامل يومياً — تتابعه في <a href="#/payouts">مستحقاتي من زول سيوبر</a>.</li>
+        <li>كل شراء أو شحن بيظهر في «حركة المحفظة» تحت.</li>
       </ol>
     </div>
 
@@ -399,7 +403,7 @@ async function viewWallet() {
       <span class="muted small">تراجع الإدارة الطلب، وبعد الموافقة يُضاف المبلغ لرصيدك.</span>
     </form>
 
-    <h2 class="section-title">الاشتراك الشهري</h2>
+    <h2 class="section-title" data-products>الاشتراك الشهري</h2>
     <div class="grid3">${byKind('subscription').map((p) => productCard(p)).join('')}</div>
     <h2 class="section-title">التوثيق ${companyName('', true)} <span class="muted small">علامة زرقاء بجانب اسم شركتك تزيد ثقة المسافرين</span></h2>
     <div class="grid3">${byKind('verification').map((p, i, a) => productCard(p, i === a.length - 1)).join('')}</div>
@@ -416,6 +420,7 @@ async function viewWallet() {
       <td><span class="${t.amount > 0 ? 'money-in' : 'money-out'}">${t.amount > 0 ? '+' : ''}${Number(t.amount).toLocaleString('en-US')}</span></td></tr>`).join('')}
     </tbody></table></div>` : '<div class="card empty">لا توجد حركة بعد</div>'}`);
 
+  $$('[data-jump]', app).forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); const t = $(b.dataset.jump, app); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   const f = $('[data-topup]', app);
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -651,15 +656,25 @@ async function viewInspectors() {
   })));
 }
 
-// ---------- المستحقات ----------
-async function viewPayments() {
-  loading('payments', 'المستحقات');
-  const { settlements } = await api('GET', '/api/company/settlements');
-  shell('payments', 'عمولة زول سيوبر المدفوعة', settlements.length ? `<div class="table-wrap"><table>
-    <thead><tr><th>يوم السفر</th><th>المبيعات</th><th>عمولة زول سيوبر</th><th>صافي مبيعاتكم</th><th>تاريخ الدفع</th><th>ملاحظة</th></tr></thead><tbody>
-    ${settlements.map((s) => `<tr><td>${esc(dateLabel(s.day))}</td><td>${money(s.gross)}</td><td>${money(s.commission)}</td><td><b>${money(s.net)}</b></td>
-      <td>${esc(new Date(s.paidAt).toLocaleDateString('ar-u-nu-latn'))}</td><td>${esc(s.note)}</td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="card empty">ما في دفعات عمولة مسجلة بعد</div>');
+// ---------- مستحقاتي من زول سيوبر («احجز لأهلك») ----------
+async function viewPayouts() {
+  loading('payouts', 'مستحقاتي من زول سيوبر');
+  const { statement: st, history } = await api('GET', '/api/company/payouts');
+  shell('payouts', 'مستحقاتي من زول سيوبر', `
+    <div class="alert info"><span>في حجوزات «احجز لأهلك» المغترب بيدفع لحساب زول سيوبر، وإدارة زول سيوبر بتأكد الحجز وبتحوّل ليك حق التذاكر كامل (التذاكر والوجبات والتذكرة المرنة) — رسوم الخدمة بس لزول سيوبر. التحويل بيكون يومياً لحساب الاستلام بتاعك.</span></div>
+    <div class="status-grid">
+      <div class="stat ${st.owed > 0 ? 'alertish' : ''}"><span>${st.owed < 0 ? 'عليك لزول سيوبر (إلغاء بعد التحويل)' : 'مستحق ليك الآن'}</span><b class="${st.owed < 0 ? 'money-out' : ''}">${money(Math.abs(st.owed))}</b><span>${st.lines.length} حجز</span></div>
+      <div class="stat"><span>اتحوّل ليك حتى الآن</span><b>${money(st.paidTotal)}</b><span>${history.length} تحويل</span></div>
+    </div>
+    <h2 class="section-title">حجوزات لسه ما اتحوّل حقها</h2>
+    ${st.lines.length ? `<div class="table-wrap"><table><thead><tr><th>الحجز</th><th>الرحلة</th><th>صاحب الحجز</th><th>البيان</th><th>المبلغ</th></tr></thead><tbody>
+      ${st.lines.map((l) => `<tr><td><b dir="ltr">${esc(l.ref)}</b></td><td>${esc(l.route)}<div class="muted small">${esc(dateLabel(l.departAt.slice(0, 10), false))} ${esc(timeLabel(l.departAt))}</div></td><td>${esc(l.contact)} · ${l.seats} مقعد</td><td class="small">${esc(l.text)}</td>
+        <td><b class="${l.amount < 0 ? 'money-out' : 'money-in'}" dir="ltr">${l.amount < 0 ? '−' : '+'}${Math.abs(l.amount).toLocaleString('en-US')}</b></td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="card empty">ما في مستحقات معلقة — كل شي اتحوّل ✓</div>'}
+    <h2 class="section-title">التحويلات السابقة</h2>
+    ${history.length ? `<div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>عدد الحجوزات</th><th>رقم التحويل</th><th>ملاحظة</th></tr></thead><tbody>
+      ${history.map((h) => `<tr><td>${esc(dateLabel(until(h.at), false))}</td><td><b>${money(h.amount)}</b></td><td>${h.count}</td><td dir="ltr">${esc(h.transferRef)}</td><td class="small">${esc(h.note)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="card empty">لسه ما في تحويلات</div>'}`);
 }
 
 // ---------- لوحة القيادة ----------
@@ -682,7 +697,7 @@ async function viewDashboard(q) {
       ${kpi({ label: 'امتلاء رحلات الأسبوع القادم', value: `${k.upcomingOccupancy}%`, sub: `امتلاء الفترة ${k.occupancy}%`, icon: KICONS.seat })}
       ${kpi({ label: 'رحلات قادمة', value: k.upcomingTrips, sub: `${k.completedTrips} اتحركت في الفترة`, icon: KICONS.bus, href: '#/trips' })}
       ${kpi({ label: 'تقييم المسافرين', value: k.rating.count ? `${k.rating.avg}<small style="font-size:14px;color:var(--muted)"> / 5</small>` : '—', sub: `${k.rating.count} تقييم`, icon: KICONS.star, href: '#/reviews' })}
-      ${kpi({ label: 'رسوم زول سيوبر في الفترة', value: money(k.fees), sub: 'عمولة واشتراكات من محفظتك', icon: KICONS.building, href: '#/wallet' })}
+      ${kpi({ label: 'رسوم زول سيوبر في الفترة', value: money(k.fees), sub: 'اشتراك وتوثيق وإبراز من محفظتك', icon: KICONS.building, href: '#/wallet' })}
     </div>
     <div class="cols">
       <section class="panel span-8"><header><h2>التذاكر المباعة يومياً</h2><a class="btn soft sm" href="#/reports">التقارير الكاملة</a></header>${lineChart([{ name: 'تذاكر', color: '#0F9D94', data: o.series.tickets }])}</section>
@@ -786,7 +801,7 @@ async function viewCancels(q) {
   const { requests } = await api('GET', `/api/company/cancel-requests${status ? `?status=${status}` : ''}`);
   const badge = { pending: 'sun', approved: 'sun', refunded: 'ok', rejected: 'err' };
   shell('cancels', 'طلبات الإلغاء والاسترداد', `
-    <div class="alert info"><span>المسافر بيطلب الإلغاء من تذكرته قبل التحرك. لو وافقت: الحجز بيتلغى والمقاعد بتتحرر وعمولة زول سيوبر بترجع لمحفظتك، وإنت بتحوّل المبلغ للمسافر مباشرة وتكتب رقم التحويل هنا.</span></div>
+    <div class="alert info"><span>المسافر بيطلب الإلغاء من تذكرته قبل التحرك. لو وافقت: الحجز بيتلغى والمقاعد بتتحرر، وإنت بتحوّل المبلغ للمسافر مباشرة وتكتب رقم التحويل هنا.</span></div>
     <nav class="status-tabs">${CR_TABS.map(([k, l]) => `<a href="#/cancels?status=${k}" ${k === status ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
     ${requests.length ? requests.map((x) => `<article class="order-card ${x.status === 'pending' ? 'pending' : ''}">
       <div class="row between wrap"><b>${esc(x.contactName)} · <span dir="ltr">${esc(x.ref)}</span></b><span class="badge ${badge[x.status]}">${esc(x.statusText)}</span></div>
@@ -804,7 +819,8 @@ async function viewCancels(q) {
       ${x.note ? `<span class="muted small">ملاحظتك: ${esc(x.note)}</span>` : ''}
       <div class="row wrap">
         ${x.status === 'pending' ? `<button class="btn sm" data-approve="${x.id}" data-max="${x.ticketsTotal}">موافقة وإلغاء الحجز</button><button class="btn danger sm" data-reject="${x.id}">رفض</button>` : ''}
-        ${x.status === 'approved' ? `<button class="btn sm" data-refunded="${x.id}">حوّلت المبلغ — سجّل رقم التحويل</button>` : ''}
+        ${x.status === 'approved' && !x.platform ? `<button class="btn sm" data-refunded="${x.id}">حوّلت المبلغ — سجّل رقم التحويل</button>` : ''}
+        ${x.status === 'approved' && x.platform ? '<span class="badge sun">«احجز لأهلك»: زول سيوبر بتحوّل الاسترداد للمسافر</span>' : ''}
         <a class="btn soft sm" target="_blank" rel="noopener" href="https://wa.me/${esc(String(x.contactPhone).replace(/\D/g, ''))}">واتساب المسافر</a>
       </div>
     </article>`).join('') : '<div class="card empty">ما في طلبات هنا</div>'}`);
@@ -991,7 +1007,7 @@ async function viewMenu() {
   const { items, categories } = await api('GET', '/api/company/menu');
   const opts = (sel) => Object.entries(categories).map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(l)}</option>`).join('');
   shell('menu', 'الوجبات والمشروبات', `
-    <div class="alert info" style="max-width:820px"><span>الأصناف دي بتظهر للمسافر وهو بيحجز، ويدفع قيمتها مع التذكرة لحسابك مباشرة (بدون عمولة من زول سيوبر). الطلبات بتظهر في بطاقة الحجز وعند المضيف جنب مقعد الراكب.</span></div>
+    <div class="alert info" style="max-width:820px"><span>الأصناف دي بتظهر للمسافر وهو بيحجز، ويدفع قيمتها مع التذكرة لحسابك مباشرة (بدون أي عمولة). الطلبات بتظهر في بطاقة الحجز وعند المضيف جنب مقعد الراكب.</span></div>
     <form class="card" style="max-width:820px" data-add novalidate>
       <h2>أضف صنف</h2>
       <div class="grid3"><label class="field">الاسم<input class="input" name="name" maxlength="40" placeholder="مثلاً: سندوتش طعمية" required></label>
@@ -1047,7 +1063,7 @@ function route() {
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
   if (path.startsWith('trip/')) { const id = Number(path.slice(5)); clearInterval(boardTimer); loading(`trip/${id}`, 'الرحلة'); guard(() => viewTrip(id)); return; }
-  const views = { '': () => viewDashboard(q), trips: () => viewTrips(q), reports: () => viewReports(q), passengers: () => viewPassengers(q), incidents: () => viewIncidents(q), orders: () => viewOrders(q), wallet: viewWallet, help: viewHelp, new: () => viewNew(q), vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayments, account: viewAccount, cancels: () => viewCancels(q), reviews: viewReviews, profile: viewProfile, menu: viewMenu, more: viewMore, points: viewPoints, lost: () => viewLost(q) };
+  const views = { '': () => viewDashboard(q), trips: () => viewTrips(q), reports: () => viewReports(q), passengers: () => viewPassengers(q), incidents: () => viewIncidents(q), orders: () => viewOrders(q), wallet: viewWallet, help: viewHelp, new: () => viewNew(q), vehicles: viewVehicles, prices: viewPrices, inspectors: viewInspectors, payments: viewPayouts, payouts: viewPayouts, account: viewAccount, cancels: () => viewCancels(q), reviews: viewReviews, profile: viewProfile, menu: viewMenu, more: viewMore, points: viewPoints, lost: () => viewLost(q) };
   guard(views[path] || views['']);
 }
 

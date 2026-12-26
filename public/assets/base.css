@@ -511,3 +511,27 @@ body[data-theme="inspector"] .drawer nav a[aria-current="page"], body[data-theme
 body[data-theme="inspector"] .btn.ghost, body[data-theme="inspector"] .chat-actions a, body[data-theme="inspector"] .chat-actions button { border-color: var(--navy); }
 body[data-theme="inspector"] .status-tabs a[aria-current="page"], body[data-theme="inspector"] .leg-no { color: var(--on-primary); }
 .wallet-how { margin: 6px 0 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.7; }
+/* بطاقة محفظة الشركة */
+.wallet-card { position: relative; overflow: hidden; border-radius: 22px; padding: 20px 20px 18px; color: #fff; margin-bottom: 14px;
+  background: radial-gradient(120% 140% at 100% 0%, #2F7FE0 0%, #0B63C9 38%, #083B7A 100%); box-shadow: 0 16px 36px rgba(8,59,122,.32); display: flex; flex-direction: column; gap: 6px; }
+.wallet-card::before { content: ''; position: absolute; width: 260px; height: 260px; border-radius: 50%; background: rgba(255,255,255,.07); left: -80px; bottom: -120px; }
+.wallet-card::after { content: ''; position: absolute; width: 180px; height: 180px; border-radius: 50%; border: 22px solid rgba(242,193,78,.18); left: 30px; top: -90px; }
+.wallet-card > * { position: relative; z-index: 1; }
+.wc-top { display: flex; justify-content: space-between; align-items: center; }
+.wc-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; }
+.wc-brand svg { width: 34px; height: 34px; border-radius: 9px; }
+.wc-brand small { display: block; font-size: 11px; font-weight: 500; opacity: .8; }
+.wc-chip { width: 42px; height: 30px; border-radius: 7px; background: linear-gradient(135deg, #F7D774, #C9962B); box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.wc-name { font-size: 19px; font-weight: 800; margin-top: 10px; }
+.wc-verified { display: inline-flex; width: 20px; height: 20px; border-radius: 50%; background: #fff; color: #0B63C9; font-size: 12px; align-items: center; justify-content: center; vertical-align: middle; }
+.wc-label { font-size: 12px; opacity: .8; margin-top: 4px; }
+.wc-balance { font-size: 34px; font-weight: 800; letter-spacing: .5px; line-height: 1.15; direction: rtl; }
+.wc-balance small { font-size: 15px; font-weight: 600; opacity: .85; }
+.wc-balance.neg { color: #FFD3D3; }
+.wc-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.wc-tags span { font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.14); }
+.wc-tags span.on { background: rgba(242,193,78,.25); color: #FFE9A8; }
+.wc-tags span.off { opacity: .75; }
+.wc-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.wc-actions .btn { background: #fff; color: #0B4FA3; min-height: 42px; }
+.wc-actions .btn.soft { background: rgba(255,255,255,.16); color: #fff; }

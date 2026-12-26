@@ -300,6 +300,24 @@ function migrate(d) {
     d.exec("ALTER TABLE cancel_requests ADD COLUMN initiator TEXT NOT NULL DEFAULT 'passenger'");
     d.exec("UPDATE cancel_requests SET initiator = 'company' WHERE reason = 'ألغت الشركة الرحلة'"); // سجلات قديمة من إلغاء الرحلة
   }
+  // مين بيستلم فلوس الحجز: الشركة مباشرة (العادي) أو زول سيوبر («احجز لأهلك») ثم نحوّل للشركة
+  if (!new Set(d.prepare('PRAGMA table_info(orders)').all().map((c) => c.name)).has('collect')) {
+    d.exec("ALTER TABLE orders ADD COLUMN collect TEXT NOT NULL DEFAULT 'company'");
+  }
+  // تحويلات زول سيوبر للشركات (حق تذاكر «احجز لأهلك»): كل تحويل ومعاه الحجوزات اللي غطاها — لا يُعدّل ولا يُحذف
+  d.exec(`CREATE TABLE IF NOT EXISTS payouts (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL REFERENCES companies(id),
+    amount INTEGER NOT NULL,
+    items TEXT NOT NULL DEFAULT '[]',
+    transfer_ref TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    created_by INTEGER REFERENCES users(id)
+  );
+  CREATE INDEX IF NOT EXISTS payouts_company ON payouts (company_id, created_at);
+  CREATE TRIGGER IF NOT EXISTS payouts_no_update BEFORE UPDATE ON payouts BEGIN SELECT RAISE(ABORT, 'payouts is append-only'); END;
+  CREATE TRIGGER IF NOT EXISTS payouts_no_delete BEFORE DELETE ON payouts BEGIN SELECT RAISE(ABORT, 'payouts is append-only'); END;`);
   // سجل عمل الموظفين الإلكترونيين: كل رد = سطر (بدون نص المحادثة، للخصوصية). منه يتبني المكتب الإلكتروني وتقرير يحيى
   d.exec(`CREATE TABLE IF NOT EXISTS ai_log (
     id INTEGER PRIMARY KEY,

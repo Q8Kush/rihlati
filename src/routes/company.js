@@ -337,6 +337,9 @@ module.exports = function register(r) {
   r.post('/api/company/orders/:id/cancel', CO, ({ user, params, body }) =>
     booking.cancelOrder(int(params.id, 'الحجز', { min: 1 }), user.id, str(body.reason, 'سبب الإلغاء', { min: 3, max: 200 }), user.company_id));
 
+  // مستحقاتي من زول سيوبر (حجوزات «احجز لأهلك» اللي دفعها المسافر لحسابنا)
+  r.get('/api/company/payouts', CO, ({ user }) => { const p = require('../payouts'); return { statement: p.statement(user.company_id), history: p.history(user.company_id) }; });
+
   // ---------- المحفظة والاشتراكات ----------
   r.get('/api/company/wallet', CO, ({ user }) => {
     const p = commerce.pricing();
@@ -344,7 +347,6 @@ module.exports = function register(r) {
       status: commerce.companyStatus(user.company_id),
       products: Object.entries(commerce.PRODUCTS).map(([key, v]) => ({ key, kind: v.kind, label: v.label, days: v.days, price: p[v.priceKey] })),
       familyFee: commerce.familyFeePerTicket(p),
-      commissionPct: (db.get().prepare('SELECT commission_pct FROM companies WHERE id = ?').get(user.company_id) || {}).commission_pct,
       familyFeeSar: p.family_fee_sar,
       minTopup: p.min_topup,
       account: commerce.rihlatiAccount(),

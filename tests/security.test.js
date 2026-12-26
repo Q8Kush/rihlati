@@ -175,7 +175,7 @@ test('المالية: إلغاء الرحلة يفتح استرداد كامل �
   const r = await co.post(`/api/company/trips/${t2}/cancel`);
   assert.equal(r.status, 200);
   assert.equal(r.data.refunds, 2);
-  assert.equal((await co.get('/api/company/wallet')).data.status.balance, bal + 5000); // رجعت عمولة الحجز المؤكد
+  assert.equal((await co.get('/api/company/wallet')).data.status.balance, bal); // لا عمولة على التذاكر
   const reqs = (await co.get('/api/company/cancel-requests?status=approved')).data.requests.filter((x) => [a.ref, o.data.ref].includes(x.ref));
   assert.equal(reqs.length, 2);
   assert.ok(reqs.every((x) => x.refundAmount === 100000));

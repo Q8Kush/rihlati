@@ -78,18 +78,14 @@ function companyStatus(companyId, d = db.get()) {
   const now = Date.now();
   const p = pricing();
   const bal = balance(companyId, d);
-  const reserved = reservedFor(companyId, d);
   const subActive = !p.sub_required || c.subscription_until > now;
   const reasons = [];
   if (!c.active) reasons.push('الشركة موقوفة');
   if (!c.pay_account) reasons.push('لم تكتب الشركة حساب الاستلام');
   if (!subActive) reasons.push('انتهى الاشتراك الشهري');
   if (bal < 0) reasons.push('رصيد المحفظة بالسالب، اشحن المحفظة');
-  else if (bal - reserved <= 0) reasons.push(reserved ? 'الرصيد ما بيغطي عمولة الحجوزات المعلقة، اشحن المحفظة' : 'رصيد المحفظة صفر، اشحن المحفظة عشان يتفتح الحجز');
   return {
     balance: bal,
-    reserved,
-    available: bal - reserved,
     subscriptionUntil: c.subscription_until,
     subscriptionActive: subActive,
     subscriptionRequired: Boolean(p.sub_required),
@@ -120,43 +116,31 @@ function purchase(companyId, productKey, userId) {
   });
 }
 
-// خصم العمولة ورسوم «احجز لأهلك» عند تأكيد الحجز (داخل معاملة التأكيد)
-function chargeOrder(d, order, companyId, commissionPct, userId) {
-  const tickets = d.prepare("SELECT price FROM tickets WHERE order_id = ? AND status = 'active'").all(order.id);
-  const gross = tickets.reduce((a, t) => a + t.price, 0);
-  const commission = Math.round((gross * commissionPct) / 100);
-  addTx(d, companyId, -commission, 'commission', { refId: order.id, note: `عمولة ${commissionPct}% — حجز ${order.ref}`, by: userId });
-  if (order.family_fee) addTx(d, companyId, -order.family_fee, 'family_fee', { refId: order.id, note: `احجز لأهلك — حجز ${order.ref}`, by: userId });
-  d.prepare('UPDATE orders SET commission = ? WHERE id = ?').run(commission, order.id);
+// لا عمولة على التذاكر (قرار المالك، ديسمبر 2026): أرباح زول سيوبر من الاشتراك والتوثيق والإبراز،
+// ورسوم خدمة «احجز لأهلك» اللي المسافر بيدفعها لحساب زول سيوبر مباشرة. المحفظة للشراء فقط.
+function chargeOrder(d, order) {
+  d.prepare('UPDATE orders SET commission = 0 WHERE id = ?').run(order.id);
 }
 
-// إرجاع ما خُصم عند إلغاء حجز مؤكد — بدقة، عشان ما تتسترجع عمولة على فلوس الشركة احتفظت بيها:
-// • إلغاء من الشركة أو الإدارة أو إلغاء الرحلة: المسافر بيسترد كامل المبلغ ← ترجع العمولة كاملة + رسوم «احجز لأهلك».
-// • إلغاء بطلب المسافر: ترجع العمولة بنسبة المبلغ اللي اترد للمسافر فعلاً (لو الشركة خصمت رسوم إلغاء، عمولتها بتفضل)،
-//   ورسوم «احجز لأهلك» رسوم خدمة ما بترجع (المسافر نفسه ما بيستردها).
-function refundAmounts(order, { refundAmount = null } = {}) {
-  const commission = order.commission || 0;
-  const family = order.family_fee || 0;
-  if (refundAmount === null || refundAmount === undefined) return { commission, family, total: commission + family };
-  const refundable = Math.max(0, order.total - family);
+// إلغاء حجز اتخصمت عليه عمولة قديماً (قبل إلغاء العمولة): نرجع بس اللي اتخصم فعلاً من المحفظة
+// • إلغاء من الشركة أو الإدارة أو إلغاء الرحلة: يرجع كله.
+// • بطلب المسافر: العمولة بنسبة المبلغ المسترد، ورسوم احجز لأهلك ما بترجع (المسافر ما بيستردها).
+function chargedFor(d, orderId) {
+  const r = d.prepare("SELECT COALESCE(-SUM(CASE WHEN kind = 'commission' THEN amount END), 0) AS c, COALESCE(-SUM(CASE WHEN kind = 'family_fee' THEN amount END), 0) AS f FROM wallet_tx WHERE ref_id = ? AND kind IN ('commission','family_fee')").get(orderId);
+  return { commission: r.c, family: r.f };
+}
+function refundAmounts(order, { refundAmount = null } = {}, charged = { commission: order.commission || 0, family: 0 }) {
+  if (refundAmount === null || refundAmount === undefined) return { commission: charged.commission, family: charged.family, total: charged.commission + charged.family };
+  const refundable = Math.max(0, order.total - (order.family_fee || 0));
   const ratio = refundable ? Math.min(1, Math.max(0, refundAmount / refundable)) : 0;
-  const c = Math.round(commission * ratio);
+  const c = Math.round(charged.commission * ratio);
   return { commission: c, family: 0, total: c };
 }
 function refundOrder(d, order, companyId, userId, opts = {}) {
-  const r = refundAmounts(order, opts);
-  const partial = opts.refundAmount !== null && opts.refundAmount !== undefined && r.commission !== (order.commission || 0);
-  if (r.total) addTx(d, companyId, r.total, 'refund', { refId: order.id, note: `إرجاع عمولة حجز ملغي ${order.ref}${partial ? ` (بنسبة المبلغ المسترد للمسافر)` : ''}`, by: userId });
+  const charged = chargedFor(d, order.id);
+  const r = refundAmounts(order, opts, charged);
+  if (r.total) addTx(d, companyId, r.total, 'refund', { refId: order.id, note: `إرجاع عمولة حجز ملغي ${order.ref}`, by: userId });
   return r;
-}
-
-// العمولة المتوقعة للحجوزات اللي لسه ما اتأكدت (في انتظار الدفع أو المراجعة) — محجوزة من الرصيد
-// عشان الشركة ما تأكد حجوزات أكتر من رصيدها وتبقى عليها مديونية
-function reservedFor(companyId, d = db.get()) {
-  const pct = (d.prepare('SELECT commission_pct FROM companies WHERE id = ?').get(companyId) || {}).commission_pct || 0;
-  const rows = d.prepare(`SELECT o.id, o.family_fee, (SELECT COALESCE(SUM(tk.price), 0) FROM tickets tk WHERE tk.order_id = o.id AND tk.status = 'active') AS gross
-    FROM orders o JOIN trips t ON t.id = o.trip_id WHERE t.company_id = ? AND t.status = 'scheduled' AND o.status IN ('held','pending_review')`).all(companyId);
-  return rows.reduce((s, o) => s + Math.round((o.gross * pct) / 100) + (o.family_fee || 0), 0);
 }
 
 // ---------- شحن المحفظة ----------
@@ -231,7 +215,15 @@ const KIND_AR = {
 Object.setPrototypeOf(KIND_AR, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 Object.setPrototypeOf(RECEIPT_TYPES, null); // مفاتيح من المستخدم ما توصل لـ __proto__ أو constructor
 
-// إيرادات زول سيوبر = كل ما خُصم من المحافظ ناقص ما أُرجع
+// رسوم «احجز لأهلك» المحصّلة في حساب زول سيوبر (من الحجوزات نفسها، ما من المحافظ):
+// نحسبها يوم تأكيد الحجز، وما بنحسبها لو الشركة أو الإدارة ألغت الحجز (المسافر استرد كل حاجة)
+function familyRevenue(fromMs, toMs) {
+  return db.get().prepare(`SELECT COALESCE(SUM(o.family_fee), 0) AS total, COUNT(*) AS n FROM orders o LEFT JOIN cancel_requests cr ON cr.order_id = o.id
+    WHERE o.collect = 'platform' AND o.family_fee > 0 AND o.reviewed_at BETWEEN ? AND ?
+      AND (o.status = 'confirmed' OR (o.status = 'cancelled' AND cr.initiator = 'passenger' AND cr.status IN ('approved','refunded')))`).get(fromMs, toMs);
+}
+
+// إيرادات زول سيوبر = مشتريات المحافظ (اشتراك وتوثيق وإبراز) + رسوم احجز لأهلك + أي عمولة قديمة، ناقص ما أُرجع
 function revenue(fromMs, toMs) {
   // التعديلات اليدوية من الإدارة ليست إيراداً (تصحيح أو رصيد هدية)، وتُعرض لوحدها
   const rows = db.get().prepare(`SELECT kind, -SUM(amount) AS total, COUNT(*) AS n FROM wallet_tx
@@ -239,11 +231,16 @@ function revenue(fromMs, toMs) {
   const adj = db.get().prepare("SELECT COALESCE(SUM(CASE WHEN amount > 0 THEN amount END), 0) AS plus, COALESCE(-SUM(CASE WHEN amount < 0 THEN amount END), 0) AS minus FROM wallet_tx WHERE kind = 'adjust' AND created_at BETWEEN ? AND ?").get(fromMs, toMs);
   const refunds = db.get().prepare("SELECT COALESCE(SUM(amount), 0) AS r FROM wallet_tx WHERE kind = 'refund' AND created_at BETWEEN ? AND ?").get(fromMs, toMs).r;
   const byKind = Object.fromEntries(rows.map((r) => [r.kind, { total: r.total, count: r.n, label: KIND_AR[r.kind] }]));
-  const gross = rows.reduce((a, r) => a + r.total, 0);
+  const fam = familyRevenue(fromMs, toMs);
+  if (fam.total) {
+    const cur = byKind.family_fee || { total: 0, count: 0, label: KIND_AR.family_fee };
+    byKind.family_fee = { total: cur.total + fam.total, count: cur.count + fam.n, label: KIND_AR.family_fee };
+  }
+  const gross = Object.values(byKind).reduce((a, r) => a + r.total, 0);
   return { byKind, refunds, net: gross - refunds, adjustments: { credited: adj.plus, debited: adj.minus } };
 }
 
 module.exports = {
   DEFAULTS, PRICE_KEYS, PRODUCTS, KIND_AR, pricing, setPricing, familyFeePerTicket, balance, addTx, companyStatus,
-  purchase, chargeOrder, refundOrder, refundAmounts, reservedFor, requestTopup, reviewTopup, topupReceipt, rihlatiAccount, revenue,
+  purchase, chargeOrder, refundOrder, refundAmounts, chargedFor, familyRevenue, requestTopup, reviewTopup, topupReceipt, rihlatiAccount, revenue,
 };

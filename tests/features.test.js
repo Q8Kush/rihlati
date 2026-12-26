@@ -82,7 +82,7 @@ test('الوجبات: تتسعّر من القائمة، وما ينفع صنف 
   await admin.post(`/api/admin/topups/${tp}/approve`, {});
   const id = db.get().prepare('SELECT id FROM orders WHERE ref = ?').get(o.data.ref).id;
   assert.equal((await co.post(`/api/company/orders/${id}/confirm`)).status, 200);
-  assert.equal(db.get().prepare('SELECT commission FROM orders WHERE id = ?').get(id).commission, 5000);
+  assert.equal(db.get().prepare('SELECT commission FROM orders WHERE id = ?').get(id).commission, 0); // لا عمولة على التذاكر
   const card = (await co.get('/api/company/orders?status=confirmed')).data.orders.find((x) => x.ref === o.data.ref);
   assert.equal(card.items.length, 2);
 });

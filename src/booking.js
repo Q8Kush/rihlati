@@ -36,7 +36,7 @@ function priceFor(trip) {
 
 const TRIP_SELECT = `
   SELECT t.*, c.name AS company_name, c.active AS company_active, c.pay_account AS company_pay_account,
-         c.baggage_policy, c.cancel_policy, c.brand_color, c.logo AS company_logo, c.checkin_min, c.flexi_fee AS co_flexi_fee, c.commission_pct,
+         c.baggage_policy, c.cancel_policy, c.brand_color, c.logo AS company_logo, c.checkin_min, c.flexi_fee AS co_flexi_fee,
          v.kind, v.label AS vehicle_label, v.seat_count, v.id AS vehicle_id_, v.photo AS vehicle_photo, v.plate AS vehicle_plate,
          fc.name AS from_city, tc.name AS to_city
   FROM trips t
@@ -125,6 +125,14 @@ function tripWithSeats(id) {
 }
 
 // حساب الشركة الذي يحوّل عليه المسافر
+// حساب الدفع للمسافر: حساب الشركة، أو حساب زول سيوبر لحجوزات «احجز لأهلك»
+function paymentFor(order, companyId) {
+  if (order.collect === 'platform') {
+    const a = commerce.rihlatiAccount();
+    return { company: 'زول سيوبر', platform: true, bank: a.bank, account: a.account, holder: a.holder, note: a.note };
+  }
+  return paymentInfo(companyId);
+}
 function paymentInfo(companyId) {
   const c = db.get().prepare('SELECT name, pay_bank, pay_account, pay_holder, pay_note FROM companies WHERE id = ?').get(companyId);
   if (!c) return { bank: '', account: '', holder: '', note: '', company: '' };
@@ -163,18 +171,15 @@ function createOrder({ tripId, passengers, contactName, contactPhone, forOther, 
     const flexiFee = flexi && trip.co_flexi_fee > 0 ? trip.co_flexi_fee * passengers.length : 0;
     const pts = require('./features').pickPoints(trip, boardPointId, dropPointId);
     const total = price * passengers.length + familyFee + menu.total + flexiFee;
-    // الرصيد لازم يغطي عمولة الحجز دا كمان (فوق الحجوزات المعلقة) — عشان ما تتراكم مديونية على الشركة
-    {
-      const st = commerce.companyStatus(trip.company_id, d);
-      const need = Math.round((price * passengers.length * (trip.commission_pct || 0)) / 100) + familyFee;
-      if (st && st.available - need < 0) throw conflict('الحجز مقفول لهذه الرحلة', 'not_bookable');
-    }
+    // «احجز لأهلك»: المسافر بيدفع لحساب زول سيوبر، والإدارة بتأكد وبتحوّل حق التذاكر للشركة
+    const collect = forOther ? 'platform' : 'company';
+    if (forOther && !commerce.rihlatiAccount().account) throw conflict('خدمة «احجز لأهلك» مش متاحة حالياً — احجز عادي أو جرّب بعدين', 'family_unavailable');
     const ref = randomRef(10);
     const now = Date.now();
     const holdUntil = now + config.holdMinutes * 60000;
-    const o = d.prepare(`INSERT INTO orders (ref, trip_id, contact_name, contact_phone, for_other, total, family_fee, items_total, status, hold_expires_at, created_at, idem_key)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'held', ?, ?, ?)`)
-      .run(ref, trip.id, contactName, contactPhone, forOther ? 1 : 0, total, familyFee, menu.total, holdUntil, now, idemKey);
+    const o = d.prepare(`INSERT INTO orders (ref, trip_id, contact_name, contact_phone, for_other, total, family_fee, items_total, status, hold_expires_at, created_at, idem_key, collect)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'held', ?, ?, ?, ?)`)
+      .run(ref, trip.id, contactName, contactPhone, forOther ? 1 : 0, total, familyFee, menu.total, holdUntil, now, idemKey, collect);
     extras.saveItems(d, Number(o.lastInsertRowid), menu.items);
     d.prepare('UPDATE orders SET flexi = ?, flexi_fee = ?, board_point = ?, board_offset = ?, board_map = ?, drop_point = ? WHERE id = ?')
       .run(flexiFee ? 1 : 0, flexiFee, pts.board ? pts.board.name : '', pts.board ? pts.board.offset_min : 0, pts.board ? pts.board.map_query : '', pts.drop ? pts.drop.name : '', Number(o.lastInsertRowid));
@@ -226,6 +231,7 @@ function confirmOrder(orderId, adminId, companyId = null) {
     const order = d.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
     if (!order || (companyId && orderCompany(d, orderId) !== companyId)) throw notFound('الحجز غير موجود');
     if (order.status !== 'pending_review') throw conflict('هذا الحجز ليس في انتظار المراجعة', 'bad_state');
+    if (companyId && order.collect === 'platform') throw conflict('الدفع في الحجز دا لحساب زول سيوبر («احجز لأهلك») — الإدارة هي البتراجع الإيصال وتأكد', 'platform_collect');
     const tripStatus = d.prepare('SELECT status FROM trips WHERE id = ?').get(order.trip_id).status;
     if (tripStatus !== 'scheduled') throw conflict('الرحلة ملغية، ارفض الحجز وأرجع المبلغ', 'trip_cancelled');
     const tickets = d.prepare("SELECT * FROM tickets WHERE order_id = ? AND status = 'active'").all(order.id);
@@ -235,8 +241,7 @@ function confirmOrder(orderId, adminId, companyId = null) {
       up.run(code, codes.qrToken(t.id, code), t.id);
     }
     d.prepare("UPDATE orders SET status = 'confirmed', reviewed_at = ?, reviewed_by = ? WHERE id = ?").run(Date.now(), adminId, order.id);
-    const co = d.prepare('SELECT c.id, c.commission_pct FROM trips t JOIN companies c ON c.id = t.company_id WHERE t.id = ?').get(order.trip_id);
-    commerce.chargeOrder(d, order, co.id, co.commission_pct, adminId);
+    commerce.chargeOrder(d, order);
     db.audit(adminId, 'order.confirm', order.ref);
     return { ref: order.ref };
   });
@@ -247,6 +252,7 @@ function rejectOrder(orderId, adminId, reason, companyId = null) {
     const order = d.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
     if (!order || (companyId && orderCompany(d, orderId) !== companyId)) throw notFound('الحجز غير موجود');
     if (!['pending_review', 'held'].includes(order.status)) throw conflict('لا يمكن رفض هذا الحجز', 'bad_state');
+    if (companyId && order.collect === 'platform') throw conflict('الدفع في الحجز دا لحساب زول سيوبر — الإدارة هي البتراجع الإيصال', 'platform_collect');
     d.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, reviewed_at = ?, reviewed_by = ? WHERE id = ?")
       .run(reason, Date.now(), adminId, order.id);
     d.prepare("UPDATE tickets SET status = 'void' WHERE order_id = ?").run(order.id);
@@ -333,7 +339,7 @@ function listOrders({ companyId = null, status = '', q = '', tripId = null } = {
       contactName: o.contact_name, contactPhone: o.contact_phone, forOther: Boolean(o.for_other),
       createdAt: o.created_at, holdExpiresAt: o.hold_expires_at, hasReceipt: Boolean(o.receipt_file),
       paymentRef: o.payment_ref || '', rejectReason: o.reject_reason || '', reviewedAt: o.reviewed_at,
-      familyFee: o.family_fee || 0, commission: o.commission || 0,
+      familyFee: o.family_fee || 0, commission: o.commission || 0, collect: o.collect || 'company',
       items: extras.orderItems(o.id), itemsTotal: o.items_total || 0,
       flexiFee: o.flexi_fee || 0, changedFrom: o.flexi_from || '', boardPoint: o.board_point || '', dropPoint: o.drop_point || '',
       company: o.company, from: o.from_city, to: o.to_city, departAt: o.depart_at, station: o.station,
@@ -406,7 +412,8 @@ function orderForPassenger(ref, phone) {
     dropPoint: order.drop_point || '',
     paymentRef: order.payment_ref || '',
     familyFee: order.family_fee || 0,
-    payment: order.status === 'held' ? paymentInfo(trip.company_id) : null,
+    payment: order.status === 'held' ? paymentFor(order, trip.company_id) : null,
+    collect: order.collect || 'company',
     tickets: tickets.map((t) => ({
       seatNo: t.seat_no,
       name: t.passenger_name,
@@ -423,5 +430,5 @@ function orderForPassenger(ref, phone) {
 module.exports = {
   RECEIPT_TYPES, looksLikeImage,
   expireHolds, priceFor, surchargeFor, getTrip, takenSeats, isBookable, publicTrip, searchTrips, tripWithSeats,
-  paymentInfo, listOrders, receiptFile, ORDER_STATUSES, createOrder, attachReceipt, confirmOrder, rejectOrder, cancelOrder, orderForPassenger, STATUS_AR,
+  paymentInfo, paymentFor, listOrders, receiptFile, ORDER_STATUSES, createOrder, attachReceipt, confirmOrder, rejectOrder, cancelOrder, orderForPassenger, STATUS_AR,
 };

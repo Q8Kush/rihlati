@@ -39,7 +39,7 @@ test('لوحة الإدارة التنفيذية: أرقام حقيقية ومح
   assert.equal(o.data.kpis.bookings.value, 1);
   assert.equal(o.data.kpis.passengers.value, 1);
   assert.equal(o.data.kpis.ticketSales.value, 100000);
-  assert.equal(o.data.kpis.revenue.value, 5000); // عمولة 5%
+  assert.equal(o.data.kpis.revenue.value, 0); // لا عمولة على التذاكر — الإيراد من الاشتراك والتوثيق والإبراز ورسوم احجز لأهلك
   assert.equal(o.data.series.bookings.length, 7);
   assert.equal(o.data.series.bookings.reduce((a, x) => a + x.v, 0), 1);
   assert.equal(o.data.recent[0].ref, S.ref);

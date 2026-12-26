@@ -195,7 +195,7 @@ function listCancelRequests(companyId, status = '') {
   const where = ['cr.company_id = ?'];
   const args = [companyId];
   if (status) { where.push('cr.status = ?'); args.push(status); }
-  return db.get().prepare(`SELECT cr.*, o.ref, o.total, o.family_fee, o.contact_name, o.contact_phone, o.payment_ref, o.status AS order_status,
+  return db.get().prepare(`SELECT cr.*, o.ref, o.total, o.family_fee, o.collect, o.contact_name, o.contact_phone, o.payment_ref, o.status AS order_status,
       t.depart_at, fc.name AS from_city, tc.name AS to_city,
       (SELECT GROUP_CONCAT(seat_no) FROM tickets WHERE order_id = o.id) AS seats
     FROM cancel_requests cr JOIN orders o ON o.id = cr.order_id JOIN trips t ON t.id = o.trip_id
@@ -206,7 +206,7 @@ function listCancelRequests(companyId, status = '') {
       ticketsTotal: r.total - (r.family_fee || 0), refundAmount: r.refund_amount, refundRef: r.refund_ref, note: r.note,
       contactName: r.contact_name, contactPhone: r.contact_phone, paymentRef: r.payment_ref || '',
       route: `${r.from_city} ← ${r.to_city}`, departAt: r.depart_at, seats: String(r.seats || '').split(',').filter(Boolean).map(Number),
-      at: r.created_at,
+      at: r.created_at, platform: r.collect === 'platform', initiator: r.initiator,
     }));
 }
 
@@ -242,13 +242,18 @@ function decideCancel(companyId, userId, id, body) {
   });
 }
 
-function markRefunded(companyId, userId, id, body) {
-  const r = ownRequest(companyId, id);
+// تسجيل تحويل الاسترداد للمسافر. حجوزات «احجز لأهلك» فلوسها عند زول سيوبر، فالإدارة هي البتسجّل التحويل
+function markRefunded(companyId, userId, id, body, { admin = false } = {}) {
+  const r = admin ? db.get().prepare('SELECT * FROM cancel_requests WHERE id = ?').get(id) : ownRequest(companyId, id);
+  if (!r) throw notFound('الطلب غير موجود');
+  const collect = db.get().prepare('SELECT collect FROM orders WHERE id = ?').get(r.order_id).collect;
+  if (!admin && collect === 'platform') throw conflict('المبلغ في الحجز دا عند زول سيوبر («احجز لأهلك») — الإدارة هي البتحوّله للمسافر', 'platform_collect');
+  if (admin && collect !== 'platform') throw conflict('الحجز دا الشركة هي البتحوّل استرداده', 'company_collect');
   if (r.status !== 'approved') throw conflict('الطلب لازم يكون موافق عليه أولاً');
   const ref = typeof body.refundRef === 'string' ? body.refundRef.trim().slice(0, 60) : '';
   if (ref.length < 3) throw bad('اكتب رقم عملية التحويل للمسافر');
   db.get().prepare("UPDATE cancel_requests SET status = 'refunded', refund_ref = ?, refunded_at = ? WHERE id = ?").run(ref, Date.now(), id);
-  db.audit(userId, 'cancel_request.refunded', { id, ref });
+  db.audit(userId, 'cancel_request.refunded', { id, ref, by: admin ? 'admin' : 'company' });
   return { ok: true };
 }
 

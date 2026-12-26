@@ -7,8 +7,8 @@ const analytics = require('./analytics');
 const { bad, sudanNow, addDays, isValidDate } = require('./util');
 
 const REVENUE_KINDS = [
-  ['commission', 'عمولة التذاكر'], ['family_fee', 'رسوم احجز لأهلك'], ['subscription', 'الاشتراكات الشهرية'],
-  ['verification', 'التوثيق (العلامة الزرقاء)'], ['promotion', 'الإبراز أعلى القائمة'],
+  ['subscription', 'الاشتراكات الشهرية'], ['verification', 'التوثيق (العلامة الزرقاء)'], ['promotion', 'الإبراز أعلى القائمة'],
+  ['family_fee', 'رسوم خدمة احجز لأهلك'], ['commission', 'عمولة تذاكر (قبل إلغاء العمولة)'],
 ];
 const PRESETS = ['today', 'yesterday', 'week', 'month', 'last_month', 'year'];
 
@@ -59,15 +59,18 @@ function summary(q) {
     sales: analytics.fill(dates, d.prepare(`SELECT ${analytics.LOCAL_DAY('created_at')} AS d, SUM(total - family_fee) AS v FROM orders WHERE status = 'confirmed' AND created_at BETWEEN ? AND ? GROUP BY d`).all(p.a, p.b)),
   };
   const pending = d.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS s FROM topups WHERE status = 'pending'").get();
-  // إيرادات كل شركة في الفترة (من دفترها) مع مبيعاتها
+  // إيرادات كل شركة في الفترة: مشترياتها من المحفظة + رسوم احجز لأهلك على حجوزاتها، مع مبيعاتها
   const byCompany = d.prepare(`SELECT c.id, c.name,
-      COALESCE((SELECT -SUM(amount) FROM wallet_tx w WHERE w.company_id = c.id AND w.kind = 'commission' AND w.created_at BETWEEN ? AND ?), 0) AS commission,
-      COALESCE((SELECT -SUM(amount) FROM wallet_tx w WHERE w.company_id = c.id AND w.amount < 0 AND w.kind NOT IN ('commission','adjust') AND w.created_at BETWEEN ? AND ?), 0) AS fees,
+      COALESCE((SELECT -SUM(amount) FROM wallet_tx w WHERE w.company_id = c.id AND w.amount < 0 AND w.kind IN ('subscription','verification','promotion') AND w.created_at BETWEEN ? AND ?), 0) AS fees,
+      COALESCE((SELECT -SUM(amount) FROM wallet_tx w WHERE w.company_id = c.id AND w.kind IN ('commission','family_fee') AND w.created_at BETWEEN ? AND ?), 0) AS legacy,
       COALESCE((SELECT SUM(amount) FROM wallet_tx w WHERE w.company_id = c.id AND w.kind = 'refund' AND w.created_at BETWEEN ? AND ?), 0) AS refunds,
+      COALESCE((SELECT SUM(o.family_fee) FROM orders o JOIN trips t ON t.id = o.trip_id LEFT JOIN cancel_requests cr ON cr.order_id = o.id
+        WHERE t.company_id = c.id AND o.collect = 'platform' AND o.reviewed_at BETWEEN ? AND ?
+          AND (o.status = 'confirmed' OR (o.status = 'cancelled' AND cr.initiator = 'passenger' AND cr.status IN ('approved','refunded')))), 0) AS family,
       COALESCE((SELECT SUM(o.total - o.family_fee) FROM orders o JOIN trips t ON t.id = o.trip_id WHERE t.company_id = c.id AND o.status = 'confirmed' AND o.created_at BETWEEN ? AND ?), 0) AS sales,
       COALESCE((SELECT COUNT(*) FROM tickets tk JOIN orders o ON o.id = tk.order_id JOIN trips t ON t.id = tk.trip_id WHERE t.company_id = c.id AND o.status = 'confirmed' AND o.created_at BETWEEN ? AND ?), 0) AS tickets
-    FROM companies c ORDER BY c.name`).all(p.a, p.b, p.a, p.b, p.a, p.b, p.a, p.b, p.a, p.b)
-    .map((r) => ({ ...r, net: r.commission + r.fees - r.refunds }))
+    FROM companies c ORDER BY c.name`).all(p.a, p.b, p.a, p.b, p.a, p.b, p.a, p.b, p.a, p.b, p.a, p.b)
+    .map((r) => ({ ...r, net: r.fees + r.family + r.legacy - r.refunds }))
     .filter((r) => r.net || r.sales || r.tickets)
     .sort((x, y) => y.net - x.net);
   return {
@@ -125,10 +128,10 @@ function integrity() {
   const ids = (sql, ...a) => d.prepare(sql).all(...a);
   const checks = [];
   const add = (key, label, rows, detail, href, level = 'err') => checks.push({ key, label, ok: rows.length === 0, n: rows.length, level, detail, sample: rows.slice(0, 5), href });
-  add('commission_missing', 'كل حجز مؤكد اتخصمت عمولته من محفظة الشركة',
+  add('commission_missing', 'الحجوزات القديمة (قبل إلغاء العمولة): كل حجز مؤكد اتسجلت عمولته',
     ids(`SELECT o.ref FROM orders o WHERE o.status = 'confirmed' AND o.commission > 0
       AND NOT EXISTS (SELECT 1 FROM wallet_tx w WHERE w.ref_id = o.id AND w.kind = 'commission')`), 'حجز مؤكد عمولته ما اتسجلت في الدفتر', '#/orders?status=confirmed');
-  add('commission_amount', 'مبلغ العمولة في الدفتر = المسجّل في الحجز',
+  add('commission_amount', 'الحجوزات القديمة: مبلغ العمولة في الدفتر = المسجّل في الحجز',
     ids(`SELECT o.ref FROM orders o JOIN wallet_tx w ON w.ref_id = o.id AND w.kind = 'commission'
       WHERE o.status = 'confirmed' GROUP BY o.id HAVING -SUM(w.amount) <> MAX(o.commission)`), 'حجز عمولته في الدفتر مختلفة عن الحجز', '#/orders?status=confirmed');
   // كل حجز ملغي بعد التأكيد: المُرجع للشركة = المتوقع بالضبط (كامل لو الإلغاء من الشركة/الإدارة، وبنسبة المسترد لو من المسافر)
@@ -138,10 +141,15 @@ function integrity() {
     WHERE o.status = 'cancelled' AND EXISTS (SELECT 1 FROM wallet_tx w WHERE w.ref_id = o.id AND w.kind = 'commission')`);
   const wrong = refundRows.filter((o) => {
     const byPassenger = o.initiator === 'passenger' && ['approved', 'refunded'].includes(o.crStatus);
-    const exp = commerce.refundAmounts(o, byPassenger ? { refundAmount: o.refund_amount } : {}).total;
+    const exp = commerce.refundAmounts(o, byPassenger ? { refundAmount: o.refund_amount } : {}, commerce.chargedFor(d, o.id)).total;
     return exp !== o.got;
   }).map((o) => ({ ref: o.ref }));
   add('refund_exact', 'كل حجز ملغي: العمولة المُرجعة للشركة مضبوطة (لا زيادة ولا نقصان)', wrong, 'حجز ملغي مبلغ الإرجاع فيه مختلف عن المتوقع', '#/orders?status=cancelled');
+  const po = require('./payouts').integrity();
+  add('payouts_sum', 'كل تحويل للشركات مبلغه = مجموع حجوزاته', po.sumMismatch, 'تحويل مبلغه مختلف عن بنوده', '#/finance?tab=payouts');
+  add('payouts_over', 'ما في حجز «احجز لأهلك» اتحوّل للشركة أكتر من حقه', po.overpaid, 'حجز اتحوّل أكتر من حقه', '#/finance?tab=payouts');
+  add('platform_confirm', 'حجوزات «احجز لأهلك» أكدتها الإدارة بس (الفلوس في حسابنا)',
+    ids(`SELECT o.ref FROM orders o JOIN users u ON u.id = o.reviewed_by WHERE o.collect = 'platform' AND o.reviewed_at IS NOT NULL AND u.role <> 'admin'`), 'حجز أهل أكدته جهة غير الإدارة', '#/orders');
   add('refund_owed', 'كل حجز ألغته الشركة أو الإدارة اتفتح للمسافر فيه استرداد كامل',
     ids(`SELECT o.ref FROM orders o JOIN wallet_tx w ON w.ref_id = o.id AND w.kind = 'commission'
       LEFT JOIN cancel_requests cr ON cr.order_id = o.id WHERE o.status = 'cancelled' AND cr.id IS NULL`), 'حجز ملغي ما عنده سجل استرداد للمسافر', '#/cancels', 'warn');

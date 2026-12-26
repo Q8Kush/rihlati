@@ -194,7 +194,7 @@ test('خالد يجاوب على موضوع الشركة المحدد', async ()
   r = await co('ليه الحجز مقفول عندنا');
   assert.ok(r.text.includes('حساب الاستلام'), r.text);
   r = await co('العمولة كم؟');
-  assert.ok(r.text.includes('5%'), r.text);
+  assert.ok(r.text.includes('ما في عمولة'), r.text);
   r = await co('داير اظهر في اول القائمة');
   assert.ok(r.text.includes('أسبوع'), r.text);
   r = await co('كيف اضيف مضيف');

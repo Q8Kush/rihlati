@@ -155,7 +155,7 @@ test('طلب الإلغاء والاسترداد: المسافر يطلب، ال
   // الحجز اتلغى والمقاعد اتحررت والعمولة رجعت للمحفظة
   assert.equal(db.get().prepare('SELECT status FROM orders WHERE ref = ?').get(ref).status, 'cancelled');
   assert.equal((await book(S.t2, [5])).status, 200);
-  assert.ok((await co.get('/api/company/wallet')).data.status.balance > bal0);
+  assert.equal((await co.get('/api/company/wallet')).data.status.balance, bal0); // لا عمولة اتخصمت، فما في شي يرجع
   assert.equal((await co.post(`/api/company/cancel-requests/${req.id}/refunded`, { refundRef: '' })).status, 400);
   assert.equal((await co.post(`/api/company/cancel-requests/${req.id}/refunded`, { refundRef: 'RF-7788' })).status, 200);
   const ex = (await client(app.base).get(`/api/orders/${ref}/extras${P}`)).data;

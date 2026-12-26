@@ -209,14 +209,32 @@ async function viewCancels(q) {
   loading('cancels', 'الإلغاء والاسترداد');
   const st = q.status || '';
   const { requests } = await api('GET', `/api/admin/cancel-requests${st ? `?status=${st}` : ''}`);
+  const mine = requests.filter((x) => x.collect === 'platform' && x.status === 'approved');
   shell('cancels', 'الإلغاء والاسترداد', `
-    <div class="alert info">المسافر يطلب الإلغاء من تذكرته، والشركة توافق وترجع المبلغ مباشرة لأن الفلوس دُفعت لها. هنا تتابع كل الطلبات وتتأكد إنها اتقفلت.</div>
+    <div class="alert info">الحجوزات العادية: الشركة توافق وترجع المبلغ للمسافر (الفلوس دُفعت ليها). حجوزات «احجز لأهلك»: الشركة تقرر المبلغ، وإنت البتحوّله للمسافر لأن الفلوس في حساب زول سيوبر.</div>
+    ${mine.length ? `<section class="panel decisions-panel"><header><h2>استرداد «احجز لأهلك» — دورك تحوّله (${mine.length})</h2></header>
+      <div class="table-wrap"><table><thead><tr><th>الحجز</th><th>الشركة</th><th>المبلغ</th><th>يرجع على</th><th></th></tr></thead><tbody>
+      ${mine.map((x) => `<tr><td><b dir="ltr">${esc(x.ref)}</b><div class="muted">${esc(x.name)} · <span dir="ltr">${esc(x.phone)}</span></div></td><td>${esc(x.company)}</td><td><b>${money(x.refundAmount)}</b></td><td class="small">${esc(x.refundTo || '')}</td>
+        <td><button class="btn sm" data-arefund="${x.id}" data-amt="${x.refundAmount}" data-name="${esc(x.name)}">حوّلت — سجّل رقم التحويل</button></td></tr>`).join('')}
+      </tbody></table></div></section>` : ''}
     <div class="seg">${[['', 'الكل'], ['pending', 'جديدة'], ['approved', 'تنتظر التحويل'], ['refunded', 'اترجعت'], ['rejected', 'مرفوضة']].map(([k, l]) => `<a href="#/cancels?status=${k}" ${st === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</div>
-    ${requests.length ? `<div class="table-wrap"><table><thead><tr><th>الحجز</th><th>الشركة</th><th>الرحلة</th><th>السبب</th><th>المسترد</th><th>الحالة</th><th>المدة</th></tr></thead><tbody>
+    ${requests.length ? `<div class="table-wrap"><table><thead><tr><th>الحجز</th><th>الشركة</th><th>الرحلة</th><th>السبب</th><th>المسترد</th><th>بيحوّله</th><th>الحالة</th><th>المدة</th></tr></thead><tbody>
     ${requests.map((x) => `<tr><td><b dir="ltr">${esc(x.ref)}</b><div class="muted">${esc(x.name)}</div></td><td>${esc(x.company)}</td><td>${esc(x.fromCity)} ← ${esc(x.toCity)}<div class="muted">${esc(dateLabel(x.departAt.slice(0, 10), false))}</div></td>
       <td style="white-space:normal;max-width:220px">${esc(x.reason)}</td><td>${x.status === 'approved' || x.status === 'refunded' ? money(x.refundAmount) : '—'}${x.refundRef ? `<div class="muted" dir="ltr">${esc(x.refundRef)}</div>` : ''}</td>
+      <td>${x.collect === 'platform' ? pill('info', 'زول سيوبر') : '<span class="muted small">الشركة</span>'}</td>
       <td>${pill(CR_PILL[x.status], x.statusText)}</td><td class="muted">${x.refundedAt ? `${Math.max(1, Math.round((x.refundedAt - x.at) / 3600000))} ساعة` : `منذ ${Math.max(1, Math.round((Date.now() - x.at) / 3600000))} ساعة`}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="panel empty">لا توجد طلبات</div>'}`);
+  $$('[data-arefund]', app).forEach((b) => b.addEventListener('click', () => {
+    const s = sheet(`<h2>استرداد ${money(b.dataset.amt)} لـ ${esc(b.dataset.name)}</h2>
+      <div class="alert info">حوّل المبلغ للمسافر من حساب زول سيوبر، واكتب رقم العملية هنا. بيظهر للمسافر في تذكرته.</div>
+      <label class="field">رقم عملية التحويل<input class="input ltr" name="ref" maxlength="60" required></label>
+      <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>تسجيل</button><button class="btn soft" data-close>رجوع</button></div>`);
+    $('[data-ok]', s.el).addEventListener('click', async (ev) => {
+      const err = $('.alert.err', s.el); err.hidden = true; busy(ev.currentTarget, true);
+      try { await api('POST', `/api/admin/cancel-requests/${b.dataset.arefund}/refunded`, { refundRef: $('[name=ref]', s.el).value }); s.close(); toast('اتسجل الاسترداد'); route(); }
+      catch (ex) { err.textContent = ex.message; err.hidden = false; busy(ev.currentTarget, false); }
+    });
+  }));
 }
 
 // ---------- التقارير والتحليلات ----------
@@ -312,9 +330,14 @@ async function viewReview() {
   loading('review', 'الإيصالات');
   const { orders } = await api('GET', '/api/admin/orders?status=pending_review');
   badges.review = orders.length;
+  const mine = orders.filter((o) => o.collect === 'platform'), theirs = orders.filter((o) => o.collect !== 'platform');
   shell('review', `إيصالات تنتظر المراجعة (${orders.length})`,
-    '<div class="alert info">كل شركة تراجع إيصالات رحلاتها من لوحتها. هنا تراقب، وتقدر تتدخل عند الحاجة.</div>'
-    + (orders.length ? orders.map((o) => orderCardHTML(o, { showCompany: true })).join('') : '<div class="card empty">ما في إيصالات تنتظر</div>'),
+    `<h2 class="section-title">«احجز لأهلك» — دورك إنت تراجعها (${mine.length})</h2>
+    <div class="alert info">المغترب حوّل لحساب زول سيوبر. اتأكد من كشف حسابنا إن رقم العملية والمبلغ وصلوا، بعدها أكّد الحجز — وحق التذاكر بيدخل في مستحقات الشركة للتحويل اليومي.</div>
+    ${mine.length ? mine.map((o) => orderCardHTML(o, { showCompany: true, admin: true })).join('') : '<div class="all-clear">✓ ما في حجوزات أهل تنتظرك</div>'}
+    <h2 class="section-title">إيصالات عند الشركات (${theirs.length})</h2>
+    <div class="alert info">كل شركة تراجع إيصالات حجوزاتها العادية من لوحتها (الفلوس في حسابها). هنا تراقب، وتقدر تتدخل عند الحاجة.</div>
+    ${theirs.length ? theirs.map((o) => orderCardHTML(o, { showCompany: true, admin: true })).join('') : '<div class="card empty">ما في إيصالات تنتظر</div>'}`,
     '<button class="btn soft sm" data-refresh>تحديث</button>');
   $('[data-refresh]', app).addEventListener('click', () => route());
   bindOrderCards(app, '/api/admin', route);
@@ -333,7 +356,7 @@ async function viewOrders(q) {
       <select class="input" name="status" style="width:auto"><option value="">كل الحالات</option>${Object.entries(STATUS).map(([k, l]) => `<option value="${k}" ${q.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <button class="btn" type="submit">بحث</button>
     </form>
-    ${orders.length ? orders.map((o) => orderCardHTML(o, { showCompany: true })).join('') : '<div class="card empty">لا توجد نتائج</div>'}`);
+    ${orders.length ? orders.map((o) => orderCardHTML(o, { showCompany: true, admin: true })).join('') : '<div class="card empty">لا توجد نتائج</div>'}`);
   $('[data-filter]', app).addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.currentTarget;
@@ -352,14 +375,14 @@ async function viewPricing() {
   const num = (k, label, hint = '') => `<label class="field">${label}<input class="input ltr" name="${k}" inputmode="decimal" value="${p[k]}">${hint ? `<span class="muted small">${hint}</span>` : ''}</label>`;
   shell('pricing', 'الأسعار وحساب زول سيوبر', `
     <form class="stack" data-pricing novalidate style="max-width:760px">
-      <div class="card"><h2>حساب زول سيوبر (تحوّل عليه الشركات لشحن المحافظ)</h2>
+      <div class="card"><h2>حساب زول سيوبر</h2><span class="muted small">بتحوّل عليه الشركات لشحن المحافظ، والمغتربين في «احجز لأهلك». لو فاضي، «احجز لأهلك» بتكون مقفولة.</span>
         <div class="grid2"><label class="field">اسم البنك<input class="input" name="bank" value="${esc(a.bank)}"></label>
         <label class="field">رقم الحساب<input class="input ltr" name="account" value="${esc(a.account)}"></label></div>
         <label class="field">اسم صاحب الحساب<input class="input" name="holder" value="${esc(a.holder)}"></label>
-        <label class="field">ملاحظة للشركات (اختياري)<input class="input" name="note" value="${esc(a.note)}" maxlength="200"></label></div>
+        <label class="field">ملاحظة تظهر مع الحساب (اختياري)<input class="input" name="note" value="${esc(a.note)}" maxlength="200"></label></div>
       <div class="card"><h2>«احجز لأهلك» وسعر الريال</h2>
         <div class="grid2">${num('family_fee_sar', 'الرسوم لكل تذكرة (ريال)')}${num('sar_rate', 'سعر الريال بالجنيه', 'حدّثه كلما تغير سعر الصرف')}</div>
-        <span class="muted small">الرسوم الحالية لكل تذكرة: <b>${money(familyFee)}</b>. العمولة على التذاكر تُضبط لكل شركة من صفحة الشركات (الافتراضي 5%).</span></div>
+        <span class="muted small">الرسوم الحالية لكل تذكرة: <b>${money(familyFee)}</b>. بيدفعها المغترب لحساب زول سيوبر — وما في عمولة على التذاكر.</span></div>
       <div class="card"><h2>الاشتراك الشهري للشركات</h2>
         <label class="switch"><span><b class="small" style="display:block">الاشتراك إلزامي لفتح الحجز</b><span class="muted small">إذا أوقفته يبقى الحجز مفتوحاً لكل الشركات بدون اشتراك</span></span><input type="checkbox" name="sub_required" ${p.sub_required ? 'checked' : ''}></label>
         <div class="grid2">${num('sub_month', 'سعر الشهر (جنيه)')}${num('sub_trial_days', 'أيام مجانية للشركة الجديدة')}</div></div>
@@ -477,13 +500,13 @@ async function viewCompanies() {
       ${kpi({ label: 'تذاكر آخر 30 يوم', value: companies.reduce((a, c) => a + c.tickets30, 0), icon: KICONS.route })}
     </div>
     ${companies.length ? `<div class="table-wrap"><table>
-    <thead><tr><th>الشركة</th><th>المسؤول</th><th>الأسطول والرحلات</th><th>الأداء</th><th>الجاهزية</th><th>العمولة</th><th>الحالة</th><th></th></tr></thead><tbody>
+    <thead><tr><th>الشركة</th><th>المسؤول</th><th>الأسطول والرحلات</th><th>الأداء</th><th>الجاهزية</th><th>الحالة</th><th></th></tr></thead><tbody>
     ${companies.map((c) => `<tr><td>${companyName(c.name, c.verified)}<div class="muted" dir="ltr" style="text-align:right">${esc(c.phone)}</div></td><td style="white-space:normal">${esc(String(c.owner || '').split(' · ')[0])}<div class="muted" dir="ltr" style="text-align:right">${esc(String(c.owner || '').split(' · ')[1] || '')}</div></td>
       <td>${c.vehicles} مركبة<div class="muted">${c.upcomingTrips} رحلة قادمة</div></td>
       <td>${c.tickets30} تذكرة/30 يوم<div class="muted">${c.ratingCount ? `★ ${c.rating} (${c.ratingCount})` : 'بدون تقييم'}</div></td>
       <td>${c.bookable ? pill('ok', 'الحجز مفتوح') : `<span title="${esc(c.reasons.join('، '))}">${pill('warn', 'مقفول')}</span>`}<div class="muted">${c.payReady ? 'حساب الاستلام ✓' : 'حساب الاستلام ناقص'} · ${c.hasPolicies ? 'السياسات ✓' : 'بدون سياسات'}</div></td>
-      <td>${c.commissionPct}%</td><td>${c.active ? pill('ok', 'نشطة') : pill('gray', 'موقوفة')}</td>
-      <td><div class="row"><button class="btn soft sm" data-pct="${c.id}" data-v="${c.commissionPct}">العمولة</button>
+      <td>${c.active ? pill('ok', 'نشطة') : pill('gray', 'موقوفة')}</td>
+      <td><div class="row">
       <button class="btn ${c.active ? 'danger' : 'soft'} sm" data-toggle="${c.id}" data-on="${c.active ? 0 : 1}">${c.active ? 'إيقاف' : 'تفعيل'}</button></div></td></tr>`).join('')}
     </tbody></table></div>` : '<div class="panel empty">ما في شركات بعد. أضف أول شركة.</div>'}`, '<button class="btn sm" data-new>+ شركة جديدة</button>');
   $('[data-new]', app).addEventListener('click', newCompany);
@@ -492,22 +515,14 @@ async function viewCompanies() {
     if (!on && !(await confirmSheet('إيقاف الشركة؟ تختفي رحلاتها من البحث ولا يستطيع موظفوها الدخول.', 'إيقاف', true))) return;
     await api('PATCH', `/api/admin/companies/${b.dataset.toggle}`, { active: on }); route();
   })));
-  $$('[data-pct]', app).forEach((b) => b.addEventListener('click', () => {
-    const s = sheet(`<h2>نسبة عمولة زول سيوبر</h2><label class="field">النسبة %<input class="input ltr" name="pct" inputmode="decimal" value="${esc(b.dataset.v)}"></label>
-      <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>حفظ</button><button class="btn soft" data-close>رجوع</button></div>`);
-    $('[data-ok]', s.el).addEventListener('click', async () => {
-      try { await api('PATCH', `/api/admin/companies/${b.dataset.pct}`, { commissionPct: Number($('input', s.el).value) }); s.close(); route(); }
-      catch (ex) { const e = $('.alert', s.el); e.textContent = ex.message; e.hidden = false; }
-    });
-  }));
 }
 
 function newCompany() {
   const s = sheet(`<div class="row between"><h2>شركة جديدة</h2><button class="icon-btn light" data-close aria-label="إغلاق">${ICONS.close}</button></div>
     <form class="stack" novalidate>
       <label class="field">اسم الشركة<input class="input" name="name" required></label>
-      <div class="grid2"><label class="field">هاتف الشركة<input class="input ltr" name="phone" type="tel" required></label>
-      <label class="field">عمولة زول سيوبر %<input class="input ltr" name="pct" inputmode="decimal" value="5" required></label></div>
+      <label class="field">هاتف الشركة<input class="input ltr" name="phone" type="tel" required></label>
+      <div class="alert info">ما في عمولة على التذاكر: الشركة بتدفع الاشتراك الشهري (أول شهر مجاني) وتشتري التوثيق والإبراز من محفظتها.</div>
       <h3 style="margin:4px 0 0">حساب مسؤول الشركة</h3>
       <div class="grid2"><label class="field">الاسم<input class="input" name="ownerName" required></label>
       <label class="field">رقم الهاتف (للدخول)<input class="input ltr" name="ownerPhone" type="tel" required></label></div>
@@ -522,7 +537,7 @@ function newCompany() {
     const btn = $('button[type=submit]', f); busy(btn, true);
     try {
       await api('POST', '/api/admin/companies', {
-        name: f.name.value, phone: f.phone.value, commissionPct: Number(f.pct.value),
+        name: f.name.value, phone: f.phone.value,
         ownerName: f.ownerName.value, ownerPhone: f.ownerPhone.value, ownerPassword: f.ownerPassword.value,
       });
       s.close(); toast('تم إنشاء الشركة. أرسل للمسؤول رابط /company مع رقمه وكلمة المرور'); route();
@@ -534,7 +549,7 @@ function newCompany() {
 function viewSettings() {
   shell('settings', 'الإعدادات', `
     <div data-password></div>
-    <div class="alert info" style="max-width:640px">حسابات الاستلام تكتبها كل شركة من لوحتها، والمسافر يحوّل لحساب الشركة مباشرة.</div>
+    <div class="alert info" style="max-width:640px">حسابات الاستلام تكتبها كل شركة من لوحتها: المسافر يحوّل لحساب الشركة مباشرة، وفي «احجز لأهلك» يحوّل لحساب زول سيوبر وإنت تحوّل للشركة.</div>
     <form class="card" style="max-width:640px" data-city novalidate>
       <h2>إضافة مدينة</h2>
       <div class="row"><input class="input grow" name="name" placeholder="اسم المدينة" maxlength="40" required><button class="btn" type="submit">إضافة</button></div>
@@ -700,7 +715,7 @@ async function viewOffice() {
 }
 
 // ---------- المركز المالي ----------
-const FIN_TABS = [['overview', 'الملخص وقائمة الدخل', 'chart'], ['topups', 'طلبات الشحن', 'upload'], ['balances', 'أرصدة الشركات', 'building'], ['daily', 'الكشف اليومي', 'calendar'], ['ledger', 'دفتر الحركات', 'book'], ['integrity', 'سلامة الدفاتر', 'shield']];
+const FIN_TABS = [['overview', 'الملخص وقائمة الدخل', 'chart'], ['topups', 'طلبات الشحن', 'upload'], ['balances', 'أرصدة الشركات', 'building'], ['payouts', 'مستحقات الشركات', 'calendar'], ['ledger', 'دفتر الحركات', 'book'], ['integrity', 'سلامة الدفاتر', 'shield']];
 const FIN_PRESETS = [['today', 'اليوم'], ['yesterday', 'أمس'], ['week', 'آخر 7 أيام'], ['month', 'هذا الشهر'], ['last_month', 'الشهر الماضي'], ['year', 'هذا العام']];
 const finQS = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && v !== null)).toString();
 function finShell(tab, q, body, { period = true, sub = '' } = {}) {
@@ -723,7 +738,7 @@ async function viewFinance(q) {
   if (tab === 'overview') return finOverview(q);
   if (tab === 'topups') return finTopups(q);
   if (tab === 'balances') return finBalances(q);
-  if (tab === 'daily') return finDaily(q);
+  if (tab === 'payouts') return finPayouts(q);
   if (tab === 'ledger') return finLedger(q);
   return finIntegrity(q);
 }
@@ -743,7 +758,7 @@ async function finOverview(q) {
         <div class="table-wrap"><table class="income"><thead><tr><th>البند</th><th>عمليات</th><th>الفترة الحالية</th><th>الفترة السابقة</th><th>التغيير</th></tr></thead><tbody>
           ${I.lines.map((l) => `<tr><td>${esc(l.label)}</td><td class="num muted">${nf(l.count)}</td><td class="num">${money(l.value)}</td><td class="num muted">${money(l.prev)}</td><td>${arrow(l.delta)}</td></tr>`).join('')}
           <tr class="subtotal"><td>إجمالي الإيرادات</td><td></td><td class="num">${money(I.gross)}</td><td class="num muted">${money(I.prevGross)}</td><td>${arrow(I.grossDelta)}</td></tr>
-          <tr><td>ناقص: عمولات رجعت للشركات (حجوزات ملغية)</td><td></td><td class="num money-out"><span dir="ltr">−${money(I.refunds)}</span></td><td class="num muted"><span dir="ltr">−${money(I.prevRefunds)}</span></td><td></td></tr>
+          <tr><td>ناقص: مبالغ رجعت للشركات (حجوزات قديمة ملغية)</td><td></td><td class="num money-out"><span dir="ltr">−${money(I.refunds)}</span></td><td class="num muted"><span dir="ltr">−${money(I.prevRefunds)}</span></td><td></td></tr>
           <tr class="total"><td>صافي الإيرادات</td><td></td><td class="num">${money(I.net)}</td><td class="num muted">${money(I.prevNet)}</td><td>${arrow(I.netDelta)}</td></tr>
         </tbody></table></div>
         ${I.adjustments.credited || I.adjustments.debited ? `<p class="muted small">تعديلات يدوية من الإدارة (خارج الإيرادات): +${money(I.adjustments.credited)} / −${money(I.adjustments.debited)}</p>` : ''}
@@ -752,8 +767,8 @@ async function finOverview(q) {
       <section class="panel span-5"><header><h2>الإيرادات اليومية</h2><span class="muted">من محافظ الشركات</span></header>${barChart(s.series.revenue, { color: '#6C4AB6', money: true })}
         <header style="margin-top:14px"><h2>مبيعات التذاكر اليومية</h2></header>${lineChart([{ name: 'المبيعات', color: '#E0A800', data: s.series.sales }])}</section>
       <section class="panel span-12"><header><h2>الإيرادات حسب الشركة</h2><span class="muted">مرتبة من الأعلى</span></header>
-        ${s.byCompany.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>الشركة</th><th>تذاكر</th><th>مبيعاتها</th><th>العمولة</th><th>اشتراك وتوثيق وإبراز</th><th>مُرجع</th><th>صافي لنا</th><th style="width:22%">الحصة</th></tr></thead><tbody>
-        ${s.byCompany.map((c, i) => `<tr><td class="muted">${i + 1}</td><td><b>${esc(c.name)}</b></td><td class="num">${nf(c.tickets)}</td><td class="num">${money(c.sales)}</td><td class="num">${money(c.commission)}</td><td class="num">${money(c.fees)}</td><td class="num ${c.refunds ? 'money-out' : 'muted'}">${c.refunds ? `<span dir="ltr">−${money(c.refunds)}</span>` : '—'}</td><td class="num"><b>${money(c.net)}</b></td>
+        ${s.byCompany.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>الشركة</th><th>تذاكر</th><th>مبيعاتها</th><th>اشتراك وتوثيق وإبراز</th><th>رسوم احجز لأهلك</th><th>مُرجع</th><th>صافي لنا</th><th style="width:22%">الحصة</th></tr></thead><tbody>
+        ${s.byCompany.map((c, i) => `<tr><td class="muted">${i + 1}</td><td><b>${esc(c.name)}</b></td><td class="num">${nf(c.tickets)}</td><td class="num">${money(c.sales)}</td><td class="num">${money(c.fees)}</td><td class="num">${money(c.family + (c.legacy || 0))}</td><td class="num ${c.refunds ? 'money-out' : 'muted'}">${c.refunds ? `<span dir="ltr">−${money(c.refunds)}</span>` : '—'}</td><td class="num"><b>${money(c.net)}</b></td>
           <td><div class="bar"><span style="width:${Math.max(2, Math.round((c.net / maxCo) * 100))}%"></span></div></td></tr>`).join('')}
         </tbody></table></div>` : '<div class="empty">مافي إيرادات في الفترة دي</div>'}</section>
     </div>`);
@@ -833,36 +848,49 @@ async function finBalances(q) {
     });
   }));
 }
-async function finDaily(q) {
-  const day = q.day || addDays(sudanToday(), -1);
-  const { rows } = await api('GET', `/api/admin/settlements?day=${day}`);
-  const live = rows.filter((r) => r.gross || r.tickets);
-  const t = live.reduce((a, r) => ({ gross: a.gross + r.gross, commission: a.commission + r.commission, ledger: a.ledger + r.ledgerCommission, net: a.net + r.net, closed: a.closed + (r.paid ? 1 : 0) }), { gross: 0, commission: 0, ledger: 0, net: 0, closed: 0 });
-  finShell('daily', q, `
-    <form class="fin-period" data-day><label class="small muted">يوم السفر</label><input class="input" type="date" name="day" value="${day}" max="${sudanToday()}">
-      <button class="btn soft sm" type="submit">عرض</button>
-      <a class="btn soft sm" href="#/finance?tab=daily&day=${addDays(day, -1)}">← اليوم السابق</a>${day < sudanToday() ? `<a class="btn soft sm" href="#/finance?tab=daily&day=${addDays(day, 1)}">اليوم التالي →</a>` : ''}</form>
-    <div class="alert info">كشف كل شركة ليوم سفر واحد: مبيعاتها، والعمولة المحسوبة، والعمولة المخصومة فعلاً من محفظتها (من الدفتر). لو العمودين متطابقين ✓ اعتمد الكشف عشان يتقفل اليوم.</div>
-    <div class="status-grid"><div class="stat"><span>مبيعات اليوم</span><b>${money(t.gross)}</b></div><div class="stat"><span>العمولة المحسوبة</span><b>${money(t.commission)}</b></div>
-      <div class="stat ${t.ledger !== t.commission ? 'alertish' : ''}"><span>المخصوم من المحافظ</span><b>${money(t.ledger)}</b><span>${t.ledger === t.commission ? 'مطابق ✓' : 'في فرق — راجع'}</span></div>
-      <div class="stat"><span>الكشوف المعتمدة</span><b>${t.closed} / ${live.length}</b></div></div>
-    ${live.length ? `<div class="table-wrap"><table><thead><tr><th>الشركة</th><th>تذاكر</th><th>المبيعات</th><th>العمولة المحسوبة</th><th>المخصوم من المحفظة</th><th>المطابقة</th><th>صافي الشركة</th><th></th></tr></thead><tbody>
-    ${live.map((r) => { const diff = r.ledgerCommission - r.commission; return `<tr><td><b>${esc(r.company)}</b></td><td class="num">${r.tickets}</td><td class="num">${money(r.gross)}</td><td class="num">${money(r.commission)} <span class="muted small">(${r.commissionPct}%)</span></td>
-      <td class="num">${money(r.ledgerCommission)}</td><td>${diff === 0 ? '<span class="badge ok">مطابق ✓</span>' : `<span class="badge err">فرق ${money(diff)}</span>`}</td>
-      <td class="num"><b>${money(r.net)}</b></td>
-      <td>${r.paid ? `<span class="badge ok">معتمد ${esc(new Date(r.paid.at).toLocaleDateString('ar-u-nu-latn'))}</span>` : `<button class="btn sm" data-close-day="${r.companyId}" data-net="${r.commission}" data-name="${esc(r.company)}">اعتماد الكشف</button>`}</td></tr>`; }).join('')}
-    </tbody></table></div>` : '<div class="empty">مافي رحلات بتذاكر مؤكدة في اليوم دا</div>'}`, { period: false });
-  $('[data-day]', app).addEventListener('submit', (e) => { e.preventDefault(); location.hash = `#/finance?tab=daily&day=${e.currentTarget.day.value}`; });
-  $$('[data-close-day]', app).forEach((b) => b.addEventListener('click', () => {
-    const s = sheet(`<h2>اعتماد كشف ${esc(b.dataset.name)} ليوم ${esc(day)}</h2>
-      <p class="muted">العمولة ${money(b.dataset.net)}. الاعتماد بيقفل الكشف وبيتسجل باسمك في سجل العمليات.</p>
-      <label class="field">ملاحظة (اختياري)<input class="input" name="note" maxlength="200"></label>
-      <div class="alert err" hidden></div><div class="row"><button class="btn grow" data-ok>اعتماد</button><button class="btn soft" data-close>رجوع</button></div>`);
-    $('[data-ok]', s.el).addEventListener('click', async () => {
-      try { await api('POST', '/api/admin/settlements', { companyId: Number(b.dataset.closeDay), day, note: $('input', s.el).value }); s.close(); toast('اتعتمد الكشف'); route(); }
-      catch (ex) { const e = $('.alert.err', s.el); e.textContent = ex.message; e.hidden = false; }
+async function finPayouts(q) {
+  const { companies } = await api('GET', '/api/admin/payouts');
+  const owed = companies.filter((c) => c.owed > 0);
+  const total = owed.reduce((a, c) => a + c.owed, 0);
+  finShell('payouts', q, `
+    <div class="alert info">في «احجز لأهلك» المغترب بيدفع لحساب زول سيوبر. بعد ما تأكد الحجز، حق التذاكر (كل المبلغ ناقص رسوم الخدمة) بيبقى مستحق للشركة. حوّل لكل شركة يومياً وسجّل رقم التحويل — ولو حجز اتلغى بعد التحويل، الفرق بيتخصم تلقائياً من التحويل الجاي.</div>
+    <div class="status-grid">
+      <div class="stat ${owed.length ? 'alertish' : ''}"><span>لازم يتحوّل للشركات الآن</span><b>${money(total)}</b><span>${owed.length} شركة</span></div>
+      <div class="stat"><span>اتحوّل للشركات حتى الآن</span><b>${money(companies.reduce((a, c) => a + c.paidTotal, 0))}</b></div>
+      ${companies.some((c) => c.owed < 0) ? `<div class="stat"><span>شركات عليها مبلغ (إلغاء بعد التحويل)</span><b class="money-out">${companies.filter((c) => c.owed < 0).length}</b><span>بيتخصم تلقائياً</span></div>` : ''}
+    </div>
+    ${companies.length ? `<div class="table-wrap"><table><thead><tr><th>الشركة</th><th>المستحق الآن</th><th>حجوزات</th><th>حساب الاستلام</th><th>آخر تحويل</th><th></th></tr></thead><tbody>
+      ${companies.map((c) => `<tr><td><b>${esc(c.name)}</b></td>
+        <td><b class="num ${c.owed < 0 ? 'money-out' : c.owed > 0 ? 'money-in' : ''}">${c.owed < 0 ? '−' : ''}${money(Math.abs(c.owed))}</b>${c.owed < 0 ? '<div class="muted small">عليها — يتخصم</div>' : ''}</td>
+        <td class="num">${c.lines}</td>
+        <td class="small">${c.account.account ? `${esc(c.account.bank)} · <b dir="ltr">${esc(c.account.account)}</b><div class="muted">${esc(c.account.holder)}</div>` : '<span class="badge err">ما كتبت حساب</span>'}</td>
+        <td class="small">${c.last ? `${money(c.last.amount)} <span class="muted">${esc(dateLabel(tsDate(c.last.at), false))}</span>` : '<span class="muted">—</span>'}</td>
+        <td><button class="btn ${c.owed > 0 ? '' : 'soft'} sm" data-pay="${c.id}">${c.owed > 0 ? 'الكشف والتحويل' : 'الكشف'}</button></td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="all-clear">✓ لسه ما في حجوزات «احجز لأهلك» مؤكدة</div>'}`, { period: false, sub: 'حق تذاكر «احجز لأهلك» — زول سيوبر بتحصّله وبتحوّله للشركات' });
+  $$('[data-pay]', app).forEach((b) => b.addEventListener('click', () => guard(async () => {
+    const c = companies.find((x) => String(x.id) === b.dataset.pay);
+    const { statement: st, history } = await api('GET', `/api/admin/payouts/${c.id}`);
+    const sh = sheet(`<div class="row between"><h2>كشف ${esc(c.name)}</h2><button class="icon-btn light" data-close aria-label="إغلاق">${ICONS.close}</button></div>
+      ${st.lines.length ? `<div class="table-wrap"><table><thead><tr><th>الحجز</th><th>الرحلة</th><th>البيان</th><th>المبلغ</th></tr></thead><tbody>
+        ${st.lines.map((l) => `<tr><td><b dir="ltr">${esc(l.ref)}</b><div class="muted small">${esc(l.contact)} · ${l.seats} مقعد</div></td><td class="small">${esc(l.route)}<div class="muted">${esc(dateLabel(l.departAt.slice(0, 10), false))}</div></td><td class="small">${esc(l.text)}</td>
+          <td><b class="${l.amount < 0 ? 'money-out' : 'money-in'}" dir="ltr">${l.amount < 0 ? '−' : '+'}${nf(Math.abs(l.amount))}</b></td></tr>`).join('')}
+        <tr class="total"><td colspan="3"><b>الصافي</b></td><td><b dir="ltr">${st.owed < 0 ? '−' : ''}${nf(Math.abs(st.owed))}</b></td></tr>
+      </tbody></table></div>` : '<div class="empty">ما في بنود معلقة</div>'}
+      ${st.owed > 0 ? `<div class="alert info" style="flex-direction:column;align-items:stretch"><span>حوّل <b>${money(st.owed)}</b> للحساب دا، بعدها سجّل رقم العملية:</span>${c.account.account ? `<span><b dir="ltr">${esc(c.account.account)}</b></span><span class="small">${esc(c.account.bank)} — ${esc(c.account.holder)}</span>` : '<span>الشركة ما كتبت حساب الاستلام لسه — كلّمهم</span>'}</div>
+        <label class="field">رقم عملية التحويل<input class="input ltr" name="ref" maxlength="60"></label>
+        <label class="field">ملاحظة (اختياري)<input class="input" name="note" maxlength="200"></label>
+        <div class="alert err" hidden></div>
+        <button class="btn block" data-ok>تم التحويل — سجّل</button>` : st.owed < 0 ? '<div class="alert warn">الشركة عليها المبلغ دا (حجوزات اتلغت بعد التحويل) — بيتخصم تلقائياً من مستحقاتها الجاية.</div>' : ''}
+      ${history.length ? `<h3 class="sub-h">التحويلات السابقة</h3><div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>حجوزات</th><th>رقم التحويل</th><th>بواسطة</th></tr></thead><tbody>
+        ${history.map((h) => `<tr><td>${esc(dateLabel(tsDate(h.at), false))}</td><td>${money(h.amount)}</td><td>${h.count}</td><td dir="ltr">${esc(h.transferRef)}</td><td class="muted small">${esc(h.by || '')}</td></tr>`).join('')}
+      </tbody></table></div>` : ''}`);
+    const ok = $('[data-ok]', sh.el);
+    if (ok) ok.addEventListener('click', async () => {
+      const err = $('.alert.err', sh.el); err.hidden = true; busy(ok, true);
+      try { await api('POST', '/api/admin/payouts', { companyId: c.id, amount: st.owed, transferRef: $('[name=ref]', sh.el).value, note: $('[name=note]', sh.el).value }); sh.close(); toast(`اتسجل تحويل ${money(st.owed)} لـ ${c.name}`); route(); }
+      catch (ex) { err.textContent = ex.message; err.hidden = false; busy(ok, false); }
     });
-  }));
+  })));
 }
 async function finLedger(q) {
   const [L, cos] = await Promise.all([
@@ -901,7 +929,7 @@ function route() {
   const [path, qs] = raw.split('?');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
   if (path.startsWith('trip/')) { guard(() => viewTrip(Number(path.slice(5)))); return; }
-  const views = { '': () => viewHome(q), trips: () => viewTrips(q), passengers: () => viewPassengers(q), cancels: () => viewCancels(q), reports: () => viewReports(q), audit: () => viewAudit(q), system: viewSystem, reviews: viewReviews, community: () => viewCommunity(q), support: () => viewSupport(q), office: viewOffice, finance: () => viewFinance(q), wallets: () => viewFinance({ ...q, tab: 'overview' }), pricing: viewPricing, review: viewReview, orders: () => viewOrders(q), companies: viewCompanies, settlements: () => viewFinance({ ...q, tab: 'daily' }), settings: viewSettings };
+  const views = { '': () => viewHome(q), trips: () => viewTrips(q), passengers: () => viewPassengers(q), cancels: () => viewCancels(q), reports: () => viewReports(q), audit: () => viewAudit(q), system: viewSystem, reviews: viewReviews, community: () => viewCommunity(q), support: () => viewSupport(q), office: viewOffice, finance: () => viewFinance(q), wallets: () => viewFinance({ ...q, tab: 'overview' }), pricing: viewPricing, review: viewReview, orders: () => viewOrders(q), companies: viewCompanies, settlements: () => viewFinance({ ...q, tab: 'payouts' }), settings: viewSettings };
   guard(views[path] || (() => viewHome(q)));
 }
 

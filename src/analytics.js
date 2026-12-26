@@ -387,7 +387,7 @@ function system() {
 // ---------- طلبات الإلغاء والاسترداد لكل الشركات (متابعة فقط) ----------
 function allCancelRequests(status = '') {
   const rows = db.get().prepare(`SELECT cr.id, cr.status, cr.reason, cr.refund_amount AS refundAmount, cr.refund_ref AS refundRef, cr.created_at AS at, cr.decided_at AS decidedAt, cr.refunded_at AS refundedAt,
-      o.ref, o.total, o.contact_name AS name, o.contact_phone AS phone, c.name AS company, fc.name AS fromCity, tc.name AS toCity, t.depart_at AS departAt
+      o.ref, o.total, o.collect, cr.refund_to AS refundTo, cr.initiator, o.contact_name AS name, o.contact_phone AS phone, c.name AS company, fc.name AS fromCity, tc.name AS toCity, t.depart_at AS departAt
     FROM cancel_requests cr JOIN orders o ON o.id = cr.order_id JOIN trips t ON t.id = o.trip_id JOIN companies c ON c.id = cr.company_id
     JOIN cities fc ON fc.id = t.from_city_id JOIN cities tc ON tc.id = t.to_city_id
     ${status ? 'WHERE cr.status = ?' : ''} ORDER BY cr.id DESC LIMIT 300`).all(...(status ? [status] : []));
