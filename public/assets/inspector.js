@@ -114,7 +114,7 @@ function paintAlerts() {
     fresh.forEach(([k]) => notified.add(k));
     ls.set('rh_ins_notified', [...notified].slice(-200));
     try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch { /* */ }
-    try { if ('Notification' in window && Notification.permission === 'granted') new Notification('زول سوبر — ركاب ما صعدوا', { body: fresh[0][1], tag: fresh[0][0], icon: '/icons/icon-192.png' }); } catch { /* */ }
+    try { if ('Notification' in window && Notification.permission === 'granted') new Notification('زول سيوبر — ركاب ما صعدوا', { body: fresh[0][1], tag: fresh[0][0], icon: '/icons/icon-192.png' }); } catch { /* */ }
     toast('⚠️ ' + fresh[0][1], 'err');
   }
 }
@@ -427,7 +427,7 @@ async function viewTrip(tripId) {
     $('[data-scan]', app).addEventListener('click', () => openCamera((text) => {
       const k = m.tickets.find((t) => t.qr === text);
       if (!k && String(text).startsWith('RH1.')) { show('bad', 'تذكرة ليست لهذه الرحلة', 'أو الحجز غير مؤكد. اطلب من الراكب رقم الحجز.'); return; }
-      if (!k) { show('bad', 'هذا ليس رمز زول سوبر', 'امسح الرمز الموجود في التذكرة'); return; }
+      if (!k) { show('bad', 'هذا ليس رمز زول سيوبر', 'امسح الرمز الموجود في التذكرة'); return; }
       check(k);
     }));
   }

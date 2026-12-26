@@ -174,7 +174,7 @@ function hideReview(adminId, id, hidden) {
 }
 
 // ---------- طلبات الإلغاء والاسترداد ----------
-// زول سوبر تدير الطلب وتوثّقه، والشركة ترجع الفلوس للمسافر مباشرة
+// زول سيوبر تدير الطلب وتوثّقه، والشركة ترجع الفلوس للمسافر مباشرة
 const CR_AR = { pending: 'تحت المراجعة', approved: 'اتوافق عليه — الشركة بترجع المبلغ', refunded: 'المبلغ اترجع', rejected: 'مرفوض' };
 
 function requestCancel(ref, phone, body) {
@@ -226,7 +226,7 @@ function decideCancel(companyId, userId, id, body) {
     const max = o.total - (o.family_fee || 0);
     const amount = Number(body.refundAmount);
     if (!Number.isInteger(amount) || amount < 0 || amount > max) throw bad(`مبلغ الاسترداد لازم يكون بين 0 و ${max}`);
-    // إلغاء الحجز يحرر المقاعد ويرجع عمولة زول سوبر للمحفظة
+    // إلغاء الحجز يحرر المقاعد ويرجع عمولة زول سيوبر للمحفظة
     // الطلب نفسه اتقدم قبل التحرك، فالموافقة مسموحة حتى لو الرحلة اتحركت بعده
     booking.cancelOrder(r.order_id, userId, `طلب إلغاء من المسافر: ${r.reason}`, companyId, { allowAfterDeparture: true });
     db.get().prepare("UPDATE cancel_requests SET status = 'approved', refund_amount = ?, note = ?, decided_at = ?, decided_by = ? WHERE id = ?")

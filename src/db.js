@@ -152,7 +152,7 @@ CREATE TABLE IF NOT EXISTS wallet_tx (
 CREATE INDEX IF NOT EXISTS wallet_company ON wallet_tx (company_id, created_at);
 CREATE INDEX IF NOT EXISTS wallet_kind ON wallet_tx (kind, created_at);
 
--- طلبات شحن المحفظة (تحويل لحساب زول سوبر + إيصال ورقم عملية)
+-- طلبات شحن المحفظة (تحويل لحساب زول سيوبر + إيصال ورقم عملية)
 CREATE TABLE IF NOT EXISTS topups (
   id INTEGER PRIMARY KEY,
   company_id INTEGER NOT NULL REFERENCES companies(id),
@@ -404,7 +404,7 @@ function migrate(d) {
   const ocols3 = new Set(d.prepare('PRAGMA table_info(orders)').all().map((c) => c.name));
   if (!ocols3.has('items_total')) d.exec('ALTER TABLE orders ADD COLUMN items_total INTEGER NOT NULL DEFAULT 0');
 
-  // مجتمع زول سوبر: اقتراحات وآراء المسافرين، الإعجابات، والتعليقات (مع إشراف الإدارة)
+  // مجتمع زول سيوبر: اقتراحات وآراء المسافرين، الإعجابات، والتعليقات (مع إشراف الإدارة)
   d.exec(`CREATE TABLE IF NOT EXISTS posts (
     id INTEGER PRIMARY KEY,
     author TEXT NOT NULL,

@@ -47,7 +47,7 @@ function notify(list) {
   toast('⚠️ ' + text, 'err');
   try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch { /* */ }
   try {
-    if ('Notification' in window && Notification.permission === 'granted') new Notification('زول سوبر — ركاب ما صعدوا', { body: text, tag: 'rh-missing-' + m.tripId, icon: '/icons/icon-192.png' });
+    if ('Notification' in window && Notification.permission === 'granted') new Notification('زول سيوبر — ركاب ما صعدوا', { body: text, tag: 'rh-missing-' + m.tripId, icon: '/icons/icon-192.png' });
   } catch { /* */ }
 }
 
@@ -84,7 +84,7 @@ function coTabs() {
 }
 function shell(active, title, body, actions = '', sub = '') {
   app.innerHTML = `<header class="co-top">
-      <span class="brand">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}<span>${companyName(user.company || 'زول سوبر', bookStatus && bookStatus.verified)}</span></span>
+      <span class="brand">${LOGO('#FFFFFF', '#102C46', '#D6AE65')}<span>${companyName(user.company || 'زول سيوبر', bookStatus && bookStatus.verified)}</span></span>
       <span class="grow"></span>
       ${pendingCount ? `<a class="badge sun" href="#/orders?status=pending_review">${pendingCount} إيصال</a>` : ''}
       <button type="button" class="icon-btn" data-logout aria-label="خروج" title="خروج">${ICONS.logout}</button>
@@ -287,7 +287,7 @@ async function viewTrip(id) {
   });
   const cancel = $('[data-cancel]', app);
   if (cancel) cancel.addEventListener('click', () => guard(async () => {
-    if (!(await confirmSheet('إلغاء الرحلة؟ الحجوزات غير المدفوعة تُلغى فوراً، وكل مسافر دفع بيتفتح ليه «استرداد كامل» في طلبات الإلغاء — لازم تحوّل ليه المبلغ وتسجل رقم التحويل. عمولة زول سوبر بترجع لمحفظتك.', 'نعم، ألغِ الرحلة', true))) return;
+    if (!(await confirmSheet('إلغاء الرحلة؟ الحجوزات غير المدفوعة تُلغى فوراً، وكل مسافر دفع بيتفتح ليه «استرداد كامل» في طلبات الإلغاء — لازم تحوّل ليه المبلغ وتسجل رقم التحويل. عمولة زول سيوبر بترجع لمحفظتك.', 'نعم، ألغِ الرحلة', true))) return;
     const res = await api('POST', `/api/company/trips/${id}/cancel`);
     toast(res.refunds ? `اتلغت الرحلة — عندك ${res.refunds} استرداد لازم تحوّله من «طلبات الإلغاء»` : 'تم إلغاء الرحلة'); route();
   }));
@@ -373,14 +373,14 @@ async function viewWallet() {
 
     <div class="card">
       <h2>كيف تعمل المحفظة؟</h2>
-      <span class="muted">عند تأكيد كل حجز يُخصم تلقائياً من رصيدك: عمولة زول سوبر على التذاكر، و${money(w.familyFee)} عن كل تذكرة «احجز لأهلك» (يدفعها المسافر ضمن المبلغ). والاشتراك والتوثيق والإبراز تشتريها من الرصيد. إذا صار الرصيد بالسالب يتوقف الحجز على رحلاتك حتى تشحن.</span>
+      <span class="muted">عند تأكيد كل حجز يُخصم تلقائياً من رصيدك: عمولة زول سيوبر على التذاكر، و${money(w.familyFee)} عن كل تذكرة «احجز لأهلك» (يدفعها المسافر ضمن المبلغ). والاشتراك والتوثيق والإبراز تشتريها من الرصيد. إذا صار الرصيد بالسالب يتوقف الحجز على رحلاتك حتى تشحن.</span>
     </div>
 
     <form class="card" data-topup novalidate>
       <h2>اشحن المحفظة</h2>
       ${w.account.account ? `<div class="copy-box" style="background:var(--primary-soft);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div><span class="muted small">حوّل لحساب زول سوبر · ${esc(w.account.bank)}</span><b style="display:block;direction:ltr;text-align:right;font-size:16px">${esc(w.account.account)}</b><span class="muted small">${esc(w.account.holder)}</span></div></div>`
-        : '<div class="alert err">حساب زول سوبر للشحن غير مضبوط بعد، تواصل مع الإدارة</div>'}
+        <div><span class="muted small">حوّل لحساب زول سيوبر · ${esc(w.account.bank)}</span><b style="display:block;direction:ltr;text-align:right;font-size:16px">${esc(w.account.account)}</b><span class="muted small">${esc(w.account.holder)}</span></div></div>`
+        : '<div class="alert err">حساب زول سيوبر للشحن غير مضبوط بعد، تواصل مع الإدارة</div>'}
       <div class="grid2">
         <label class="field">المبلغ المحوّل (جنيه)<input class="input ltr" name="amount" inputmode="numeric" placeholder="أقل مبلغ ${w.minTopup.toLocaleString('en-US')}" required></label>
         <label class="field">رقم العملية<input class="input ltr" name="txn" autocomplete="off" autocapitalize="characters" required></label>
@@ -647,8 +647,8 @@ async function viewInspectors() {
 async function viewPayments() {
   loading('payments', 'المستحقات');
   const { settlements } = await api('GET', '/api/company/settlements');
-  shell('payments', 'عمولة زول سوبر المدفوعة', settlements.length ? `<div class="table-wrap"><table>
-    <thead><tr><th>يوم السفر</th><th>المبيعات</th><th>عمولة زول سوبر</th><th>صافي مبيعاتكم</th><th>تاريخ الدفع</th><th>ملاحظة</th></tr></thead><tbody>
+  shell('payments', 'عمولة زول سيوبر المدفوعة', settlements.length ? `<div class="table-wrap"><table>
+    <thead><tr><th>يوم السفر</th><th>المبيعات</th><th>عمولة زول سيوبر</th><th>صافي مبيعاتكم</th><th>تاريخ الدفع</th><th>ملاحظة</th></tr></thead><tbody>
     ${settlements.map((s) => `<tr><td>${esc(dateLabel(s.day))}</td><td>${money(s.gross)}</td><td>${money(s.commission)}</td><td><b>${money(s.net)}</b></td>
       <td>${esc(new Date(s.paidAt).toLocaleDateString('ar-u-nu-latn'))}</td><td>${esc(s.note)}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="card empty">ما في دفعات عمولة مسجلة بعد</div>');
@@ -674,7 +674,7 @@ async function viewDashboard(q) {
       ${kpi({ label: 'امتلاء رحلات الأسبوع القادم', value: `${k.upcomingOccupancy}%`, sub: `امتلاء الفترة ${k.occupancy}%`, icon: KICONS.seat })}
       ${kpi({ label: 'رحلات قادمة', value: k.upcomingTrips, sub: `${k.completedTrips} اتحركت في الفترة`, icon: KICONS.bus, href: '#/trips' })}
       ${kpi({ label: 'تقييم المسافرين', value: k.rating.count ? `${k.rating.avg}<small style="font-size:14px;color:var(--muted)"> / 5</small>` : '—', sub: `${k.rating.count} تقييم`, icon: KICONS.star, href: '#/reviews' })}
-      ${kpi({ label: 'رسوم زول سوبر في الفترة', value: money(k.fees), sub: 'عمولة واشتراكات من محفظتك', icon: KICONS.building, href: '#/wallet' })}
+      ${kpi({ label: 'رسوم زول سيوبر في الفترة', value: money(k.fees), sub: 'عمولة واشتراكات من محفظتك', icon: KICONS.building, href: '#/wallet' })}
     </div>
     <div class="cols">
       <section class="panel span-8"><header><h2>التذاكر المباعة يومياً</h2><a class="btn soft sm" href="#/reports">التقارير الكاملة</a></header>${lineChart([{ name: 'تذاكر', color: '#0F9D94', data: o.series.tickets }])}</section>
@@ -687,7 +687,7 @@ async function viewDashboard(q) {
           <td>${t.missing && t.departed ? pill('err', `${t.missing} ما صعد`) + ' ' : ''}${pill(t.opStatus === 'delayed' ? 'err' : t.running ? 'ok' : t.opStatus === 'arrived' ? 'gray' : 'info', t.opText)}${t.hasLocation ? ' ' + pill('ok', 'موقع مباشر') : ''}</td>
           <td><a class="btn soft sm" href="#/trip/${t.id}">المقاعد</a></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">ما في رحلات اليوم</div>'}</section>
     </div>
-    <span class="data-note">● أرقام حقيقية من حجوزاتك. فلوس التذاكر بتجيك مباشرة — زول سوبر ما بتمسكها.</span>`, rangeSeg('', q), `${esc(dateLabel(o.range.from, false))} — ${esc(dateLabel(o.range.to, false))} · مقارنة بالفترة السابقة`);
+    <span class="data-note">● أرقام حقيقية من حجوزاتك. فلوس التذاكر بتجيك مباشرة — زول سيوبر ما بتمسكها.</span>`, rangeSeg('', q), `${esc(dateLabel(o.range.from, false))} — ${esc(dateLabel(o.range.to, false))} · مقارنة بالفترة السابقة`);
 }
 
 // ---------- التقارير والأداء ----------
@@ -778,7 +778,7 @@ async function viewCancels(q) {
   const { requests } = await api('GET', `/api/company/cancel-requests${status ? `?status=${status}` : ''}`);
   const badge = { pending: 'sun', approved: 'sun', refunded: 'ok', rejected: 'err' };
   shell('cancels', 'طلبات الإلغاء والاسترداد', `
-    <div class="alert info"><span>المسافر بيطلب الإلغاء من تذكرته قبل التحرك. لو وافقت: الحجز بيتلغى والمقاعد بتتحرر وعمولة زول سوبر بترجع لمحفظتك، وإنت بتحوّل المبلغ للمسافر مباشرة وتكتب رقم التحويل هنا.</span></div>
+    <div class="alert info"><span>المسافر بيطلب الإلغاء من تذكرته قبل التحرك. لو وافقت: الحجز بيتلغى والمقاعد بتتحرر وعمولة زول سيوبر بترجع لمحفظتك، وإنت بتحوّل المبلغ للمسافر مباشرة وتكتب رقم التحويل هنا.</span></div>
     <nav class="status-tabs">${CR_TABS.map(([k, l]) => `<a href="#/cancels?status=${k}" ${k === status ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
     ${requests.length ? requests.map((x) => `<article class="order-card ${x.status === 'pending' ? 'pending' : ''}">
       <div class="row between wrap"><b>${esc(x.contactName)} · <span dir="ltr">${esc(x.ref)}</span></b><span class="badge ${badge[x.status]}">${esc(x.statusText)}</span></div>
@@ -863,7 +863,7 @@ async function viewProfile() {
       <span class="muted small">لو حددت رسوم، المسافر يقدر يختار «تذكرة مرنة» وقت الحجز ويغيّر موعده مرة واحدة لحدي 8 ساعات قبل القيام، لرحلة من رحلاتك بنفس السعر أو أقل. الرسوم ليك أنت (بدون عمولة). 0 = غير متاحة.</span>
       <div class="row"><input class="input ltr grow" data-flexi-fee inputmode="numeric" value="${p.flexiFee || 0}" aria-label="رسوم التذكرة المرنة لكل مقعد"><button class="btn" data-flexi-save>حفظ</button></div>
     </section>
-    <section class="card" style="max-width:720px" data-elite><h2>🏅 نخبة زول سوبر</h2><div class="spinner" role="status" aria-label="جاري التحميل"></div></section>
+    <section class="card" style="max-width:720px" data-elite><h2>🏅 نخبة زول سيوبر</h2><div class="spinner" role="status" aria-label="جاري التحميل"></div></section>
     <form class="card" style="max-width:720px" novalidate data-policies>
       <h2>النبذة والسياسات</h2>
       <span class="muted small">السياسات دي بتظهر للمسافر في صفحة تفاصيل الرحلة قبل ما يحجز، وفي تذكرته. كلما كانت واضحة، قلّت الخلافات والإلغاءات.</span>
@@ -877,7 +877,7 @@ async function viewProfile() {
   const preview = () => {
     $('[data-preview]', box).innerHTML = `<div class="mini-ticket" style="--brand:${esc(brand.color)}">
       <div class="mt-side"><div class="mt-co">${brand.logo ? `<img src="${esc(brand.logo)}" alt="">` : `<b>${esc(String(p.name).replace(/^(شركة|باصات|بصات)\s+/, ''))}</b>`}</div></div>
-      <div class="mt-main"><b>تذكرة إلكترونية</b><span>الحضور ${brand.checkinMin ? `قبل ${brand.checkinMin} دقيقة` : 'وقت القيام'} · مقعد <i>12</i></span><span class="muted small">زول سوبر</span></div></div>`;
+      <div class="mt-main"><b>تذكرة إلكترونية</b><span>الحضور ${brand.checkinMin ? `قبل ${brand.checkinMin} دقيقة` : 'وقت القيام'} · مقعد <i>12</i></span><span class="muted small">زول سيوبر</span></div></div>`;
     $$('.swatch[data-color]', box).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.color.toUpperCase() === brand.color.toUpperCase())));
   };
   preview();
@@ -901,7 +901,7 @@ async function viewProfile() {
   api('GET', '/api/company/elite').then(({ stats: st, rules: ru }) => {
     const box = $('[data-elite]', app); if (!box) return;
     const line = (ok, label, val, need) => `<div class="row between elite-line"><span>${ok ? '✅' : '⬜'} ${label}</span><b>${val} <span class="muted small">(المطلوب ${need})</span></b></div>`;
-    box.innerHTML = `<h2>🏅 نخبة زول سوبر ${st.elite ? '<span class="badge ok">حاصلين عليها</span>' : ''}</h2>
+    box.innerHTML = `<h2>🏅 نخبة زول سيوبر ${st.elite ? '<span class="badge ok">حاصلين عليها</span>' : ''}</h2>
       <span class="muted small">شارة بتظهر للمسافرين في البحث والتذكرة، وبتتحسب تلقائياً من آخر 60 يوم.</span>
       ${line(st.rating >= ru.minRating && st.reviews >= ru.minReviews, 'التقييم', `${st.rating || '—'} من ${st.reviews} تقييم`, `${ru.minRating}+ من ${ru.minReviews} تقييمات`)}
       ${line(st.onTimePct >= ru.minOnTime * 100 && st.trips >= ru.minTrips, 'التحرك في الموعد', `${st.onTimePct}% من ${st.trips} رحلة`, `${ru.minOnTime * 100}% من ${ru.minTrips} رحلات`)}
@@ -983,7 +983,7 @@ async function viewMenu() {
   const { items, categories } = await api('GET', '/api/company/menu');
   const opts = (sel) => Object.entries(categories).map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(l)}</option>`).join('');
   shell('menu', 'الوجبات والمشروبات', `
-    <div class="alert info" style="max-width:820px"><span>الأصناف دي بتظهر للمسافر وهو بيحجز، ويدفع قيمتها مع التذكرة لحسابك مباشرة (بدون عمولة من زول سوبر). الطلبات بتظهر في بطاقة الحجز وعند المضيف جنب مقعد الراكب.</span></div>
+    <div class="alert info" style="max-width:820px"><span>الأصناف دي بتظهر للمسافر وهو بيحجز، ويدفع قيمتها مع التذكرة لحسابك مباشرة (بدون عمولة من زول سيوبر). الطلبات بتظهر في بطاقة الحجز وعند المضيف جنب مقعد الراكب.</span></div>
     <form class="card" style="max-width:820px" data-add novalidate>
       <h2>أضف صنف</h2>
       <div class="grid3"><label class="field">الاسم<input class="input" name="name" maxlength="40" placeholder="مثلاً: سندوتش طعمية" required></label>

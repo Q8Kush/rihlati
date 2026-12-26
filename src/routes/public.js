@@ -72,7 +72,7 @@ module.exports = function register(r) {
     return { companies: [...byCo.values()].sort((a, b) => a.minPrice - b.minPrice || a.name.localeCompare(b.name)).slice(0, 30) };
   });
 
-  // ---------- مجتمع زول سوبر ----------
+  // ---------- مجتمع زول سيوبر ----------
   const community = require('../community');
   r.get('/api/community', ({ query, ip }) => {
     auth.rateLimit('cfeed:' + ip, 120, 10 * 60000);
@@ -251,7 +251,7 @@ module.exports = function register(r) {
     }
     if (user.company_id) {
       const c = db.get().prepare('SELECT active FROM companies WHERE id = ?').get(user.company_id);
-      if (!c || !c.active) throw new HttpError(403, 'حساب الشركة موقوف، تواصل مع إدارة زول سوبر', 'company_inactive');
+      if (!c || !c.active) throw new HttpError(403, 'حساب الشركة موقوف، تواصل مع إدارة زول سيوبر', 'company_inactive');
     }
     const s = auth.createSession(user.id, user.role);
     ctx.setCookie = auth.sessionCookie(s.token, s.expires);

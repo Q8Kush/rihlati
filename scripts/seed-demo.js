@@ -12,8 +12,8 @@ const { sudanNow, addDays } = require('../src/util');
 
 db.open();
 db.setSetting('pay_bank', 'بنك الخرطوم (بنكك)');
-db.setSetting('pay_account', '[حساب زول سوبر]');
-db.setSetting('pay_holder', 'زول سوبر');
+db.setSetting('pay_account', '[حساب زول سيوبر]');
+db.setSetting('pay_holder', 'زول سيوبر');
 const d = db.get();
 const now = Date.now();
 const today = sudanNow().date;

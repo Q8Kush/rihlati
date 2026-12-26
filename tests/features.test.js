@@ -1,5 +1,5 @@
 'use strict';
-// هوية التذكرة، الوجبات مع الحجز، ومجتمع زول سوبر — مع محاولات التلاعب
+// هوية التذكرة، الوجبات مع الحجز، ومجتمع زول سيوبر — مع محاولات التلاعب
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { startApp, client, PNG, sudanNow, addDays, db } = require('./helpers');
@@ -103,7 +103,7 @@ test('المجتمع: نشر وإعجاب مرة لكل جهاز وتعليق، 
   assert.equal(feed.posts[0].likes, 2);
   assert.equal(feed.posts[0].liked, true);
   // انتحال اسم الفريق الرسمي في التعليق ممنوع
-  assert.equal((await pub.post(`/api/community/${id}/comments`, { author: 'فريق زول سوبر', body: 'تم', device: DEV })).status, 400);
+  assert.equal((await pub.post(`/api/community/${id}/comments`, { author: 'فريق زول سيوبر', body: 'تم', device: DEV })).status, 400);
   assert.equal((await pub.post(`/api/community/${id}/comments`, { author: 'علي', body: 'فكرة حلوة', device: DEV })).status, 200);
   // المسافر ما يقدر يستخدم أدوات الإشراف
   assert.equal((await pub.post(`/api/admin/community/${id}/hide`, { hidden: true })).status, 401);

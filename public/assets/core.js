@@ -1,4 +1,4 @@
-// أدوات مشتركة لكل أقسام زول سوبر
+// أدوات مشتركة لكل أقسام زول سيوبر
 export const LOGO = (bg = '#102C46', mark = '#FFFFFF', pin = '#D6AE65') =>
   `<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="20" fill="${bg}"/><path d="M14 62 q 10 -10 20 0 t 20 0 t 20 0" fill="none" stroke="${mark}" stroke-width="6" stroke-linecap="round"/><path d="M44 18 c -9 0 -14 7 -14 13 c 0 9 14 21 14 21 s 14 -12 14 -21 c 0 -6 -5 -13 -14 -13 z" fill="${pin}"/><circle cx="44" cy="31" r="5" fill="${bg}"/></svg>`;
 
@@ -137,7 +137,7 @@ export function confirmSheet(message, okLabel = 'تأكيد', danger = false) {
 export function renderLogin(root, { role, title, onSuccess, logo, allowEmail = false }) {
   root.innerHTML = `
     <form class="login" novalidate>
-      <div class="brand">${logo || LOGO()}<span>زول سوبر</span></div>
+      <div class="brand">${logo || LOGO()}<span>زول سيوبر</span></div>
       <h1>${esc(title)}</h1>
       <div class="card">
         <label class="field">${allowEmail ? 'البريد الإلكتروني أو رقم الهاتف' : 'رقم الهاتف'}<input class="input ltr" name="phone" type="${allowEmail ? 'text' : 'tel'}" inputmode="${allowEmail ? 'email' : 'tel'}" autocapitalize="off" autocomplete="username" required></label>
@@ -213,7 +213,7 @@ export function drawerHTML(items, title, logo = '') {
       <nav>${items.map((it) => it.href
         ? `<a href="${it.href}" ${it.current ? 'aria-current="page"' : ''} ${it.attrs || ''}>${it.icon || ''}<span>${esc(it.label)}</span>${it.count ? `<span class="count">${it.count}</span>` : ''}</a>`
         : `<button type="button" ${it.attrs || ''}>${it.icon || ''}<span>${esc(it.label)}</span></button>`).join('')}</nav>
-      <div class="drawer-foot muted small">زول سوبر · احجز مقعدك بين المدن</div>
+      <div class="drawer-foot muted small">زول سيوبر · احجز مقعدك بين المدن</div>
     </aside>`;
 }
 export const menuButton = (cls = 'icon-btn') => `<button type="button" class="${cls} menu-btn" data-menu aria-label="فتح القائمة">${ICONS.menu}</button>`;
@@ -411,8 +411,8 @@ export function mountChat(el, { audience = 'passenger', storeKey = 'rh_chat' } =
   }
   if (!state.log.length) {
     state.log.push(audience === 'company'
-      ? { emp: 'khalid', name: 'خالد', text: 'أهلاً بيك، أنا خالد من خدمة الشركات في زول سوبر 🤝 اسألني عن المحفظة، الاشتراك، التوثيق، الإعلان، أو تأكيد الإيصالات.' }
-      : { emp: 'somaya', name: 'سمية', text: 'أهلاً وسهلاً بيك في زول سوبر 🌊 أنا سمية. معاي عمر للرحلات، وسامية لاحجز لأهلك والمرافقين، ويحيى للتذاكر والشكاوى. اسألنا أي حاجة.', actions: [{ label: 'داير أحجز رحلة', send: 'داير أحجز رحلة' }, { label: 'متابعة حجزي', send: 'داير أتابع حجزي' }, { label: 'احجز لأهلي', send: 'داير أحجز لأهلي' }] });
+      ? { emp: 'khalid', name: 'خالد', text: 'أهلاً بيك، أنا خالد من خدمة الشركات في زول سيوبر 🤝 اسألني عن المحفظة، الاشتراك، التوثيق، الإعلان، أو تأكيد الإيصالات.' }
+      : { emp: 'somaya', name: 'سمية', text: 'أهلاً وسهلاً بيك في زول سيوبر 🌊 أنا سمية. معاي عمر للرحلات، وسامية لاحجز لأهلك والمرافقين، ويحيى للتذاكر والشكاوى. اسألنا أي حاجة.', actions: [{ label: 'داير أحجز رحلة', send: 'داير أحجز رحلة' }, { label: 'متابعة حجزي', send: 'داير أتابع حجزي' }, { label: 'احجز لأهلي', send: 'داير أحجز لأهلي' }] });
     save();
   }
   paint();
@@ -459,12 +459,12 @@ async function triggerInstall(appName) {
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-install-open]');
-  if (b) triggerInstall(b.dataset.installOpen || 'زول سوبر');
+  if (b) triggerInstall(b.dataset.installOpen || 'زول سيوبر');
 });
 export const canOfferInstall = () => !isStandalone();
 
 // يضع زر التنزيل داخل العنصر، ولا يظهر إذا كان التطبيق مثبتاً أصلاً
-export function mountInstall(el, { appName = 'زول سوبر', className = 'install-btn' } = {}) {
+export function mountInstall(el, { appName = 'زول سيوبر', className = 'install-btn' } = {}) {
   if (!el || isStandalone()) return;
   const paint = () => {
     el.innerHTML = `<button type="button" class="${className}">${ICONS.download}<span>تنزيل التطبيق</span></button>`;

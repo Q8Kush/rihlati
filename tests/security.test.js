@@ -14,7 +14,7 @@ test.before(async () => {
   await admin.login('boss@example.com', 'admin-pass-123');
   await admin.post('/api/admin/companies', { name: 'الشركة الضحية', phone: '0922200001', commissionPct: 5, ownerName: 'أحمد', ownerPhone: '0933200001', ownerPassword: 'company-pass-1' });
   await admin.post('/api/admin/companies', { name: 'المهاجم', phone: '0922200002', commissionPct: 5, ownerName: 'بكري', ownerPhone: '0933200002', ownerPassword: 'company-pass-2' });
-  await admin.put('/api/admin/pricing', { account: { bank: 'بنك زول سوبر', account: '999888', holder: 'زول سوبر', note: '' } });
+  await admin.put('/api/admin/pricing', { account: { bank: 'بنك زول سيوبر', account: '999888', holder: 'زول سيوبر', note: '' } });
   await co.login('0933200001', 'company-pass-1');
   await rival.login('0933200002', 'company-pass-2');
   await co.put('/api/company/payment', { bank: 'بنك الخرطوم', account: '1234567', holder: 'الضحية', note: '', password: 'company-pass-1' });

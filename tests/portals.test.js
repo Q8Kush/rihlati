@@ -12,7 +12,7 @@ test.before(async () => {
   await admin.login('boss@example.com', 'admin-pass-123');
   await admin.post('/api/admin/companies', { name: 'كسلا السريع', phone: '0922100001', commissionPct: 5, ownerName: 'آدم', ownerPhone: '0933100001', ownerPassword: 'company-pass-1' });
   await admin.post('/api/admin/companies', { name: 'شركة منافسة', phone: '0922100002', commissionPct: 5, ownerName: 'بكري', ownerPhone: '0933100002', ownerPassword: 'company-pass-2' });
-  await admin.put('/api/admin/pricing', { account: { bank: 'بنك زول سوبر', account: '999888', holder: 'زول سوبر', note: '' } });
+  await admin.put('/api/admin/pricing', { account: { bank: 'بنك زول سيوبر', account: '999888', holder: 'زول سيوبر', note: '' } });
   await co.login('0933100001', 'company-pass-1');
   await other.login('0933100002', 'company-pass-2');
   await co.put('/api/company/payment', { bank: 'بنك الخرطوم', account: '1234567', holder: 'كسلا', note: '', password: 'company-pass-1' });

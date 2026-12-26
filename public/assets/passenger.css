@@ -278,7 +278,7 @@ img.co-badge { background: #fff; border: 1.5px solid var(--brand, var(--nile-lin
 /* العد التنازلي على التذكرة */
 .countdown { align-self: center; background: rgba(214,174,101,.16); color: #F5D9A0; border: 1px solid rgba(214,174,101,.4); border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 14px; }
 
-/* نخبة زول سوبر */
+/* نخبة زول سيوبر */
 .elite-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 800; color: #7A5A12; background: linear-gradient(135deg, #FDF3DC, #F3DDA8); border: 1px solid #E5C67A; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
 .elite-box { display: flex; flex-direction: column; gap: 2px; background: linear-gradient(135deg, #FFF8E7, #FBEBC4); border: 1px solid #EBCB80; border-radius: 14px; padding: 10px 12px; font-size: 13px; }
 .elite-box b { color: #7A5A12; }

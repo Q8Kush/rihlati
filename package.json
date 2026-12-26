@@ -1,7 +1,7 @@
 {
   "name": "rihlati",
   "version": "1.0.0",
-  "description": "زول سوبر — حجز تذاكر البصات والقطارات بين المدن في السودان",
+  "description": "زول سيوبر — حجز تذاكر البصات والقطارات بين المدن في السودان",
   "private": true,
   "type": "commonjs",
   "main": "server.js",

@@ -19,7 +19,7 @@ const EXACT = {
   'الأرخص': 'Cheapest', 'الأسرع': 'Fastest', 'الأعلى تقييماً': 'Top rated', 'الأقرب موعداً': 'Earliest', 'ترتيب النتائج': 'Sort results', 'أي وقت': 'Any time',
   'صباحاً': 'Morning', 'بعد الظهر': 'Afternoon', 'مساءً': 'Evening', 'ليلاً': 'Night', 'اختار تاريخاً آخر': 'Pick another date', 'ما في رحلات في هذا اليوم': 'No trips on this day',
   'جرّب يوماً آخر من الأيام فوق': 'Try another day above', 'جديدة — بدون تقييم بعد': 'New — no ratings yet', 'بدون تقييم': 'No ratings', 'مميّزة': 'Featured', '🏅 نخبة': '🏅 Elite',
-  '🏅 نخبة زول سوبر': '🏅 Zol Super Elite', 'تقييم عالي والتزام بالمواعيد': 'High rating & punctual',
+  '🏅 نخبة زول سيوبر': '🏅 Zol Super Elite', 'تقييم عالي والتزام بالمواعيد': 'High rating & punctual',
   // التفاصيل
   'تفاصيل الرحلة': 'Trip details', 'القيام': 'Departure', 'الوصول المتوقع': 'Expected arrival', 'المقاعد الفاضية': 'Seats left', 'البص': 'Bus', 'القطار': 'Train',
   'الحضور للمحطة': 'Be at station', 'السعر للراكب': 'Price per passenger', 'الخدمات': 'Amenities', 'الأمتعة': 'Baggage', 'الإلغاء والاسترداد': 'Cancellation & refunds',
@@ -86,7 +86,7 @@ const EXACT = {
   'الحجوزات المحفوظة على هذا الموبايل': 'Bookings saved on this phone', 'افتح التذكرة ←': 'Open ticket →', 'أكمل الدفع ←': 'Complete payment →', 'نراجع إيصالك ←': 'Reviewing your receipt →',
   'قيّم رحلتك ←': 'Rate your trip →', 'صعد': 'Boarded', 'مكتملة': 'Completed', 'الحجوزات': 'Bookings',
   // المجتمع
-  'اقتراحاتكم وآراؤكم بتطوّر زول سوبر': 'Your ideas make Zol Super better', 'عندك اقتراح أو رأي؟ اكتبه هنا…': 'Got an idea or opinion? Write it here…', 'اكتب منشورك': 'Write your post',
+  'اقتراحاتكم وآراؤكم بتطوّر زول سيوبر': 'Your ideas make Zol Super better', 'عندك اقتراح أو رأي؟ اكتبه هنا…': 'Got an idea or opinion? Write it here…', 'اكتب منشورك': 'Write your post',
   'نوع المنشور': 'Post type', '💡 اقتراح': '💡 Idea', '❤️ شكر': '❤️ Thanks', '❓ سؤال': '❓ Question', '⚠️ شكوى': '⚠️ Complaint', 'اسمك (يظهر للناس)': 'Your name (public)',
   'مسافر': 'Traveler', 'انشر': 'Post', 'ننشر…': 'Posting…', 'الأحدث': 'Newest', 'الأكثر إعجاباً': 'Most liked', 'ترتيب المنشورات': 'Sort posts', 'تصفية': 'Filter', 'الكل': 'All',
   'اقتراحات': 'Ideas', 'شكر': 'Thanks', 'أسئلة': 'Questions', 'شكاوى': 'Complaints', 'اقتراح': 'Idea', 'سؤال': 'Question', 'شكوى': 'Complaint', 'إعجاب': 'likes', 'تعليق': 'comments',
@@ -97,25 +97,25 @@ const EXACT = {
   // ركن المسافر
   'كل اللي تحتاجه في مكان واحد': 'Everything you need in one place', 'رحلة جديدة بين المدن': 'A new intercity trip', 'تذاكري وحجوزاتي': 'My tickets & bookings',
   'القادمة والسابقة والملغية': 'Upcoming, past & cancelled', 'لو حجزت من جوال تاني': 'If you booked on another phone', 'اكتب اقتراحك وشوف آراء المسافرين': "Share ideas and read other travelers' views",
-  'سمية وفريقها يردوا عليك فوراً': 'Sumaya and team reply instantly', 'شارك زول سوبر مع أهلك وأصحابك': 'Share Zol Super with family & friends', 'رابط التطبيق على واتساب': 'App link on WhatsApp',
+  'سمية وفريقها يردوا عليك فوراً': 'Sumaya and team reply instantly', 'شارك زول سيوبر مع أهلك وأصحابك': 'Share Zol Super with family & friends', 'رابط التطبيق على واتساب': 'App link on WhatsApp',
   'عندك شركة نقل؟': 'Own a bus company?', 'سجّل شركتك وبيع تذاكرك أونلاين': 'Register and sell tickets online', 'نزّل التطبيق على جوالك': 'Install the app on your phone',
   'يفتح أسرع ويشتغل بدون إنترنت في الطريق': 'Opens faster and works offline on the road', 'كيف تحجز؟': 'How to book?',
   'اختار من وين لوين واليوم والشركة': 'Choose from, to, date and company', 'اختار مقعدك من خريطة البص، وأضف وجبتك لو داير': 'Pick your seat on the bus map and add a meal if you like',
   'حوّل المبلغ لحساب الشركة وارفع الإيصال ورقم العملية': "Transfer to the company's account and upload the receipt & transaction number",
   'تجيك التذكرة فيها QR ورمز المضيف، وتقدر تشاركها على واتساب': 'Get a ticket with QR and host code — share it on WhatsApp',
-  'زول سوبر · تذاكر السفر بين مدن السودان': 'Zol Super · Intercity travel tickets in Sudan',
+  'زول سيوبر · تذاكر السفر بين مدن السودان': 'Zol Super · Intercity travel tickets in Sudan',
   'احجز مقعدك في البصات والقطارات بين مدن السودان، وادفع لحساب الشركة مباشرة.': "Book bus and train seats between Sudan's cities and pay the company directly.",
   'اللغة': 'Language', 'اختار': 'Pick', '0912345678 أو +966…': '0912345678 or +966…', 'مثال: 1234567890': 'e.g. 1234567890', 'اللغة: English': 'Language: English', 'اللغة: العربية': 'Language: Arabic',
   // الدعم
   'تتبع الرحلة': 'Track trip', 'اكتب سؤالك هنا…': 'Type your question…', 'رسالتك': 'Your message', 'تحويل للإدارة': 'Contact admin', 'متابعة حجزي': 'Track my booking',
   'داير أحجز رحلة': 'I want to book a trip', 'داير أتابع حجزي': 'Track my booking', 'داير أحجز لأهلي': 'Book for my family',
-  'أهلاً وسهلاً بيك في زول سوبر 🌊 أنا سمية. معاي عمر للرحلات، وسامية لاحجز لأهلك والمرافقين، ويحيى للتذاكر والشكاوى. اسألنا أي حاجة.': "Welcome to Zol Super 🌊 I'm Sumaya, with Omar for trips, Samia for family bookings & companions, and Yahya for tickets & complaints. Ask us anything.",
+  'أهلاً وسهلاً بيك في زول سيوبر 🌊 أنا سمية. معاي عمر للرحلات، وسامية لاحجز لأهلك والمرافقين، ويحيى للتذاكر والشكاوى. اسألنا أي حاجة.': "Welcome to Zol Super 🌊 I'm Sumaya, with Omar for trips, Samia for family bookings & companions, and Yahya for tickets & complaints. Ask us anything.",
   'سمية': 'Sumaya', 'عمر': 'Omar', 'سامية': 'Samia', 'يحيى': 'Yahya', 'خالد': 'Khalid', 'التذاكر والشكاوى': 'Tickets & complaints', 'الاستقبال والدفع': 'Front desk & payments',
   'الرحلات': 'Trips', 'الشركات': 'Companies', 'يكتب…': 'typing…',
   // عام
   'حصل خطأ، حاول تاني': 'Something went wrong, try again', 'ما في اتصال بالإنترنت، حاول تاني': 'No internet connection, try again', 'حاول تاني': 'Try again',
   'لحظة…': 'One moment…', 'تمام': 'OK', 'حفظ': 'Save', 'اختر': 'Choose', 'الشركة': 'Company', 'غير محدد': 'Not set', 'أقل من دقيقة': 'less than a minute',
-  'تم نسخ الرابط': 'Link copied', 'إضافة إلى الشاشة الرئيسية': 'Add to Home Screen', 'تثبيت التطبيق': 'Install app', 'زول سوبر': 'Zol Super',
+  'تم نسخ الرابط': 'Link copied', 'إضافة إلى الشاشة الرئيسية': 'Add to Home Screen', 'تثبيت التطبيق': 'Install app', 'زول سيوبر': 'Zol Super',
   'الحجز مقفول لهذه الرحلة': 'Booking is closed for this trip', 'الحجز مقفول': 'Booking closed', 'اختار مدينتين مختلفتين': 'Choose two different cities',
   'رحلة واحدة': '1 trip', 'رحلتان': '2 trips', 'موقف البصات': 'Bus station', 'تابع رحلتك': 'Follow your trip', 'حالة الرحلة ووقت الوصول، وشاركها مع أهلك': 'Trip status and ETA — share it with family',
 };

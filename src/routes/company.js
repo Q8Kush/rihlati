@@ -228,7 +228,7 @@ module.exports = function register(r) {
   // المفقودات
   r.get('/api/company/lost', CO, ({ user, query }) => ({ items: feat.listLost(user.company_id, query.status || ''), statuses: feat.LOST_STATUS }));
   r.put('/api/company/lost/:id', CO, ({ user, params, body }) => feat.updateLost(user.company_id, int(params.id, 'البلاغ', { min: 1 }), body));
-  // شارة «نخبة زول سوبر»: الشروط ووين وصلت الشركة
+  // شارة «نخبة زول سيوبر»: الشروط ووين وصلت الشركة
   r.get('/api/company/elite', CO, ({ user }) => ({ stats: feat.eliteStats(user.company_id), rules: feat.ELITE }));
   // رسوم التذكرة المرنة لكل مقعد (0 = غير متاحة)
   r.put('/api/company/flexi', CO, ({ user, body }) => {

@@ -1,5 +1,5 @@
 'use strict';
-// مجتمع زول سوبر: المسافرون يكتبون اقتراحاتهم وآراءهم، يعجبون ويعلّقون، والإدارة ترد وتخفي المسيء
+// مجتمع زول سيوبر: المسافرون يكتبون اقتراحاتهم وآراءهم، يعجبون ويعلّقون، والإدارة ترد وتخفي المسيء
 const crypto = require('node:crypto');
 const db = require('./db');
 const config = require('./config');
@@ -7,7 +7,7 @@ const { bad, notFound, int } = require('./util');
 
 const KINDS = { suggestion: 'اقتراح', praise: 'شكر', complaint: 'شكوى', question: 'سؤال' };
 Object.setPrototypeOf(KINDS, null);
-const OFFICIAL = 'فريق زول سوبر';
+const OFFICIAL = 'فريق زول سيوبر';
 
 // معرف الجهاز (عشوائي محفوظ في الجوال) يُخزّن كبصمة فقط: لا نعرف صاحبه
 function deviceHash(raw) {
