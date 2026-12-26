@@ -319,3 +319,15 @@ img.co-badge { background: #fff; border: 1.5px solid var(--brand, var(--nile-lin
   .bt-art img { max-height: 150px; }
 }
 @media print { .bt-art img { opacity: 1; } }
+
+/* جنب سيدة: فاضي بإطار وردي متقطع — نفس عائلة لون «محجوز لسيدة» */
+.legend .near { background: #FFF1F7; border: 1.5px dashed #EC4899; }
+.seat.near:not(:disabled) { background: #FFF1F7; border: 1.5px dashed #EC4899; color: #9D174D; }
+.seat.near[aria-pressed="true"] { background: var(--sun); border: 1.5px solid #C99600; color: var(--ink); }
+.seat-note { text-align: center; }
+/* زر تغيير المقعد داخل التذكرة */
+.bt-chseat { margin-inline-start: 8px; border: 1.5px solid var(--brand, #102C46); background: transparent; color: var(--brand, #102C46);
+  border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; vertical-align: middle; }
+.bt-chseat:hover { background: var(--brand, #102C46); color: #fff; }
+.sheet .bus { margin-top: 4px; }
+.seat.own[aria-pressed="false"] { border: 2px dashed #C99600; }

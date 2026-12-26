@@ -206,6 +206,16 @@ module.exports = function register(r) {
     auth.rateLimit('review:' + ip, 10, 60 * 60000);
     return journey.addReview(params.ref, owner(query, body), body);
   });
+  // تغيير المقعد من التذكرة
+  r.get('/api/orders/:ref/seats', ({ params, query, ip }) => {
+    auth.rateLimit('seatmap:' + ip, 60, 10 * 60000);
+    return booking.seatMap(journey.passengerOrder(params.ref, owner(query)));
+  });
+  r.post('/api/orders/:ref/seat', ({ params, query, body, ip }) => {
+    auth.rateLimit('seatchg:' + ip, 20, 60 * 60000);
+    const o = journey.passengerOrder(params.ref, owner(query, body));
+    return booking.changeSeat(o, int(body.ticketId, 'التذكرة', { min: 1 }), int(body.seat, 'المقعد', { min: 1 }));
+  });
   r.post('/api/orders/:ref/cancel-request', ({ params, query, body, ip }) => {
     auth.rateLimit('cancelreq:' + ip, 10, 60 * 60000);
     return journey.requestCancel(params.ref, owner(query, body), body);

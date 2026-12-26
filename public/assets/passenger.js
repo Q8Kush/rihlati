@@ -534,6 +534,14 @@ function seatCells(count) {
   return cells;
 }
 
+// زر المقعد بنفس الألوان في كل مكان: فاضي، محجوز، محجوز لسيدة، جنب سيدة، مقعدك
+function seatBtn(s, { taken, women, near, mine = new Set() }) {
+  const own = mine.has(s);
+  const cls = [women.has(s) ? 'lady' : '', near.has(s) && !taken.has(s) ? 'near' : '', own ? 'own' : ''].join(' ');
+  const label = taken.has(s) ? `مقعد ${s} محجوز${women.has(s) ? ' لسيدة' : ''}` : own ? `مقعد ${s} — مقعدك الحالي` : `مقعد ${s}${near.has(s) ? ' — جنب سيدة' : ''}`;
+  return `<button type="button" class="seat ${cls}" data-seat="${s}" ${taken.has(s) ? 'disabled' : ''} aria-label="${label}" aria-pressed="false">${s}</button>`;
+}
+
 async function viewSeats(tripId, q) {
   const n = Math.min(MAX_SEATS, Math.max(1, Number(q.n) || 1));
   app.innerHTML = `${topbar('اختار مقعدك', '', '#/')}<main><div class="spinner" role="status" aria-label="جاري التحميل"></div></main>`;
@@ -541,6 +549,7 @@ async function viewSeats(tripId, q) {
   if (!trip.bookable) throw new Error('الحجز مقفول لهذه الرحلة');
   const taken = new Set(trip.taken);
   const women = new Set(trip.womenSeats || []);
+  const near = new Set(trip.nearLady || []);
   const prev = draft.get();
   let picked = prev && prev.tripId === tripId ? prev.seats.filter((s) => !taken.has(s)).slice(0, n) : [];
 
@@ -548,13 +557,13 @@ async function viewSeats(tripId, q) {
     <main>
       ${trip.photo ? `<figure class="bus-photo"><img src="${esc(trip.photo)}" alt="صورة ${esc(vehicleName(trip.kind, trip.vehicle))}"><figcaption><span>${esc(vehicleName(trip.kind, trip.vehicle))} · ${esc(trip.company)}</span>${trip.plate ? `<span class="plate-chip">لوحة ${esc(trip.plate)}</span>` : ''}</figcaption></figure>` : trip.plate ? `<div class="alert info"><span>${esc(vehicleName(trip.kind, trip.vehicle))} · رقم اللوحة <b>${esc(trip.plate)}</b></span></div>` : ''}
       <div class="alert info">${n === 1 ? 'اختار مقعداً واحداً' : `اختار ${n} مقاعد`} من المقاعد البيضاء</div>
-      <div class="legend"><span><i class="free"></i>فاضي</span><span><i class="taken"></i>محجوز</span><span><i class="lady"></i>محجوز لسيدة</span><span><i class="mine"></i>مقعدك</span></div>
-      ${women.size ? '<span class="muted small">مسافرة لوحدك؟ المقاعد الوردية محجوزة لسيدات، تقدري تختاري جنبهن.</span>' : ''}
+      <div class="legend"><span><i class="free"></i>فاضي</span><span><i class="taken"></i>محجوز</span><span><i class="lady"></i>محجوز لسيدة</span>${near.size ? '<span><i class="near"></i>جنب سيدة</span>' : ''}<span><i class="mine"></i>مقعدك</span></div>
+      ${near.size ? '<span class="muted small seat-note">المقاعد المحددة بالوردي جنب سيدة: متاحة للسيدات أو لعائلتها بس، إلا لو المقاعد التانية خلصت.</span>' : ''}
       <div class="bus">
         <div class="bus-head"><span>الأمام</span><span>${esc(vehicleName(trip.kind, trip.vehicle))} · ${trip.seatCount} مقعد</span></div>
         <div class="seat-grid">
           ${seatCells(trip.seatCount).map((s) => s === null ? '<span class="aisle" aria-hidden="true"></span>'
-            : `<button type="button" class="seat ${women.has(s) ? 'lady' : ''}" data-seat="${s}" ${taken.has(s) ? `disabled aria-label="مقعد ${s} محجوز${women.has(s) ? ' لسيدة' : ''}"` : `aria-label="مقعد ${s}"`} aria-pressed="false">${s}</button>`).join('')}
+            : seatBtn(s, { taken, women, near })).join('')}
         </div>
       </div>
     </main>
@@ -571,6 +580,7 @@ async function viewSeats(tripId, q) {
   };
   $$('.seat', app).forEach((b) => b.addEventListener('click', () => {
     const s = Number(b.dataset.seat);
+    if (!picked.includes(s) && near.has(s)) toast('المقعد دا جنب سيدة — متاح للسيدات أو لعائلتها بس');
     if (picked.includes(s)) picked = picked.filter((x) => x !== s);
     else if (n === 1) picked = [s];
     else if (picked.length < n) picked.push(s);
@@ -623,8 +633,8 @@ function viewBook() {
             ${i > 0 ? `<label class="switch"><span><b class="small" style="display:block">مرافق بدون إثبات</b><span class="muted small">طفل أو كبير سن مسافر مع الراكب الأول، يُسجَّل برقمه وإثباته</span></span><input type="checkbox" data-companion="${i}"></label>` : ''}
             ${i === 0 && d.seats.length > 1 ? '<span class="muted small">هذا الراكب هو المسؤول عن أي مرافق في الحجز</span>' : ''}
             <label class="field">الاسم${i > 0 ? '' : ' كما في البطاقة'}<input class="input" name="name${i}" required></label>
-            <div class="field"><span>الراكب <span class="muted small">(اختياري — يساعد المسافرات يختاروا جنب سيدة)</span></span>
-              <div class="seg two-opt" role="radiogroup" aria-label="جنس الراكب ${i + 1}"><label><input type="radio" name="gender${i}" value="m"><span>راجل</span></label><label><input type="radio" name="gender${i}" value="f"><span>سيدة</span></label></div></div>
+            <div class="field"><span>الراكب <span class="muted small">(مطلوب — مقاعد جنب السيدات للسيدات والعائلات)</span></span>
+              <div class="seg two-opt" role="radiogroup" aria-label="جنس الراكب ${i + 1}"><label><input type="radio" name="gender${i}" value="m" required><span>راجل</span></label><label><input type="radio" name="gender${i}" value="f"><span>سيدة</span></label></div></div>
             <div class="stack" data-idblock="${i}">
             <label class="field">رقم واتساب الراكب<input class="input ltr" name="phone${i}" type="tel" inputmode="tel" required></label>
             <div class="grid2">
@@ -972,7 +982,7 @@ function brandTicket(order, k, phone) {
         ${row(TI.user, 'الاسم', esc(k.name), 'wide')}
         ${row(TI.pin, 'الوجهة', `${esc(t.from)} ← ${esc(t.to)}`, 'wide')}
         ${row(TI.cal, 'التاريخ', esc(dateLabel(t.departAt.slice(0, 10))))}
-        ${row(TI.seat, 'المقعد', `<span class="bt-seat">${k.seatNo}</span>`)}
+        ${row(TI.seat, 'المقعد', `<span class="bt-seat">${k.seatNo}</span>${order.canChangeSeat && !k.boarded && !t.cancelled ? `<button type="button" class="bt-chseat no-print" data-chseat="${k.id}">تغيير</button>` : ''}`)}
         ${row(TI.clock, 'الحضور', esc(checkin))}
         ${row(TI.clock, 'القيام', esc(timeLabel(t.departAt)))}
         ${row(TI.money, 'قيمة التذكرة', money(k.price))}
@@ -1032,6 +1042,51 @@ function cutout(img) {
   if (img.complete && img.naturalWidth) run(); else img.addEventListener('load', run, { once: true });
 }
 
+// تغيير المقعد من التذكرة: نفس رسم البص وألوانه، والمقعد الحالي بالأصفر
+async function changeSeatSheet(order, phone, k, btn) {
+  if (!k) return;
+  busy(btn, true);
+  let m;
+  try { m = await api('GET', `/api/orders/${encodeURIComponent(order.ref)}/seats?p=${encodeURIComponent(phone)}`); } catch (ex) { toast(ex.message, 'err'); busy(btn, false); return; }
+  busy(btn, false);
+  const mine = new Set(m.mine);
+  const taken = new Set([...m.taken, ...m.mine.filter((s) => s !== k.seatNo)]);
+  const women = new Set(m.womenSeats), near = new Set(m.nearLady);
+  let pick = null;
+  const s = sheet(`<h2>تغيير المقعد — ${esc(k.name)}</h2>
+    <span class="muted small">مقعدك الحالي <b>${k.seatNo}</b>. اختار مقعد فاضي وبدّل. رمز المضيف والـ QR ما بيتغيروا.</span>
+    <div class="legend"><span><i class="free"></i>فاضي</span><span><i class="taken"></i>محجوز</span><span><i class="lady"></i>محجوز لسيدة</span>${near.size ? '<span><i class="near"></i>جنب سيدة</span>' : ''}<span><i class="mine"></i>مقعدك</span></div>
+    ${near.size && !k.lady ? '<span class="muted small seat-note">المقاعد المحددة بالوردي جنب سيدة: للسيدات أو لعائلتها بس، إلا لو المقاعد التانية خلصت.</span>' : ''}
+    <div class="bus"><div class="bus-head"><span>الأمام</span><span>${esc(vehicleName(m.kind, m.vehicle))} · ${m.seatCount} مقعد</span></div>
+      <div class="seat-grid">${seatCells(m.seatCount).map((x) => x === null ? '<span class="aisle" aria-hidden="true"></span>' : seatBtn(x, { taken, women, near, mine: new Set([k.seatNo]) })).join('')}</div></div>
+    <div class="alert err" hidden></div>
+    <div class="row"><button class="btn soft" data-close>رجوع</button><button class="btn grow" data-do disabled>اختار مقعد</button></div>`);
+  const el = s.el, go = el.querySelector('[data-do]'), err = el.querySelector('.alert.err');
+  const paint = () => {
+    el.querySelectorAll('.seat').forEach((b) => { const n = Number(b.dataset.seat); b.setAttribute('aria-pressed', String(pick === null ? n === k.seatNo : n === pick)); });
+    go.disabled = pick === null;
+    go.textContent = pick === null ? 'اختار مقعد' : `بدّل لمقعد ${pick}`;
+  };
+  paint();
+  el.querySelectorAll('.seat:not([disabled])').forEach((b) => b.addEventListener('click', () => {
+    const n = Number(b.dataset.seat);
+    err.hidden = true;
+    pick = n === k.seatNo ? null : n;
+    if (pick && near.has(pick) && !k.lady) toast('المقعد دا جنب سيدة — متاح للسيدات أو لعائلتها بس');
+    paint();
+  }));
+  go.addEventListener('click', async () => {
+    if (pick === null) return;
+    busy(go, true);
+    try {
+      await api('POST', `/api/orders/${encodeURIComponent(order.ref)}/seat`, { phone, ticketId: k.id, seat: pick });
+      s.close();
+      toast(`تمام، مقعدك بقى ${pick} ✓`, 'ok');
+      route();
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; busy(go, false); }
+  });
+}
+
 function renderTickets(order, phone, opts = {}) {
   const t = order.trip;
   const mins = Math.round((Date.parse(t.departAt + ':00+02:00') - Date.now()) / 60000);
@@ -1064,6 +1119,7 @@ function renderTickets(order, phone, opts = {}) {
   $('[data-share-ticket]', app).addEventListener('click', () => shareOrCopy('تذكرة زول سيوبر', `تذكرة زول سيوبر: ${t.from} ← ${t.to} · ${dateLabel(t.departAt.slice(0, 10))} ${timeLabel(t.departAt)}`, link));
   $('[data-print]', app).addEventListener('click', () => window.print());
   $$('img[data-cutout]', app).forEach(cutout);
+  if (!opts.offline) $$('[data-chseat]', app).forEach((b) => b.addEventListener('click', () => changeSeatSheet(order, phone, order.tickets.find((x) => x.id === Number(b.dataset.chseat)), b)));
   $('[data-ics]', app)?.addEventListener('click', () => downloadIcs(order, link));
   if (!opts.offline) mountExtras($('[data-extras]', app), order, phone);
 }

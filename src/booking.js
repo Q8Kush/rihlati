@@ -8,6 +8,7 @@ const commerce = require('./commerce');
 const tripinfo = require('./tripinfo');
 const qr = require('./qr');
 const extras = require('./extras');
+const seatsRule = require('./seats');
 const { bad, notFound, conflict, sudanNow, randomRef, ID_LABELS, paymentRef } = require('./util');
 
 // تحرير المقاعد التي انتهت مهلة دفعها
@@ -121,7 +122,7 @@ function tripWithSeats(id) {
   if (!trip || trip.status !== 'scheduled') throw notFound('الرحلة غير موجودة');
   // مقاعد محجوزة لسيدات (بدون أي بيانات أخرى) عشان المسافرة تختار جنب سيدة
   const women = db.get().prepare("SELECT seat_no FROM tickets WHERE trip_id = ? AND status = 'active' AND gender = 'f'").all(id).map((r) => r.seat_no);
-  return { ...publicTrip(trip), taken: takenSeats(id), womenSeats: women };
+  return { ...publicTrip(trip), taken: takenSeats(id), womenSeats: women, nearLady: seatsRule.nearLadySeats(id, trip.seat_count) };
 }
 
 // حساب الشركة الذي يحوّل عليه المسافر
@@ -161,6 +162,8 @@ function createOrder({ tripId, passengers, contactName, contactPhone, forOther, 
     const busy = d.prepare("SELECT seat_no FROM tickets WHERE trip_id = ? AND status = 'active' AND seat_no = ?");
     const taken = seats.filter((s) => busy.get(trip.id, s));
     if (taken.length) throw conflict(`المقعد ${taken.join('، ')} اتحجز قبل شوية، اختار مقعد تاني`, 'seat_taken');
+    // مقعد جنب سيدة: للسيدات أو عائلتها، إلا لو المقاعد التانية خلصت
+    seatsRule.checkLadyRule(d, trip, passengers.map((p) => ({ seat: p.seatNo, gender: p.gender || '' })), { contactPhone });
 
     const { price } = priceFor(trip);
     // «احجز لأهلك»: رسوم خدمة على كل تذكرة تُضاف للمبلغ، وتذهب لمحفظة زول سيوبر عند التأكيد
@@ -414,7 +417,9 @@ function orderForPassenger(ref, phone) {
     familyFee: order.family_fee || 0,
     payment: order.status === 'held' ? paymentFor(order, trip.company_id) : null,
     collect: order.collect || 'company',
+    canChangeSeat: ['held', 'pending_review', 'confirmed'].includes(order.status) && trip.status === 'scheduled' && !trip.departed_at && trip.depart_at > sudanNow().dateTime,
     tickets: tickets.map((t) => ({
+      id: t.id,
       seatNo: t.seat_no,
       name: t.passenger_name,
       phone: t.passenger_phone,
@@ -423,12 +428,52 @@ function orderForPassenger(ref, phone) {
       code: confirmed ? t.code : null,
       qrSvg: confirmed && t.qr_token ? qr.toSvg(t.qr_token) : null,
       boarded: Boolean(t.boarded_at),
+      lady: t.gender === 'f',
     })),
   };
+}
+
+// تغيير المقعد من صفحة التذكرة: قبل القيام، لتذكرة ما صعد راكبها، لمقعد فاضي، مع قاعدة «جنب السيدة»
+function seatMap(order) {
+  expireHolds();
+  const trip = getTrip(order.trip_id);
+  if (!trip || trip.status !== 'scheduled') throw notFound('الرحلة غير موجودة');
+  const occ = db.get().prepare(`SELECT tk.seat_no, tk.gender, tk.order_id, o.contact_phone FROM tickets tk JOIN orders o ON o.id = tk.order_id
+    WHERE tk.trip_id = ? AND tk.status = 'active'`).all(trip.id);
+  const fam = (o) => o.order_id === order.id || o.contact_phone === order.contact_phone;
+  return {
+    seatCount: trip.seat_count, kind: trip.kind, vehicle: trip.vehicle_label,
+    taken: occ.filter((o) => o.order_id !== order.id).map((o) => o.seat_no),
+    womenSeats: occ.filter((o) => o.gender === 'f' && !fam(o)).map((o) => o.seat_no),
+    nearLady: seatsRule.nearLadySeats(trip.id, trip.seat_count, order.contact_phone),
+    mine: occ.filter((o) => o.order_id === order.id).map((o) => o.seat_no),
+  };
+}
+
+function changeSeat(order, ticketId, newSeat) {
+  return db.tx((d) => {
+    const o = d.prepare('SELECT * FROM orders WHERE id = ?').get(order.id);
+    if (!['held', 'pending_review', 'confirmed'].includes(o.status)) throw conflict('ما بتقدر تغيّر المقعد في الحجز دا', 'bad_state');
+    const trip = getTrip(o.trip_id);
+    if (!trip || trip.status !== 'scheduled' || trip.departed_at || trip.depart_at <= sudanNow().dateTime) throw conflict('الرحلة اتحركت أو اتقفلت، ما بتقدر تغيّر المقعد', 'departed');
+    const tk = d.prepare("SELECT * FROM tickets WHERE id = ? AND order_id = ? AND status = 'active'").get(ticketId, o.id);
+    if (!tk) throw notFound('التذكرة غير موجودة');
+    if (tk.boarded_at) throw conflict('الراكب صعد خلاص، ما بتقدر تغيّر المقعد', 'boarded');
+    if (newSeat < 1 || newSeat > trip.seat_count) throw bad(`رقم المقعد ${newSeat} غير موجود`);
+    if (newSeat === tk.seat_no) return { ok: true, seatNo: newSeat, unchanged: true };
+    if (d.prepare("SELECT 1 FROM tickets WHERE trip_id = ? AND status = 'active' AND seat_no = ?").get(trip.id, newSeat)) {
+      throw conflict(`المقعد ${newSeat} محجوز، اختار مقعد فاضي`, 'seat_taken');
+    }
+    seatsRule.checkLadyRule(d, trip, [{ seat: newSeat, gender: tk.gender || '' }], { orderId: o.id, contactPhone: o.contact_phone, ignoreTicketIds: [tk.id] });
+    // لو في سيدة غريبة كانت راضية تقعد جنب نفس الحجز، نقل راجل لجنبها ممنوع بالقاعدة أعلاه؛ ونقل سيدة مسموح دائماً
+    d.prepare('UPDATE tickets SET seat_no = ? WHERE id = ?').run(newSeat, tk.id);
+    db.audit(null, 'ticket.seat_change', `${o.ref}: ${tk.seat_no} → ${newSeat}`);
+    return { ok: true, seatNo: newSeat, from: tk.seat_no };
+  });
 }
 
 module.exports = {
   RECEIPT_TYPES, looksLikeImage,
   expireHolds, priceFor, surchargeFor, getTrip, takenSeats, isBookable, publicTrip, searchTrips, tripWithSeats,
-  paymentInfo, paymentFor, listOrders, receiptFile, ORDER_STATUSES, createOrder, attachReceipt, confirmOrder, rejectOrder, cancelOrder, orderForPassenger, STATUS_AR,
+  paymentInfo, paymentFor, listOrders, receiptFile, ORDER_STATUSES, createOrder, attachReceipt, confirmOrder, rejectOrder, cancelOrder, orderForPassenger, STATUS_AR, seatMap, changeSeat,
 };
