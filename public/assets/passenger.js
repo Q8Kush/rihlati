@@ -958,16 +958,15 @@ function brandTicket(order, k, phone) {
   const row = (icon, label, value, cls = '') => `<div class="bt-row ${cls}"><span class="bt-ic">${icon}</span><span class="bt-l">${label}</span><b class="bt-v">${value}</b></div>`;
   const checkin = timeLabel(minusMinutes(t.departAt, t.checkinMin ?? 60));
   return `<article class="bticket" style="--brand:${esc(color)}" aria-label="تذكرة ${esc(t.company)} — مقعد ${k.seatNo}">
-    <div class="bt-side ${t.photo ? 'has-photo' : ''}">
-      ${t.photo ? `<img class="bt-photo" src="${esc(t.photo)}" alt="صورة ${esc(vehicleName(t.kind, t.vehicle))}"><span class="bt-shade" aria-hidden="true"></span>` : ''}
-      <div class="bt-co">${t.logo ? `<img src="${esc(t.logo)}" alt="شعار ${esc(t.company)}">` : `<span class="bt-co-pre">${t.kind === 'train' ? 'قطارات' : 'باصات'}</span><b>${esc(coShort || t.company)}</b>`}</div>
-      ${t.photo ? '' : `<div class="bt-bus">${BUS_ART}</div>`}
+    <div class="bt-side">
+      <div class="bt-headline"><b>${esc(t.kind === 'train' ? 'قطارات' : 'باصات')} ${esc(coShort || t.company)}</b><span>تذكرة إلكترونية</span></div>
+      <div class="bt-art">${t.photo || t.logo ? `<img data-cutout src="${esc(t.photo || t.logo)}" alt="صورة ${esc(vehicleName(t.kind, t.vehicle))}">` : BUS_ART}</div>
       <span class="bt-veh">${esc(vehicleName(t.kind, t.vehicle))}</span>
     </div>
     <div class="bt-main">
       <header class="bt-head">
         <span class="bt-brand">${logoTile('passenger')}<span>زول سيوبر</span></span>
-        <span class="bt-title"><b>تذكرة إلكترونية</b><small>${companyName(t.company, t.verified)}</small></span>
+        <span class="bt-title"><b>${esc(t.from)} ← ${esc(t.to)}</b><small>${companyName(t.company, t.verified)}</small></span>
       </header>
       <div class="bt-grid">
         ${row(TI.user, 'الاسم', esc(k.name), 'wide')}
@@ -989,6 +988,48 @@ function brandTicket(order, k, phone) {
       </div>
     </div>
   </article>`;
+}
+
+
+// صورة البص أو الشعار بدون الخلفية البيضاء: نشيل البكسلات الفاتحة المتصلة بأطراف الصورة (زي أداة «إزالة الخلفية»)
+// ونرسمها على لون التذكرة مباشرة. لو الصورة ما فيها خلفية بيضاء (صورة حقيقية) بتظهر بحواف ناعمة.
+const cutCache = new Map();
+function cutout(img) {
+  const run = () => {
+    try {
+      if (cutCache.has(img.src)) { apply(cutCache.get(img.src)); return; }
+      const max = 700, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+      const d = g.getImageData(0, 0, w, h), px = d.data;
+      const light = (i) => { const r = px[i], gg = px[i + 1], b = px[i + 2]; const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); return px[i + 3] < 20 || (mn > 188 && mx - mn < 45); };
+      const seen = new Uint8Array(w * h), stack = [];
+      for (let x = 0; x < w; x++) { stack.push(x, (h - 1) * w + x); }
+      for (let y = 0; y < h; y++) { stack.push(y * w, y * w + w - 1); }
+      let removed = 0;
+      while (stack.length) {
+        const p = stack.pop();
+        if (seen[p]) continue; seen[p] = 1;
+        if (!light(p * 4)) continue;
+        px[p * 4 + 3] = 0; removed++;
+        const x = p % w;
+        if (x > 0) stack.push(p - 1); if (x < w - 1) stack.push(p + 1);
+        if (p >= w) stack.push(p - w); if (p < w * (h - 1)) stack.push(p + w);
+      }
+      // تنعيم الحواف: البكسل الفاتح جنب الشفاف يبقى نص شفاف
+      for (let p = 0; p < w * h; p++) {
+        if (px[p * 4 + 3] === 0) continue;
+        const x = p % w;
+        const nearClear = (x > 0 && px[(p - 1) * 4 + 3] === 0) || (x < w - 1 && px[(p + 1) * 4 + 3] === 0) || (p >= w && px[(p - w) * 4 + 3] === 0) || (p < w * (h - 1) && px[(p + w) * 4 + 3] === 0);
+        if (nearClear) { const i = p * 4; const lum = (px[i] + px[i + 1] + px[i + 2]) / 3; if (lum > 170) px[i + 3] = Math.round(255 * Math.max(0.15, (255 - lum) / 85)); }
+      }
+      const res = removed / (w * h) > 0.04 ? (g.putImageData(d, 0, 0), { url: c.toDataURL('image/png'), cut: true }) : { url: img.src, cut: false };
+      cutCache.set(img.src, res); apply(res);
+    } catch { img.closest('.bt-art')?.classList.add('photo'); }
+  };
+  const apply = (res) => { if (res.cut) { img.removeAttribute('data-cutout'); img.src = res.url; } else img.closest('.bt-art')?.classList.add('photo'); img.classList.add('ready'); };
+  if (img.complete && img.naturalWidth) run(); else img.addEventListener('load', run, { once: true });
 }
 
 function renderTickets(order, phone, opts = {}) {
@@ -1022,6 +1063,7 @@ function renderTickets(order, phone, opts = {}) {
     </div>`;
   $('[data-share-ticket]', app).addEventListener('click', () => shareOrCopy('تذكرة زول سيوبر', `تذكرة زول سيوبر: ${t.from} ← ${t.to} · ${dateLabel(t.departAt.slice(0, 10))} ${timeLabel(t.departAt)}`, link));
   $('[data-print]', app).addEventListener('click', () => window.print());
+  $$('img[data-cutout]', app).forEach(cutout);
   $('[data-ics]', app)?.addEventListener('click', () => downloadIcs(order, link));
   if (!opts.offline) mountExtras($('[data-extras]', app), order, phone);
 }
