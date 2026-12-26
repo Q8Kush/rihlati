@@ -295,6 +295,11 @@ function migrate(d) {
     refunded_at INTEGER
   );
   CREATE INDEX IF NOT EXISTS cancel_company ON cancel_requests (company_id, status);`);
+  // من بدأ الإلغاء: المسافر (العمولة ترجع بنسبة المسترد) أو الشركة/الإدارة (استرداد كامل)
+  if (!new Set(d.prepare('PRAGMA table_info(cancel_requests)').all().map((c) => c.name)).has('initiator')) {
+    d.exec("ALTER TABLE cancel_requests ADD COLUMN initiator TEXT NOT NULL DEFAULT 'passenger'");
+    d.exec("UPDATE cancel_requests SET initiator = 'company' WHERE reason = 'ألغت الشركة الرحلة'"); // سجلات قديمة من إلغاء الرحلة
+  }
   // سجل عمل الموظفين الإلكترونيين: كل رد = سطر (بدون نص المحادثة، للخصوصية). منه يتبني المكتب الإلكتروني وتقرير يحيى
   d.exec(`CREATE TABLE IF NOT EXISTS ai_log (
     id INTEGER PRIMARY KEY,

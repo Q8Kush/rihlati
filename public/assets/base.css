@@ -510,3 +510,4 @@ body[data-theme="inspector"] .btn.ghost, body[data-theme="inspector"] .icon-btn.
 body[data-theme="inspector"] .drawer nav a[aria-current="page"], body[data-theme="inspector"] .chat-actions a, body[data-theme="inspector"] .chat-actions button { color: var(--navy); }
 body[data-theme="inspector"] .btn.ghost, body[data-theme="inspector"] .chat-actions a, body[data-theme="inspector"] .chat-actions button { border-color: var(--navy); }
 body[data-theme="inspector"] .status-tabs a[aria-current="page"], body[data-theme="inspector"] .leg-no { color: var(--on-primary); }
+.wallet-how { margin: 6px 0 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 6px; line-height: 1.7; }

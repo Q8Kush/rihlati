@@ -36,7 +36,7 @@ function priceFor(trip) {
 
 const TRIP_SELECT = `
   SELECT t.*, c.name AS company_name, c.active AS company_active, c.pay_account AS company_pay_account,
-         c.baggage_policy, c.cancel_policy, c.brand_color, c.logo AS company_logo, c.checkin_min, c.flexi_fee AS co_flexi_fee,
+         c.baggage_policy, c.cancel_policy, c.brand_color, c.logo AS company_logo, c.checkin_min, c.flexi_fee AS co_flexi_fee, c.commission_pct,
          v.kind, v.label AS vehicle_label, v.seat_count, v.id AS vehicle_id_, v.photo AS vehicle_photo, v.plate AS vehicle_plate,
          fc.name AS from_city, tc.name AS to_city
   FROM trips t
@@ -163,6 +163,12 @@ function createOrder({ tripId, passengers, contactName, contactPhone, forOther, 
     const flexiFee = flexi && trip.co_flexi_fee > 0 ? trip.co_flexi_fee * passengers.length : 0;
     const pts = require('./features').pickPoints(trip, boardPointId, dropPointId);
     const total = price * passengers.length + familyFee + menu.total + flexiFee;
+    // الرصيد لازم يغطي عمولة الحجز دا كمان (فوق الحجوزات المعلقة) — عشان ما تتراكم مديونية على الشركة
+    {
+      const st = commerce.companyStatus(trip.company_id, d);
+      const need = Math.round((price * passengers.length * (trip.commission_pct || 0)) / 100) + familyFee;
+      if (st && st.available - need < 0) throw conflict('الحجز مقفول لهذه الرحلة', 'not_bookable');
+    }
     const ref = randomRef(10);
     const now = Date.now();
     const holdUntil = now + config.holdMinutes * 60000;
@@ -249,7 +255,9 @@ function rejectOrder(orderId, adminId, reason, companyId = null) {
   });
 }
 
-// إلغاء حجز مؤكد (استرجاع المبلغ يتم يدوياً خارج النظام)
+// إلغاء حجز مؤكد (استرجاع المبلغ للمسافر يتم بتحويل من الشركة ويتسجل رقمه)
+// opts.refundAmount: لو الإلغاء بطلب المسافر — المبلغ اللي الشركة وافقت ترجعه (العمولة ترجع بنفس النسبة)
+// بدونه (إلغاء من الشركة أو الإدارة): المسافر حقه كامل، ويتفتح له سجل استرداد «موافق عليه» لازم الشركة تقفله برقم التحويل
 function cancelOrder(orderId, adminId, reason, companyId = null, opts = {}) {
   return db.tx((d) => {
     const order = d.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
@@ -262,9 +270,23 @@ function cancelOrder(orderId, adminId, reason, companyId = null, opts = {}) {
       const t = d.prepare('SELECT depart_at, departed_at FROM trips WHERE id = ?').get(order.trip_id);
       if (t.departed_at || t.depart_at <= sudanNow().dateTime) throw conflict('الرحلة اتحركت — الإلغاء بعد التحرك من إدارة زول سيوبر فقط', 'departed');
     }
+    const byPassenger = opts.refundAmount !== null && opts.refundAmount !== undefined;
     d.prepare("UPDATE orders SET status = 'cancelled', reject_reason = ? WHERE id = ?").run(reason, order.id);
     d.prepare("UPDATE tickets SET status = 'void' WHERE order_id = ?").run(order.id);
-    commerce.refundOrder(d, order, orderCompany(d, order.id), adminId);
+    const coId = orderCompany(d, order.id);
+    commerce.refundOrder(d, order, coId, adminId, byPassenger ? { refundAmount: opts.refundAmount } : {});
+    if (!byPassenger) {
+      // حق المسافر كامل (التذاكر + الوجبات + رسوم احجز لأهلك) لأن الإلغاء ما كان منه
+      const ex = d.prepare('SELECT id, status FROM cancel_requests WHERE order_id = ?').get(order.id);
+      const note = companyId ? 'ألغت الشركة الحجز — استرداد كامل' : 'ألغت إدارة زول سيوبر الحجز — استرداد كامل';
+      if (ex && ex.status === 'pending') {
+        d.prepare("UPDATE cancel_requests SET status = 'approved', refund_amount = ?, note = ?, initiator = ?, decided_at = ?, decided_by = ? WHERE id = ?")
+          .run(order.total, note, companyId ? 'company' : 'admin', Date.now(), adminId, ex.id);
+      } else if (!ex) {
+        d.prepare(`INSERT INTO cancel_requests (order_id, company_id, reason, refund_to, status, refund_amount, note, initiator, created_at, decided_at, decided_by)
+          VALUES (?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?, ?)`).run(order.id, coId, reason, `${order.contact_name} — ${order.contact_phone}`, order.total, note, companyId ? 'company' : 'admin', Date.now(), Date.now(), adminId);
+      }
+    }
     db.audit(adminId, 'order.cancel', `${order.ref}: ${reason}`);
     return { ref: order.ref };
   });

@@ -365,7 +365,7 @@ async function viewWallet() {
   shell('wallet', 'المحفظة والاشتراك', `
     ${!st.bookable ? `<div class="alert warn">الحجز مقفول على رحلاتك: ${esc(st.reasons.join('، '))}</div>` : '<div class="alert ok">الحجز مفتوح على رحلاتك</div>'}
     <div class="status-grid">
-      <div class="stat"><span>رصيد المحفظة</span><b class="${st.balance < 0 ? 'money-out' : ''}">${money(st.balance)}</b></div>
+      <div class="stat"><span>رصيد المحفظة</span><b class="${st.balance < 0 ? 'money-out' : ''}">${money(st.balance)}</b>${st.reserved ? `<span>محجوز لحجوزات معلقة ${money(st.reserved)} · المتاح ${money(st.available)}</span>` : ''}</div>
       <div class="stat"><span>الاشتراك الشهري</span><b>${st.subscriptionActive ? 'ساري' : 'منتهي'}</b><span>${st.subscriptionRequired ? (st.subscriptionUntil ? 'حتى ' + esc(dateLabel(until(st.subscriptionUntil), false)) : '') : 'غير مطلوب حالياً'}</span></div>
       <div class="stat"><span>التوثيق</span><b>${st.verified ? companyName('موثّقة', true) : 'غير موثّقة'}</b><span>${st.verified ? 'حتى ' + esc(dateLabel(until(st.verifiedUntil), false)) : ''}</span></div>
       <div class="stat"><span>الإبراز أعلى القائمة</span><b>${st.featured ? 'مفعّل' : 'غير مفعّل'}</b><span>${st.featured ? 'حتى ' + esc(dateLabel(until(st.featuredUntil), false)) : ''}</span></div>
@@ -373,7 +373,15 @@ async function viewWallet() {
 
     <div class="card">
       <h2>كيف تعمل المحفظة؟</h2>
-      <span class="muted">عند تأكيد كل حجز يُخصم تلقائياً من رصيدك: عمولة زول سيوبر على التذاكر، و${money(w.familyFee)} عن كل تذكرة «احجز لأهلك» (يدفعها المسافر ضمن المبلغ). والاشتراك والتوثيق والإبراز تشتريها من الرصيد. إذا صار الرصيد بالسالب يتوقف الحجز على رحلاتك حتى تشحن.</span>
+      <ol class="muted wallet-how">
+        <li>تشحن المحفظة مقدّماً بتحويل لحساب زول سيوبر، والإدارة تعتمد المبلغ الواصل.</li>
+        <li>لحظة ما تأكد أي حجز، بتنخصم تلقائياً عمولة زول سيوبر (${w.commissionPct ?? ''}% من سعر التذاكر)${w.familyFee ? `، و${money(w.familyFee)} عن كل تذكرة «احجز لأهلك» (المسافر دفعها ضمن المبلغ)` : ''}. فلوس التذاكر نفسها بتجيك مباشرة من المسافر.</li>
+        <li>الحجوزات اللي لسه ما اتأكدت بتحجز عمولتها من رصيدك، عشان رصيدك يكفي لما تأكدها.</li>
+        <li>لو ألغيت حجز أو رحلة بنفسك: العمولة بترجع لمحفظتك كاملة، ولازم ترجع للمسافر كل مبلغه وتسجل رقم التحويل.</li>
+        <li>لو المسافر طلب الإلغاء: العمولة بترجع بنفس نسبة المبلغ اللي رجعته ليه (لو رجعت نصه، يرجع ليك نص العمولة).</li>
+        <li>الاشتراك والتوثيق والإبراز ما بينخصموا براهم — إنت البتشتريهم من الرصيد.</li>
+        <li>لو الرصيد ما كفى، الحجز الجديد على رحلاتك بيتقفل لحدي ما تشحن. كل حركة بتلقاها في «حركة المحفظة».</li>
+      </ol>
     </div>
 
     <form class="card" data-topup novalidate>

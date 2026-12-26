@@ -14,6 +14,8 @@ test.before(async () => {
   await admin.login('boss@example.com', 'admin-pass-123');
   await admin.post('/api/admin/companies', { name: 'باصات النيل', phone: '0922300001', commissionPct: 5, ownerName: 'أحمد', ownerPhone: '0933300001', ownerPassword: 'company-pass-1' });
   await admin.post('/api/admin/companies', { name: 'شركة منافسة', phone: '0922300002', commissionPct: 5, ownerName: 'بكري', ownerPhone: '0933300002', ownerPassword: 'company-pass-2' });
+  // رصيد افتتاحي للشركتين (الحجز بيتقفل لو المحفظة ما بتغطي العمولة)
+  for (const c of db.get().prepare('SELECT id FROM companies').all()) await admin.post(`/api/admin/wallets/${c.id}/adjust`, { amount: 2000000, note: 'رصيد اختبار' });
   await co.login('0933300001', 'company-pass-1');
   await rival.login('0933300002', 'company-pass-2');
   await co.put('/api/company/payment', { bank: 'بنك الخرطوم', account: '1234567', holder: 'النيل', note: '', password: 'company-pass-1' });
@@ -75,7 +77,7 @@ test('الوجبات: تتسعّر من القائمة، وما ينفع صنف 
   assert.equal((await book(3, [{ itemId: b.id, qty: 1 }])).status, 409);
   // العمولة على التذاكر فقط، ما على الوجبات
   await pub.post(`/api/orders/${o.data.ref}/receipt?txn=FOOD1234`, PNG, { 'content-type': 'image/png' });
-  await co.post('/api/company/wallet/topup?amount=500000&txn=TOPFOOD1', PNG, { 'content-type': 'image/png' });
+  await co.post('/api/company/wallet/topup?amount=5000000&txn=TOPFOOD1', PNG, { 'content-type': 'image/png' });
   const tp = db.get().prepare("SELECT id FROM topups WHERE payment_ref = 'TOPFOOD1'").get().id;
   await admin.post(`/api/admin/topups/${tp}/approve`, {});
   const id = db.get().prepare('SELECT id FROM orders WHERE ref = ?').get(o.data.ref).id;

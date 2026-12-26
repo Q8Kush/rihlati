@@ -195,10 +195,10 @@ module.exports = function register(r) {
         if (o.status === 'confirmed') commerce.refundOrder(d, o, t.company_id, user.id);
         d.prepare("UPDATE orders SET status = 'cancelled', reject_reason = ? WHERE id = ?").run(why, o.id);
         d.prepare("UPDATE tickets SET status = 'void' WHERE order_id = ?").run(o.id);
-        const full = o.total - (o.family_fee || 0);
+        const full = o.total; // الرحلة اتلغت من الشركة: المسافر يسترد كل اللي دفعه (حتى رسوم احجز لأهلك)
         const ex = d.prepare('SELECT id FROM cancel_requests WHERE order_id = ?').get(o.id);
-        if (ex) d.prepare("UPDATE cancel_requests SET status = 'approved', refund_amount = ?, note = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = 'pending'").run(full, why, Date.now(), user.id, ex.id);
-        else d.prepare("INSERT INTO cancel_requests (order_id, company_id, reason, refund_to, status, refund_amount, note, created_at, decided_at, decided_by) VALUES (?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?)")
+        if (ex) d.prepare("UPDATE cancel_requests SET status = 'approved', refund_amount = ?, note = ?, initiator = 'company', decided_at = ?, decided_by = ? WHERE id = ? AND status = 'pending'").run(full, why, Date.now(), user.id, ex.id);
+        else d.prepare("INSERT INTO cancel_requests (order_id, company_id, reason, refund_to, status, refund_amount, note, initiator, created_at, decided_at, decided_by) VALUES (?, ?, ?, ?, 'approved', ?, ?, 'company', ?, ?, ?)")
           .run(o.id, t.company_id, why, `${o.contact_name} — ${o.contact_phone}`, full, 'استرداد كامل لأن الشركة ألغت الرحلة', Date.now(), Date.now(), user.id);
         refunds++;
       }
@@ -344,6 +344,7 @@ module.exports = function register(r) {
       status: commerce.companyStatus(user.company_id),
       products: Object.entries(commerce.PRODUCTS).map(([key, v]) => ({ key, kind: v.kind, label: v.label, days: v.days, price: p[v.priceKey] })),
       familyFee: commerce.familyFeePerTicket(p),
+      commissionPct: (db.get().prepare('SELECT commission_pct FROM companies WHERE id = ?').get(user.company_id) || {}).commission_pct,
       familyFeeSar: p.family_fee_sar,
       minTopup: p.min_topup,
       account: commerce.rihlatiAccount(),

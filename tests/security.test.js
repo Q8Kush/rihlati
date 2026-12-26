@@ -15,6 +15,8 @@ test.before(async () => {
   await admin.post('/api/admin/companies', { name: 'الشركة الضحية', phone: '0922200001', commissionPct: 5, ownerName: 'أحمد', ownerPhone: '0933200001', ownerPassword: 'company-pass-1' });
   await admin.post('/api/admin/companies', { name: 'المهاجم', phone: '0922200002', commissionPct: 5, ownerName: 'بكري', ownerPhone: '0933200002', ownerPassword: 'company-pass-2' });
   await admin.put('/api/admin/pricing', { account: { bank: 'بنك زول سيوبر', account: '999888', holder: 'زول سيوبر', note: '' } });
+  // رصيد افتتاحي للشركتين (الحجز بيتقفل لو المحفظة ما بتغطي العمولة)
+  for (const c of db.get().prepare('SELECT id FROM companies').all()) await admin.post(`/api/admin/wallets/${c.id}/adjust`, { amount: 2000000, note: 'رصيد اختبار' });
   await co.login('0933200001', 'company-pass-1');
   await rival.login('0933200002', 'company-pass-2');
   await co.put('/api/company/payment', { bank: 'بنك الخرطوم', account: '1234567', holder: 'الضحية', note: '', password: 'company-pass-1' });

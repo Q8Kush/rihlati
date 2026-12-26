@@ -226,9 +226,9 @@ function decideCancel(companyId, userId, id, body) {
     const max = o.total - (o.family_fee || 0);
     const amount = Number(body.refundAmount);
     if (!Number.isInteger(amount) || amount < 0 || amount > max) throw bad(`مبلغ الاسترداد لازم يكون بين 0 و ${max}`);
-    // إلغاء الحجز يحرر المقاعد ويرجع عمولة زول سيوبر للمحفظة
+    // إلغاء الحجز يحرر المقاعد، والعمولة ترجع للمحفظة بنسبة المبلغ اللي اترد للمسافر
     // الطلب نفسه اتقدم قبل التحرك، فالموافقة مسموحة حتى لو الرحلة اتحركت بعده
-    booking.cancelOrder(r.order_id, userId, `طلب إلغاء من المسافر: ${r.reason}`, companyId, { allowAfterDeparture: true });
+    booking.cancelOrder(r.order_id, userId, `طلب إلغاء من المسافر: ${r.reason}`, companyId, { allowAfterDeparture: true, refundAmount: amount });
     db.get().prepare("UPDATE cancel_requests SET status = 'approved', refund_amount = ?, note = ?, decided_at = ?, decided_by = ? WHERE id = ?")
       .run(amount, note, Date.now(), userId, id);
     if (amount === 0) db.get().prepare("UPDATE cancel_requests SET status = 'refunded', refunded_at = ? WHERE id = ?").run(Date.now(), id);

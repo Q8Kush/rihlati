@@ -78,14 +78,18 @@ function companyStatus(companyId, d = db.get()) {
   const now = Date.now();
   const p = pricing();
   const bal = balance(companyId, d);
+  const reserved = reservedFor(companyId, d);
   const subActive = !p.sub_required || c.subscription_until > now;
   const reasons = [];
   if (!c.active) reasons.push('الشركة موقوفة');
   if (!c.pay_account) reasons.push('لم تكتب الشركة حساب الاستلام');
   if (!subActive) reasons.push('انتهى الاشتراك الشهري');
   if (bal < 0) reasons.push('رصيد المحفظة بالسالب، اشحن المحفظة');
+  else if (bal - reserved <= 0) reasons.push(reserved ? 'الرصيد ما بيغطي عمولة الحجوزات المعلقة، اشحن المحفظة' : 'رصيد المحفظة صفر، اشحن المحفظة عشان يتفتح الحجز');
   return {
     balance: bal,
+    reserved,
+    available: bal - reserved,
     subscriptionUntil: c.subscription_until,
     subscriptionActive: subActive,
     subscriptionRequired: Boolean(p.sub_required),
@@ -126,10 +130,33 @@ function chargeOrder(d, order, companyId, commissionPct, userId) {
   d.prepare('UPDATE orders SET commission = ? WHERE id = ?').run(commission, order.id);
 }
 
-// إرجاع ما خُصم عند إلغاء حجز مؤكد
-function refundOrder(d, order, companyId, userId) {
-  const back = (order.commission || 0) + (order.family_fee || 0);
-  if (back) addTx(d, companyId, back, 'refund', { refId: order.id, note: `إرجاع عمولة حجز ملغي ${order.ref}`, by: userId });
+// إرجاع ما خُصم عند إلغاء حجز مؤكد — بدقة، عشان ما تتسترجع عمولة على فلوس الشركة احتفظت بيها:
+// • إلغاء من الشركة أو الإدارة أو إلغاء الرحلة: المسافر بيسترد كامل المبلغ ← ترجع العمولة كاملة + رسوم «احجز لأهلك».
+// • إلغاء بطلب المسافر: ترجع العمولة بنسبة المبلغ اللي اترد للمسافر فعلاً (لو الشركة خصمت رسوم إلغاء، عمولتها بتفضل)،
+//   ورسوم «احجز لأهلك» رسوم خدمة ما بترجع (المسافر نفسه ما بيستردها).
+function refundAmounts(order, { refundAmount = null } = {}) {
+  const commission = order.commission || 0;
+  const family = order.family_fee || 0;
+  if (refundAmount === null || refundAmount === undefined) return { commission, family, total: commission + family };
+  const refundable = Math.max(0, order.total - family);
+  const ratio = refundable ? Math.min(1, Math.max(0, refundAmount / refundable)) : 0;
+  const c = Math.round(commission * ratio);
+  return { commission: c, family: 0, total: c };
+}
+function refundOrder(d, order, companyId, userId, opts = {}) {
+  const r = refundAmounts(order, opts);
+  const partial = opts.refundAmount !== null && opts.refundAmount !== undefined && r.commission !== (order.commission || 0);
+  if (r.total) addTx(d, companyId, r.total, 'refund', { refId: order.id, note: `إرجاع عمولة حجز ملغي ${order.ref}${partial ? ` (بنسبة المبلغ المسترد للمسافر)` : ''}`, by: userId });
+  return r;
+}
+
+// العمولة المتوقعة للحجوزات اللي لسه ما اتأكدت (في انتظار الدفع أو المراجعة) — محجوزة من الرصيد
+// عشان الشركة ما تأكد حجوزات أكتر من رصيدها وتبقى عليها مديونية
+function reservedFor(companyId, d = db.get()) {
+  const pct = (d.prepare('SELECT commission_pct FROM companies WHERE id = ?').get(companyId) || {}).commission_pct || 0;
+  const rows = d.prepare(`SELECT o.id, o.family_fee, (SELECT COALESCE(SUM(tk.price), 0) FROM tickets tk WHERE tk.order_id = o.id AND tk.status = 'active') AS gross
+    FROM orders o JOIN trips t ON t.id = o.trip_id WHERE t.company_id = ? AND t.status = 'scheduled' AND o.status IN ('held','pending_review')`).all(companyId);
+  return rows.reduce((s, o) => s + Math.round((o.gross * pct) / 100) + (o.family_fee || 0), 0);
 }
 
 // ---------- شحن المحفظة ----------
@@ -218,5 +245,5 @@ function revenue(fromMs, toMs) {
 
 module.exports = {
   DEFAULTS, PRICE_KEYS, PRODUCTS, KIND_AR, pricing, setPricing, familyFeePerTicket, balance, addTx, companyStatus,
-  purchase, chargeOrder, refundOrder, requestTopup, reviewTopup, topupReceipt, rihlatiAccount, revenue,
+  purchase, chargeOrder, refundOrder, refundAmounts, reservedFor, requestTopup, reviewTopup, topupReceipt, rihlatiAccount, revenue,
 };

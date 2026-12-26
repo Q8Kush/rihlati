@@ -131,10 +131,20 @@ function integrity() {
   add('commission_amount', 'مبلغ العمولة في الدفتر = المسجّل في الحجز',
     ids(`SELECT o.ref FROM orders o JOIN wallet_tx w ON w.ref_id = o.id AND w.kind = 'commission'
       WHERE o.status = 'confirmed' GROUP BY o.id HAVING -SUM(w.amount) <> MAX(o.commission)`), 'حجز عمولته في الدفتر مختلفة عن الحجز', '#/orders?status=confirmed');
-  add('refund_missing', 'كل حجز اتلغى بعد التأكيد رجعت عمولته للشركة',
-    ids(`SELECT o.ref FROM orders o WHERE o.status = 'cancelled'
-      AND EXISTS (SELECT 1 FROM wallet_tx w WHERE w.ref_id = o.id AND w.kind = 'commission')
-      AND NOT EXISTS (SELECT 1 FROM wallet_tx w WHERE w.ref_id = o.id AND w.kind = 'refund')`), 'حجز ملغي عمولته لسه مخصومة من الشركة', '#/orders?status=cancelled');
+  // كل حجز ملغي بعد التأكيد: المُرجع للشركة = المتوقع بالضبط (كامل لو الإلغاء من الشركة/الإدارة، وبنسبة المسترد لو من المسافر)
+  const refundRows = ids(`SELECT o.id, o.ref, o.total, o.family_fee, o.commission, cr.initiator, cr.refund_amount, cr.status AS crStatus,
+      COALESCE((SELECT SUM(w.amount) FROM wallet_tx w WHERE w.ref_id = o.id AND w.kind = 'refund'), 0) AS got
+    FROM orders o LEFT JOIN cancel_requests cr ON cr.order_id = o.id
+    WHERE o.status = 'cancelled' AND EXISTS (SELECT 1 FROM wallet_tx w WHERE w.ref_id = o.id AND w.kind = 'commission')`);
+  const wrong = refundRows.filter((o) => {
+    const byPassenger = o.initiator === 'passenger' && ['approved', 'refunded'].includes(o.crStatus);
+    const exp = commerce.refundAmounts(o, byPassenger ? { refundAmount: o.refund_amount } : {}).total;
+    return exp !== o.got;
+  }).map((o) => ({ ref: o.ref }));
+  add('refund_exact', 'كل حجز ملغي: العمولة المُرجعة للشركة مضبوطة (لا زيادة ولا نقصان)', wrong, 'حجز ملغي مبلغ الإرجاع فيه مختلف عن المتوقع', '#/orders?status=cancelled');
+  add('refund_owed', 'كل حجز ألغته الشركة أو الإدارة اتفتح للمسافر فيه استرداد كامل',
+    ids(`SELECT o.ref FROM orders o JOIN wallet_tx w ON w.ref_id = o.id AND w.kind = 'commission'
+      LEFT JOIN cancel_requests cr ON cr.order_id = o.id WHERE o.status = 'cancelled' AND cr.id IS NULL`), 'حجز ملغي ما عنده سجل استرداد للمسافر', '#/cancels', 'warn');
   add('topup_missing', 'كل شحن معتمد اتضاف للرصيد بنفس المبلغ',
     ids(`SELECT t.payment_ref AS ref FROM topups t WHERE t.status = 'approved'
       AND NOT EXISTS (SELECT 1 FROM wallet_tx w WHERE w.ref_id = t.id AND w.kind = 'topup' AND w.amount = t.approved_amount)`), 'شحن معتمد مبلغه في الدفتر مختلف أو ناقص', '#/finance?tab=topups');

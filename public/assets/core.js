@@ -305,9 +305,9 @@ export function bindOrderCards(root, base, onChange) {
       ['المبلغ ناقص', 'الإيصال غير واضح', 'التحويل لم يصل للحساب', 'رقم العملية غير صحيح'],
       async (reason) => { await api('POST', `${base}/orders/${id}/reject`, { reason }); toast('تم الرفض وتحرّر المقعد'); onChange(); }));
     const cancelBtn = card.querySelector('[data-cancel]');
-    if (cancelBtn) cancelBtn.addEventListener('click', () => askReason('سبب إلغاء الحجز (أرجع المبلغ للمسافر)',
+    if (cancelBtn) cancelBtn.addEventListener('click', () => askReason('سبب إلغاء الحجز — المسافر بيسترد كامل المبلغ، والعمولة بترجع لمحفظتك',
       ['طلب المسافر', 'ألغت الشركة الرحلة'],
-      async (reason) => { await api('POST', `${base}/orders/${id}/cancel`, { reason }); toast('تم الإلغاء. لا تنسَ إرجاع المبلغ'); onChange(); }));
+      async (reason) => { await api('POST', `${base}/orders/${id}/cancel`, { reason }); toast('تم الإلغاء ورجعت العمولة للمحفظة. حوّل للمسافر كامل المبلغ وسجّل رقم التحويل في «الإلغاء والاسترداد»'); onChange(); }));
   });
 }
 
