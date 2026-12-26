@@ -112,10 +112,10 @@ with sync_playwright() as p:
     # ---------- التذكرة ----------
     pg.wait_for_selector('.bticket', timeout=25000)  # الصفحة تتحدث تلقائياً
     shot(pg, '07-ticket')
-    code = pg.locator('.tk-code b').first.inner_text().strip()
+    code = pg.locator('.bt-code b').first.inner_text().strip()
     assert re.fullmatch(r'[A-HJ-NP-Z]\d{4}', code), code
-    pg.locator('.tk-qr').first.evaluate("e => e.scrollIntoView({block: 'center'})"); pg.wait_for_timeout(300)
-    pg.locator('.tk-qr').first.screenshot(path=f'{OUT}/qr.png')
+    pg.locator('.bt-qr').first.evaluate("e => e.scrollIntoView({block: 'center'})"); pg.wait_for_timeout(300)
+    pg.locator('.bt-qr').first.screenshot(path=f'{OUT}/qr.png')
     img = cv2.imread(f'{OUT}/qr.png')
     qr_text, _, _ = cv2.QRCodeDetector().detectAndDecode(img)
     assert qr_text.startswith('RH1.'), f'QR غير مقروء: {qr_text!r}'

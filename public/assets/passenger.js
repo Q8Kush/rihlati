@@ -950,58 +950,43 @@ const TI = {
   money: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 3v2.1c1.8.3 3.2 1.4 3.4 3.4h-2.2c-.1-1-.9-1.6-2.2-1.6-1.4 0-2.1.6-2.1 1.4 0 .8.6 1.2 2.6 1.7 2.5.6 4.1 1.5 4.1 3.7 0 1.9-1.4 3-3.6 3.3V21h-2v-2c-2.1-.3-3.7-1.6-3.8-3.7h2.2c.1 1.2 1 1.9 2.6 1.9 1.6 0 2.3-.7 2.3-1.5 0-.9-.6-1.3-2.7-1.8C9.4 13.3 8 12.4 8 10.4c0-1.7 1.3-2.9 3-3.2V3z"/></svg>',
   plate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="2.5" y="6.5" width="19" height="11" rx="2"/><path d="M6 12h3M11 12h7" stroke-linecap="round"/></svg>',
 };
-// رسمة بص سفري جانبية بلون الشركة (لو الشركة ما رفعت صورة بصها)
-const COACH_ART = `<svg class="tk-coach" viewBox="0 0 220 96" aria-hidden="true">
-  <defs><linearGradient id="tkg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#E7EBF0"/></linearGradient>
-  <linearGradient id="tkw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2B3A4C"/><stop offset="1" stop-color="#0F1722"/></linearGradient></defs>
-  <ellipse cx="112" cy="88" rx="100" ry="5" fill="rgba(0,0,0,.28)"/>
-  <path d="M14 22 Q14 10 28 10 H186 Q200 10 206 24 L212 46 Q214 54 214 62 V70 Q214 76 208 76 H20 Q14 76 14 70 Z" fill="url(#tkg)" stroke="rgba(0,0,0,.15)"/>
-  <path d="M14 52 H214 V60 H14 Z" fill="currentColor"/><path d="M14 62 H214 V65 H14 Z" fill="#D6AE65"/>
-  <path d="M24 18 H176 V40 H24 Z" rx="3" fill="url(#tkw)"/>
-  <path d="M60 18 V40 M96 18 V40 M132 18 V40" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>
-  <path d="M182 18 H194 Q200 18 203 26 L208 42 H182 Z" fill="url(#tkw)"/>
-  <rect x="184" y="44" width="10" height="26" rx="2" fill="none" stroke="rgba(0,0,0,.2)"/>
-  <circle cx="54" cy="76" r="11" fill="#1F2937"/><circle cx="54" cy="76" r="5" fill="#9CA3AF"/>
-  <circle cx="170" cy="76" r="11" fill="#1F2937"/><circle cx="170" cy="76" r="5" fill="#9CA3AF"/>
-  <rect x="207" y="56" width="6" height="5" rx="1.5" fill="#FDE68A"/>
-</svg>`;
-// التذكرة بهوية الشركة — بنفس روح تذاكر السفر الورقية: تفاصيل الراكب يمين، وكعب التذكرة بلون الشركة واسمها وصورة بصها شمال
+// التذكرة بهوية الشركة: لونها وشعارها وصورة البص — وتظل فيها هوية زول سيوبر ورمز المضيف
 function brandTicket(order, k, phone) {
   const t = order.trip;
-  const color = t.color || '#0B4FA3';
-  const coShort = String(t.company || '').replace(/^(شركة|باصات|بصات|قطارات)\s+/, '').replace(/\s+(للنقل|للسفريات|للنقل والسفريات)$/, '').trim() || t.company;
-  const field = (icon, label, value, cls = '') => `<div class="tk-f ${cls}"><span class="tk-ic">${icon}</span><span class="tk-l">${label}:</span><span class="tk-v">${value}</span></div>`;
+  const color = t.color || '#102C46';
+  const coShort = String(t.company || '').replace(/^(شركة|باصات|بصات)\s+/, '').trim();
+  const row = (icon, label, value, cls = '') => `<div class="bt-row ${cls}"><span class="bt-ic">${icon}</span><span class="bt-l">${label}</span><b class="bt-v">${value}</b></div>`;
   const checkin = timeLabel(minusMinutes(t.departAt, t.checkinMin ?? 60));
-  const no = String(k.seatNo).padStart(2, '0');
-  return `<article class="bticket tk" style="--brand:${esc(color)}" aria-label="تذكرة ${esc(t.company)} — مقعد ${k.seatNo}">
-    <div class="tk-main">
-      <header class="tk-head">
-        <span class="tk-seal">${t.logo ? `<img src="${esc(t.logo)}" alt="شعار ${esc(t.company)}">` : logoTile('passenger')}</span>
-        <h3><b>${esc(coShort)}</b> تذكرة إلكترونية${t.verified ? ' <span class="tk-ver" title="شركة موثّقة">✓</span>' : ''}</h3>
-      </header>
-      <div class="tk-fields">
-        ${field(TI.user, 'الاسم', `<b>${esc(k.name)}</b>`, 'wide name')}
-        ${field(TI.pin, 'الوجهة', `${esc(order.boardPoint ? order.boardPoint.name : (t.station ? `${t.from} — ${t.station}` : t.from))} إلى ${esc(order.dropPoint || t.to)}`, 'wide')}
-        ${field(TI.cal, 'التاريخ', esc(dateLabel(t.departAt.slice(0, 10), false)))}
-        ${field(TI.seat, 'رقم المقعد', `<b class="tk-seat">${k.seatNo}</b>`)}
-        ${field(TI.clock, 'الحضور', esc(checkin))}
-        ${field(TI.clock, 'القيام', `<b>${esc(timeLabel(order.boardPoint ? addMin(t.departAt, order.boardPoint.offsetMin) : t.departAt))}</b>`)}
-        ${field(TI.money, 'قيمة التذكرة', `<b>${Number(k.price).toLocaleString('en-US')}</b> <small>ج</small>`)}
-        ${field(TI.phone, 'رقم الهاتف', `<bdi dir="ltr">${esc(k.phone)}</bdi>`, 'phone')}
-        ${field(TI.plate, 'رقم اللوحة', t.plate ? `<bdi>${esc(t.plate)}</bdi>` : '<span class="tk-later">يرسل لك يوم الرحلة</span>')}
-        <div class="tk-f tk-status ${k.boarded ? 'boarded' : ''}"><span class="tk-l">الحجز:</span><b>${k.boarded ? 'صعد الراكب ✓' : 'تم الدفع ✓'}</b></div>
-      </div>
-      <div class="tk-foot">
-        <button type="button" class="tk-qr" data-qr-big aria-label="كبّر رمز QR للمضيف">${k.qrSvg || ''}</button>
-        <span class="tk-stripes" aria-hidden="true"></span>
-        <span class="tk-code"><small>رمز المضيف</small><b dir="ltr">${esc(k.code || '—')}</b></span>
-        <span class="tk-no" dir="ltr">${no}</span>
-      </div>
+  return `<article class="bticket" style="--brand:${esc(color)}" aria-label="تذكرة ${esc(t.company)} — مقعد ${k.seatNo}">
+    <div class="bt-side ${t.photo ? 'has-photo' : ''}">
+      ${t.photo ? `<img class="bt-photo" src="${esc(t.photo)}" alt="صورة ${esc(vehicleName(t.kind, t.vehicle))}"><span class="bt-shade" aria-hidden="true"></span>` : ''}
+      <div class="bt-co">${t.logo ? `<img src="${esc(t.logo)}" alt="شعار ${esc(t.company)}">` : `<span class="bt-co-pre">${t.kind === 'train' ? 'قطارات' : 'باصات'}</span><b>${esc(coShort || t.company)}</b>`}</div>
+      ${t.photo ? '' : `<div class="bt-bus">${BUS_ART}</div>`}
+      <span class="bt-veh">${esc(vehicleName(t.kind, t.vehicle))}</span>
     </div>
-    <div class="tk-stub ${t.photo ? 'has-photo' : ''}">
-      <span class="tk-pattern" aria-hidden="true"></span>
-      <div class="tk-name"><span>${t.kind === 'train' ? 'قطارات' : 'باصات'}</span><b>${esc(coShort)}</b><small dir="ltr">ZOL SUPER · ${esc(order.ref)}</small></div>
-      <div class="tk-bus">${t.photo ? `<img src="${esc(t.photo)}" alt="صورة ${esc(vehicleName(t.kind, t.vehicle))}">` : COACH_ART}</div>
+    <div class="bt-main">
+      <header class="bt-head">
+        <span class="bt-brand">${logoTile('passenger')}<span>زول سيوبر</span></span>
+        <span class="bt-title"><b>تذكرة إلكترونية</b><small>${companyName(t.company, t.verified)}</small></span>
+      </header>
+      <div class="bt-grid">
+        ${row(TI.user, 'الاسم', esc(k.name), 'wide')}
+        ${row(TI.pin, 'الوجهة', `${esc(t.from)} ← ${esc(t.to)}`, 'wide')}
+        ${row(TI.cal, 'التاريخ', esc(dateLabel(t.departAt.slice(0, 10))))}
+        ${row(TI.seat, 'المقعد', `<span class="bt-seat">${k.seatNo}</span>`)}
+        ${row(TI.clock, 'الحضور', esc(checkin))}
+        ${row(TI.clock, 'القيام', esc(timeLabel(t.departAt)))}
+        ${row(TI.money, 'قيمة التذكرة', money(k.price))}
+        ${row(TI.plate, 'رقم اللوحة', t.plate ? esc(t.plate) : '<span class="muted">يرسل يوم الرحلة</span>')}
+        ${row(TI.phone, 'الهاتف', `<span dir="ltr">${esc(k.phone)}</span>`)}
+        ${order.boardPoint ? row(TI.pin, 'نقطة الركوب', `${esc(order.boardPoint.name)} · ${esc(timeLabel(addMin(t.departAt, order.boardPoint.offsetMin)))}`, 'wide') : t.station ? row(TI.pin, 'المحطة', esc(t.station)) : ''}
+        ${order.dropPoint ? row(TI.pin, 'نقطة النزول', esc(order.dropPoint), 'wide') : ''}
+      </div>
+      <div class="bt-status ${k.boarded ? 'boarded' : ''}"><span>الحجز:</span><b>${k.boarded ? 'صعد الراكب ✓' : 'تم الدفع ✓'}</b>${k.idText ? `<small>${esc(k.idText)}</small>` : ''}</div>
+      <div class="bt-foot">
+        <div class="qr bt-qr">${k.qrSvg || ''}</div>
+        <div class="bt-code"><small>رمز المضيف</small><b>${esc(k.code)}</b><span class="bt-ref" dir="ltr">${esc(order.ref)}</span></div>
+      </div>
     </div>
   </article>`;
 }
@@ -1037,12 +1022,6 @@ function renderTickets(order, phone, opts = {}) {
     </div>`;
   $('[data-share-ticket]', app).addEventListener('click', () => shareOrCopy('تذكرة زول سيوبر', `تذكرة زول سيوبر: ${t.from} ← ${t.to} · ${dateLabel(t.departAt.slice(0, 10))} ${timeLabel(t.departAt)}`, link));
   $('[data-print]', app).addEventListener('click', () => window.print());
-  // تكبير الـ QR للمضيف بلمسة
-  $$('[data-qr-big]', app).forEach((b) => b.addEventListener('click', () => {
-    const tk = b.closest('.tk');
-    const code = tk.querySelector('.tk-code b').textContent;
-    sheet(`<div class="qr-big">${b.innerHTML}<b dir="ltr">${esc(code)}</b><span class="muted small">ورّي الرمز دا للمضيف عشان يمسحه</span></div><button class="btn block soft" data-close>إغلاق</button>`);
-  }));
   $('[data-ics]', app)?.addEventListener('click', () => downloadIcs(order, link));
   if (!opts.offline) mountExtras($('[data-extras]', app), order, phone);
 }
